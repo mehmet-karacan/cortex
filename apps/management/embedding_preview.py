@@ -143,7 +143,7 @@ def run_preview(queue, lease, cancelled, project, tasks):
                              profile.fingerprint, BUDGET, lambda body: vectors_from_response(body, len(values)))
 
     try:
-        with from_environment("management") as management, from_environment("query") as query:
+        with from_environment("management") as management:
             with TemporaryDirectory(prefix="cortex-embedding-view-") as directory:
                 index_anchor = ()
 
@@ -154,7 +154,7 @@ def run_preview(queue, lease, cancelled, project, tasks):
                     return profile.fingerprint, vectors[:-1]
 
                 def encode_query():
-                    vector, anchor = call(query, tasks[QUERY_TASK]["id"], [QUERY, ANCHOR], "EMBEDDING_QUERY_STARTED")
+                    vector, anchor = call(management, tasks[QUERY_TASK]["id"], [QUERY, ANCHOR], "EMBEDDING_QUERY_STARTED")
                     if math.fsum(a * b for a, b in zip(index_anchor, anchor)) < 0.999:
                         raise ModelFault("PREVIEW_PROFILE_MISMATCH")
                     return vector

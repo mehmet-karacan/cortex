@@ -13,6 +13,8 @@ type JobEvent = {
   source_total?: number
   source_kind?: string
   file_count?: number
+  model_alias?: string
+  model_role?: string
 }
 
 const eventStatuses: Record<string, string> = {
@@ -21,8 +23,11 @@ const eventStatuses: Record<string, string> = {
 }
 const terminal = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED'])
 const eventTypes = [...Object.keys(eventStatuses), 'progress', 'model_started', 'model_finished']
+const buildStages = ['snapshot', 'parse', 'analysis', 'synthesis', 'verification', 'index', 'vectorize', 'validate', 'package']
 
 function eventMessage(event: JobEvent) {
+  if (event.model_alias && event.model_role)
+    return `${jobStages[event.model_role] ?? event.model_role} · ${event.model_alias}. ${event.message}`
   if (!event.source_kind) return event.message
   const kind = sourceKinds[event.source_kind] ?? event.source_kind
   const count = event.file_count === undefined ? '' : ` · ${event.file_count.toLocaleString('tr-TR')} dosya`
@@ -33,6 +38,7 @@ export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => voi
   const jobId = String(job.id)
   const [events, setEvents] = useState<JobEvent[]>([])
   const [notice, setNotice] = useState('')
+  const [visited, setVisited] = useState<string[]>([])
   useEffect(() => {
     const stream = new EventSource(`/api/v1/jobs/${encodeURIComponent(jobId)}/events`)
     let cursor = 0
@@ -43,6 +49,8 @@ export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => voi
       cursor = event.id
       finished = terminal.has(event.status ?? eventStatuses[event.event_type])
       setEvents(previous => [event, ...previous.slice(0, 39)])
+      const stage = event.stage
+      if (stage) setVisited(previous => previous.includes(stage) ? previous : [...previous, stage])
       setNotice('')
     }
     for (const type of eventTypes) stream.addEventListener(type, receive as EventListener)
@@ -72,6 +80,11 @@ export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => voi
       <strong>{jobStages[stage] ?? stage}</strong>
       <span>{notice || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
     </p>
+    {stage !== 'embedding' && <ol className="build-steps" aria-label="Derleme aşamaları">
+      {buildStages.map(step => <li key={step} aria-current={step === stage ? 'step' : undefined}>
+        <Semantic field={step === stage ? status : visited.includes(step) ? 'SUCCEEDED' : 'NOT_RUN'} status label={jobStages[step]} />
+      </li>)}
+    </ol>}
     {events.length > 0 && <ol className="job-events" aria-label="Son derleme olayları" tabIndex={0}>
       {events.map(event => <li key={event.id}>
         <time dateTime={event.emitted_at}>{formatDateTime(event.emitted_at)}</time>

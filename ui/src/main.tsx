@@ -28,7 +28,7 @@ const titles: Record<Page, string[]> = {
   overview: ['id', 'stage', 'status', 'completed_units', ...audit],
   sources: ['source_name', 'component_id', 'kind', 'subpath', 'default_branch', 'updated_at'],
   jobs: ['stage', 'status', 'completed_units', 'total_units', 'created_at'],
-  usage: ['model_alias', 'call_profile', 'operation', 'attempt_no', 'status', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens',
+  usage: ['model_alias', 'task_role', 'operation', 'attempt_no', 'status', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens',
     'cost_nano_usd', 'usage_status', 'cost_status', 'duration_ms', 'started_at', 'finished_at'],
   packages: ['status', 'production_status', 'activation_allowed', 'blocking_issues', 'created_at'],
   catalog: ['display_name', 'qualified_name', 'kind', 'verification_status'],
@@ -38,7 +38,7 @@ const endpoints: Record<Exclude<Page, 'usage'>, string> = {
   overview: '/jobs', sources: '/sources', jobs: '/jobs', packages: '/packages',
   catalog: '/catalog', settings: '/connections',
 }
-const profiles = ['model_alias', 'operation', 'management_configured', 'query_configured', 'enabled', 'blocked',
+const profiles = ['model_alias', 'operation', 'management_configured', 'enabled', 'blocked',
   'test_status', 'declared_input_limit', 'verified_input_limit']
 
 function useList(route: string | undefined, refresh: number) {
@@ -280,6 +280,14 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
   const alert = list.error || jobOptions.error || profileList.error
   const usageEmpty = !selectedJob ? 'Bu projede derleme işi bulunamadı.'
     : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
+  const groups = new Map<string, { input: number; output: number }>()
+  if (page === 'usage') for (const row of rows) {
+    if (row.usage_status !== 'MEASURED' || typeof row.input_tokens !== 'number' || typeof row.output_tokens !== 'number') continue
+    const model = String(row.model_alias)
+    const totals = groups.get(model) ?? { input: 0, output: 0 }
+    groups.set(model, { input: totals.input + row.input_tokens, output: totals.output + row.output_tokens })
+  }
+  const maxTokens = Math.max(1, ...[...groups.values()].flatMap(group => [group.input, group.output]))
   return <>
     <header className="page-title">
       <div><h1><Semantic field={isBuild ? 'jobs' : page} /></h1><p>{descriptions[page]}</p></div>
@@ -326,6 +334,16 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
       <JobProgress key={`${trackedJob.id}:${trackedJob.last_event_id}`} job={trackedJob} onSettled={reset} />}
     {((page === 'usage' && previewSelected) || (page === 'settings' && selectedJob)) &&
       <EmbeddingPreview key={selectedJob} job={selectedJob} revision={reload} />}
+    {groups.size > 0 && <section className="overview-panel" aria-labelledby="token-chart">
+      <h2 id="token-chart">Model Tokenları</h2>
+      <p className="muted">Listelenen denemelerde bildirilen girdi ve çıktı tokenları</p>
+      <ul className="coverage-bars model-token-chart">{[...groups].map(([model, tokens]) => <li key={model}>
+        <strong>{model}</strong><span>Girdi · {tokens.input.toLocaleString('tr-TR')}</span>
+        <progress aria-label={`${model} girdi tokenı`} value={tokens.input} max={maxTokens} />
+        <span>Çıktı · {tokens.output.toLocaleString('tr-TR')}</span>
+        <progress aria-label={`${model} çıktı tokenı`} value={tokens.output} max={maxTokens} />
+      </li>)}</ul>
+    </section>}
     <DataGrid key={page} rows={rows} keys={titles[page]} label={page === 'settings' ? 'Bağlantılar' : undefined}
       detailKeys={page === 'sources' || page === 'jobs' || page === 'settings'
         ? [...new Set([...titles[page], ...audit])] : titles[page]}

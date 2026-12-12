@@ -1,6 +1,8 @@
+import json
 import tempfile
 import unittest
 from threading import Event, Thread
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +17,7 @@ from apps.management.registry import new_project, transaction
 from apps.management.worker import run_once
 from packages.contracts import read_manifest
 from packages.contracts.sqlite_schema import create_database
+from packages.knowledge import open_package
 
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -39,10 +42,10 @@ def fixture(path, root, *, assets=None):
     return create_app(path, root, auth, origin=ORIGIN, assets=assets), gpu, sky
 
 
-def upload_source(client, gpu):
+def upload_source(client, gpu, ddl=b"CREATE TABLE GPU.DEMO (ID NUMBER);"):
     headers = {"origin": ORIGIN, "authorization": "Bearer local-test-gpu"}
     imported = client.post("/api/v1/imports", data={"project_id": gpu, "kind": "ddl_export"}, files={
-        "file": ("ddl.sql", b"CREATE TABLE GPU.DEMO (ID NUMBER);", "text/plain")
+        "file": ("ddl.sql", ddl, "text/plain")
     }, headers=headers)
     assert imported.status_code == 202, imported.text
     created = client.post("/api/v1/sources", json={
@@ -121,6 +124,50 @@ class ManagementTests(unittest.TestCase):
                                    headers=self.headers | {"If-Match": "1", "Origin": "https://another.test"})
         self.assertEqual(response.status_code, 403)
 
+    def test_normal_derle_uses_one_profile_and_persists_budgeted_work(self):
+        from packages.contracts import parse_json
+
+        columns = ",".join(f"C{index} NUMBER" for index in range(60))
+        source = upload_source(self.client, self.gpu, f"CREATE TABLE GPU.DEMO({columns});".encode())
+        build = self.client.post("/api/v1/jobs", headers=self.headers, json={
+            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "full",
+        })
+        self.assertEqual(build.status_code, 202, build.text)
+        job = build.json()["id"]
+        calls = []
+
+        def respond(request):
+            payload = parse_json(request.content)
+            calls.append(payload["model"])
+            if request.url.path.endswith("/embeddings"):
+                vector = [1.0] + [0.0] * 1023
+                return httpx.Response(200, json={"data": [{"index": i, "embedding": vector}
+                                                           for i in range(len(payload["input"]))], "usage": {"prompt_tokens": 20}})
+            evidence = parse_json(payload["messages"][1]["content"])["kanıt"]
+            verdict = "DESTEKLENIYOR" if "DESTEKLENIYOR" in payload["messages"][0]["content"] else "Örnek tablo."
+            return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({
+                "summary": verdict, "evidence_ids": [item["evidence_id"] for item in evidence],
+            })}}], "usage": {"prompt_tokens": 30, "completion_tokens": 15}})
+
+        profile = LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
+                          transport=httpx.MockTransport(respond))
+        with patch.dict("os.environ", {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "20000000", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "24",
+                                      "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}), \
+                patch("apps.management.pipeline.from_environment", return_value=profile) as connect:
+            self.assertTrue(run_once(Queue(self.db), "fixture-worker", lambda lease, stop: worker_build(Queue(self.db), self.root, lease, stop)))
+        connect.assert_called_once_with("management")
+        self.assertGreater(len(calls), 12)
+        usage = self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=self.headers, params={"limit": 100}).json()["items"]
+        self.assertEqual(len(usage), len(calls))
+        self.assertEqual({row["task_role"] for row in usage}, {"analysis", "synthesis", "verification", "vectorize"})
+        self.assertTrue(all(row["usage_status"] == "MEASURED" and row["cost_nano_usd"] > 0 for row in usage))
+        rows = self.client.get("/api/v1/packages", headers=self.headers, params={"project_id": self.gpu}).json()["items"]
+        manifest, database = open_package(self.root / "packages" / rows[0]["package_id"], "gpu")
+        with closing(database):
+            self.assertEqual(database.execute("SELECT count(*) FROM chunk_vector").fetchone()[0], 62)
+            self.assertEqual(database.execute("SELECT count(*) FROM chunk WHERE verification_status='CANDIDATE'").fetchone()[0], 1)
+        self.assertTrue(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
+
     def test_source_name_and_internal_identifiers_are_derived(self):
         def receipt(filename):
             response = self.client.post("/api/v1/imports", headers=self.headers,
@@ -154,7 +201,7 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(git.status_code, 201, git.text)
         self.assertEqual((git.json()["source_name"], git.json()["component_id"]), ("GPU/gpu-fusion", "partner-ui"))
 
-    def test_embedding_preview_audits_both_profiles_and_does_not_publish(self):
+    def test_embedding_preview_uses_management_only_and_does_not_publish(self):
         calls = []
 
         def connect(profile):
@@ -185,12 +232,12 @@ class ManagementTests(unittest.TestCase):
         queue = Queue(self.db)
         with patch("apps.management.embedding_preview.from_environment", side_effect=connect):
             run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
-        self.assertEqual(calls, [("management", 4), ("query", 2)])
+        self.assertEqual(calls, [("management", 4), ("management", 2)])
         result = self.client.get(f"/api/v1/jobs/{job}/embedding-preview", headers=headers).json()["result"]
         self.assertEqual((result["dimensions"], result["indexed_count"], result["lexical"]), (1024, 3, []))
         self.assertTrue(result["matches"][0]["label"].startswith("Fatura"))
         usage = self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=headers).json()["items"]
-        self.assertEqual([(row["call_profile"], row["input_tokens"]) for row in usage], [("Yönetim", 20), ("Sorgu", 20)])
+        self.assertEqual([(row["call_profile"], row["input_tokens"]) for row in usage], [("Yönetim", 20), ("Yönetim", 20)])
         packages = self.client.get("/api/v1/packages", headers=headers, params={"project_id": self.gpu}).json()
         self.assertEqual(packages["items"], [])
 

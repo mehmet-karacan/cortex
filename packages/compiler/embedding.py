@@ -2,14 +2,16 @@ from packages.compiler.model import identity
 from packages.knowledge.vectors import pack_vector
 
 
-def index_vectors(database, profile, encode_batch):
+def index_vectors(database, profile, encode_batch, *, batch_size=16, bound_proof=False):
     identifier = identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
     database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
                      (identifier, "Embedding-IT", profile.fingerprint, profile.dimensions,
                       profile.tokenizer, profile.max_tokens))
     chunks = database.execute("SELECT id,title,body FROM chunk ORDER BY id")
-    while rows := chunks.fetchmany(16):
+    while rows := chunks.fetchmany(batch_size):
         inputs = [f"{title}\n{body}" for _, title, body in rows]
+        if bound_proof:
+            inputs = [entry.encode()[:profile.max_tokens].decode(errors="ignore") for entry in inputs]
         if any(len(entry.encode()) > profile.max_tokens for entry in inputs):
             raise ValueError("EMBEDDING_INPUT_BUDGET")
         observed_fingerprint, embeddings = encode_batch(inputs)

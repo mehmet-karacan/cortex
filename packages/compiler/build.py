@@ -225,7 +225,12 @@ def _resolve_source(database, analysis, symbols, endpoints):
             "SELECT count(*) FROM entity WHERE id IN (?,?) AND verification_status!='VERIFIED'", (first, second)
         ).fetchone()[0]
         relation_key = (first, second, link.kind, link.method)
-        relation_id = identity(*relation_key, scope) if source != first_source or source != second_source else identity(*relation_key)
+        existing = database.execute("SELECT id,visibility_scope FROM relation WHERE from_entity_id=? AND to_entity_id=? "
+                                    "AND kind=? AND derivation_method=?", relation_key).fetchone()
+        if existing and existing[1] != scope:
+            # An existing independently evidenced edge may not disclose proof with a different scope.
+            continue
+        relation_id = existing[0] if existing else identity(*relation_key)
         evidence = _proof(database, file_id, path, link.proof, source.scopes, link.method)
         database.execute(
             "INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,?,?,'')",
@@ -250,7 +255,8 @@ def _coverage(database, analysis):
     return meaningful, source.required and state != "SUPPORTED"
 
 
-def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache, on_stage):
+def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache, on_stage,
+              enrich=None, embedding=None):
     analyses, limits, blocked = [], [], 0
     on_stage("parse")
     for source in sorted(sources, key=lambda entry: entry.key):
@@ -271,12 +277,16 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         gaps, blocking = _coverage(database, analysis)
         limits.extend(gaps)
         blocked += int(blocking)
+    enrichment = enrich(database) if enrich else {}
     policies = [
         {"id": scope, "requires_all": json.loads(value)}
         for scope, value in database.execute("SELECT id,required_scopes_json FROM visibility_policy ORDER BY id")
     ]
     on_stage("index")
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
+    vectors = None
+    if embedding is not None:
+        vectors = index_vectors(database, *embedding, **({"batch_size": 5, "bound_proof": True} if enrich else {}))
     on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)
@@ -291,17 +301,19 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v4", "prompt_version": "none",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v4",
+                       "prompt_version": enrichment.get("prompt_version", "none"),
                        "source_manifest_sha256": root_hash, "model_profile": {
-                           "embedding": {"enabled": False, "provider": None, "model_id": None, "model_revision": None,
+                           "embedding": vectors or {"enabled": False, "provider": None, "model_id": None, "model_revision": None,
                                          "dimensions": None, "normalization": None, "preprocessing_version": None},
-                           "reasoning_model_id": None, "reasoning_model_revision": None,
+                           "reasoning_model_id": enrichment.get("model_id"),
+                           "reasoning_model_revision": enrichment.get("model_revision"),
                        }},
     }
 
 
 def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
-                  package_id=None, built_at=None, embedding=None, cache=None, on_stage=None):
+                  package_id=None, built_at=None, embedding=None, enrich=None, cache=None, on_stage=None):
     keys = {source.key for source in sources}
     if project not in {"gpu", "sky"} or not keys or len(sources) != len(keys):
         raise ValueError("BUILD_INPUT_INVALID")
@@ -319,9 +331,7 @@ def build_package(destination, project, snapshot, sources, *, expected_sources=N
         with closing(sqlite3.connect(path)) as database, database:
             database.execute("PRAGMA foreign_keys=ON")
             manifest = _manifest(database, project, package_id or str(uuid4()), snapshot, sources, expected,
-                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None))
-            if embedding is not None:
-                manifest["provenance"]["model_profile"]["embedding"] = index_vectors(database, *embedding)
+                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None), enrich, embedding)
         manifest["artifacts"] = {"knowledge": dict(path=path.name, sha256=file_digest(path), bytes=path.stat().st_size),
                                  "sbom": None}
         if not manifest_validator().is_valid(manifest):

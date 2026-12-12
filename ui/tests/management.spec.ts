@@ -28,6 +28,7 @@ test('dört ana ekran, üst menüde ayarlar ve ayrıntıda dört audit alanı', 
 })
 
 test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page }, info) => {
+  test.setTimeout(90_000)
   await page.goto('/#jobs')
   await page.getByRole('button', { name: 'Derle', exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -37,13 +38,19 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   const progress = page.getByRole('region', { name: 'Tarama Akışı' })
   await expect(progress).toBeVisible()
   const events = progress.getByRole('list', { name: 'Son derleme olayları' })
-  await expect(events.getByText('İş tamamlandı.', { exact: true })).toBeVisible()
+  await expect(events.getByText('İş tamamlandı.', { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(events.getByText(/1 dosya.*envantere alındı/)).toBeVisible()
   await expect(events.getByText('Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.')).toBeVisible()
   await expect(events.getByText('Metin arama indeksi oluşturuluyor.')).toBeVisible()
   await expect(events.getByText('Paket bütünlüğü ve kanıt bağlantıları doğrulanıyor.')).toBeVisible()
   await page.getByRole('tab', { name: 'Model Kullanımı' }).click()
-  await expect(page.getByText('Bu işte model çağrısı kaydedilmedi.')).toBeVisible()
+  if (process.env.CORTEX_BUILD_MODEL_MAX_NANO_USD) {
+    await expect(page.getByRole('row').filter({ hasText: 'Embedding-IT' })).toHaveCount(1)
+    await expect(page.getByRole('row').filter({ hasText: 'Qwen3.8-27B-IT' })).toHaveCount(2)
+    await expect(page.getByRole('row').filter({ hasText: 'DeepSeek-V4.1-Flash-IT' })).toHaveCount(2)
+  } else {
+    await expect(page.getByText('Bu işte model çağrısı kaydedilmedi.')).toBeVisible()
+  }
   await page.getByRole('link', { name: 'Genel Bakış' }).click()
   await expect(page.getByRole('region', { name: 'Paket toplamları' })).toContainText('Nesneler2')
   await expect(page.getByRole('region', { name: 'İlişki Dağılımı' })).toContainText('İçerir 1')

@@ -88,6 +88,11 @@ main > * + * { margin-top: 16px; }
 .job-progress { padding: 14px 16px; }
 .job-progress h2 { margin: 0; font-size: 1.1rem; }
 .job-progress-current { display: grid; gap: 4px; margin: 12px 0; }
+.build-steps { display: flex; flex-wrap: wrap; list-style: none; gap: 7px; margin: 10px 0; padding: 0; }
+.build-steps li { border: 1px solid var(--line); padding: 5px 8px; border-radius: 6px; font-size: .83rem; }
+.build-steps li[aria-current="step"] { border-color: var(--color-info); }
+.model-token-chart li { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.model-token-chart li progress:last-child { accent-color: var(--color-violet); }
 .job-events { max-height: 15rem; overflow: auto; list-style: none; padding: 0; margin: 0; }
 .job-events li { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid var(--line); padding: 7px 0; }
 .job-events time { color: var(--color-soft); font-size: .85rem; }

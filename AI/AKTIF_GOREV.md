@@ -10,6 +10,7 @@
 - Başlangıç dosyası depoya alındı. Tarihsel T01–T16 ve pilot kayıtları korunuyor. Önceki erişilebilirlik ve responsive regresyonları A08 kanıtına temel oluşturuyor. A01–A12 kapanışı için bu görevde yeni kanıt gerekiyor.
 - Başlangıç ve önceki arayüz regresyonu `e86ddff` ile `origin/main` üzerinde doğrulandı. Dört ana menü, tek proje seçici, aday paket envanteri ve ilişkili Bilgi Keşfi A08/A12 için uygulandı. Kaynak ve model yönetimi ile gerçek pilot kanıtı ayrıca tamamlanacak.
 - Arayüz adımı `96e0650` ile `origin/main` üzerinde doğrulandı. Proje genelinde ikinci sembol çözümleme geçişi, kapsam birleşimi, statik HTTP aday ilişkileri ve Python/FastAPI, JRXML, metin, Markdown ve JSON API adaptörleri eklendi. Gerçek pilotlar ve ayrıntılı Oracle/ODI lineage kabulü açık.
+- Derleyici adımı `53f5935` ile `origin/main` üzerinde doğrulandı. Normal Derle akışında tek Yönetim profili ile kalıcı uzman, sentez, bağımsız doğrulama ve Embedding-IT işleri hazır. Sentetik bir DDL girdisiyle gerçek API ve Edge denemeleri geçti. Gerçek proje ölçeği ve uzman değerlendirmesi açık.
 
 ## 1. Başlangıç ve çalışma yetkisi
 

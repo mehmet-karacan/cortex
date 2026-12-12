@@ -27,6 +27,7 @@ export const fields: Record<string, Meaning> = {
   total_units: meaning('Toplam Birim', Hash, 'info', 'right'), last_event_id: meaning('Son Olay', ListOrdered, 'success', 'center'),
   source_snapshot_id: meaning('Snapshot', Box, 'violet', 'center'), error_code: meaning('Hata Kodu', CircleAlert, 'danger'),
   model_alias: meaning('Model', Activity, 'teal'), attempt_no: meaning('Deneme', ArrowDownUp, 'violet', 'right'),
+  task_role: meaning('Görev Rolü', ListTree, 'violet'),
   input_tokens: meaning('Girdi Tokenı', Hash, 'info', 'right'), output_tokens: meaning('Çıktı Tokenı', Hash, 'info', 'right'),
   cached_input_tokens: meaning('Önbellek Tokenı', Hash, 'info', 'right'),
   reasoning_tokens: meaning('Muhakeme Tokenı', Hash, 'info', 'right'),
@@ -69,6 +70,8 @@ export const fields: Record<string, Meaning> = {
 export const jobStages: Record<string, string> = {
   snapshot: 'Kaynak Hazırlığı', parse: 'Ayrıştırma ve Kanıt', index: 'Metin İndeksi',
   validate: 'Paket Doğrulaması', package: 'Bilgi Paketi', embedding: 'Embedding Denemesi',
+  analysis: 'Uzman İncelemesi', synthesis: 'Çapraz Kaynak Sentezi', verification: 'Bağımsız Doğrulama',
+  vectorize: 'Embedding-IT İndeksi',
 }
 
 export const sourceKinds: Record<string, string> = {

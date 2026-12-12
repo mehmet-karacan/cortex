@@ -90,6 +90,7 @@ class LiteLLM:
         if alias not in PRICE or operation not in {"completion", "embedding"} or (alias == EMBEDDING) != (operation == "embedding"):
             raise ModelFault("MODEL_BLOCKED")
         endpoint = "/embeddings" if operation == "embedding" else "/chat/completions"
+        deadline = time.monotonic() + 30
         try:
             with self._http.stream("POST", self._base + endpoint, json=payload | {"model": alias}) as reply:
                 if reply.status_code in {401, 403}:
@@ -102,6 +103,8 @@ class LiteLLM:
                     raise ModelFault("MODEL_ENCODING_REJECTED", unknown=True)
                 body = bytearray()
                 for block in reply.iter_bytes(65536):
+                    if time.monotonic() > deadline:
+                        raise ModelFault("MODEL_TRANSPORT_UNKNOWN", unknown=True)
                     if len(body) + len(block) > 256 * 1024:
                         raise ModelFault("MODEL_RESPONSE_LIMIT", unknown=True)
                     body.extend(block)
@@ -153,15 +156,16 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
         "SELECT id,attempt_no FROM model_call WHERE task_id=? ORDER BY attempt_no DESC LIMIT 1", (task,)
     ).fetchone()
     prior, attempt = (recent["id"], recent["attempt_no"] + 1) if recent else (None, 1)
-    consumed = db.execute(
-        "SELECT count(*) FROM model_call c JOIN task t ON t.id=c.task_id WHERE t.job_id=?", (lease.job,)
-    ).fetchone()[0]
-    worst = budget.input_tokens * max(price[0] for price in PRICE.values()) + budget.output_tokens * max(
-        price[1] for price in PRICE.values()
-    )
-    if not 1 <= budget.attempts <= 12 or wire_bytes > budget.input_tokens or (consumed + 1) * worst > budget.nano_usd:
-        raise ModelFault("BUDGET_EXCEEDED")
-    if attempt > 3 or consumed >= budget.attempts:
+    consumed, cost = db.execute(
+        "SELECT count(*),COALESCE(sum(COALESCE(c.cost_nano_usd,"
+        "p.input_nano_usd_per_token*?+p.output_nano_usd_per_token*?)),0) "
+        "FROM model_call c JOIN task t ON t.id=c.task_id JOIN model_price_snapshot p ON p.id=c.price_snapshot_id "
+        "WHERE t.job_id=?", (budget.input_tokens, budget.output_tokens, lease.job),
+    ).fetchone()
+    input_price, output_price, _cache_price = PRICE[alias]
+    reservation = budget.input_tokens * input_price + budget.output_tokens * output_price
+    if (not 1 <= budget.attempts <= 4096 or wire_bytes > budget.input_tokens or cost + reservation > budget.nano_usd
+        or attempt > 3 or consumed >= budget.attempts):
         raise ModelFault("BUDGET_EXCEEDED")
     call, price, stamp = str(uuid4()), str(uuid4()), now()
     db.execute("INSERT INTO model_price_snapshot VALUES (?,?,'USD',?,?,?,'user_supplied_internal_config',?)",
@@ -181,7 +185,8 @@ def measured_call(queue, lease, task, client, alias, operation, data, fingerprin
         raise ModelFault("MODEL_BLOCKED")
     if operation == "completion" and not 1 <= data.get("max_tokens", 0) <= budget.output_tokens:
         raise ModelFault("BUDGET_EXCEEDED")
-    wire_bytes = len(json.dumps(data, ensure_ascii=False).encode()) + 96
+    # UTF-8 yük sınırı muhafazakâr tahmindir. Kullanım alanlarına yalnız sağlayıcı token sayısı yazılır.
+    wire_bytes = len(json.dumps(data, ensure_ascii=False).encode()) + 192
     with transaction(queue.path) as db:
         call = _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes)
     started = time.monotonic()
@@ -195,6 +200,9 @@ def measured_call(queue, lease, task, client, alias, operation, data, fingerprin
         failure = ModelFault("MODEL_RESPONSE_INVALID")
     finally:
         tokens = usage_metrics(body, alias)
+        if not failure and ((tokens[0] is not None and tokens[0] > budget.input_tokens)
+                            or (tokens[1] is not None and tokens[1] > budget.output_tokens)):
+            failure = ModelFault("MODEL_REPORTED_BUDGET_EXCEEDED")
         with transaction(queue.path) as db:
             db.execute(
                 "UPDATE model_call SET status=?, input_tokens=?, output_tokens=?, cached_input_tokens=?, "

@@ -24,7 +24,7 @@ function valueAt(field: string, value: unknown) {
     if (Object.hasOwn(statuses, value)) return <Semantic status field={value} />
     if (field === 'kind' && Object.hasOwn(fields, value)) return <Semantic field={value} />
     if (field === 'kind' && Object.hasOwn(sourceKinds, value)) return sourceKinds[value]
-    if (field === 'stage' && Object.hasOwn(jobStages, value)) return jobStages[value]
+    if ((field === 'stage' || field === 'task_role') && Object.hasOwn(jobStages, value)) return jobStages[value]
     if (field.endsWith('_at') && !Number.isNaN(Date.parse(value))) return formatDateTime(value)
     return value
   }

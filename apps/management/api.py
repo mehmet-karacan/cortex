@@ -13,10 +13,11 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 
 from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, read_catalog
+from apps.management.build_models import BuildPolicy
 from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
-from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, environment_configured
+from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured
 from apps.management.pipeline import load_bitbucket, queue_build
 from apps.management.publication import approve
 from apps.management.queue import Queue
@@ -441,8 +442,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             queue._select(db, job_id, user.projects)
             rows = db.execute(
                 "SELECT c.id,c.task_id,c.attempt_no,c.model_alias,c.operation,c.status,c.input_tokens,c.output_tokens,"
-                "CASE t.task_key WHEN 'embedding-preview' THEN 'Yönetim' "
-                "WHEN 'embedding-preview-query' THEN 'Sorgu' END AS call_profile,"
+                "'Yönetim' AS call_profile,t.kind AS task_role,"
                 "c.cached_input_tokens,c.reasoning_tokens,c.usage_status,c.cost_nano_usd,c.cost_status,c.duration_ms,"
                 "c.started_at,c.finished_at FROM model_call c JOIN task t ON c.task_id=t.id "
                 "WHERE t.job_id=? ORDER BY c.started_at,c.id LIMIT ? OFFSET ?", (job_id, limit+1, cursor),
@@ -454,14 +454,18 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def model_profiles(request: Request):
         authorized(request, "usage:read")
         models = {DEEPSEEK: 1048576, QWEN: 262144, EMBEDDING: 8192, "GLM-5.3-Flash-IT": None}
-        management, query = (environment_configured(profile) for profile in ("management", "query"))
+        management = environment_configured("management")
+        try:
+            configured_budget = BuildPolicy.environment() is not None
+        except ModelFault:
+            configured_budget = False
         rows = []
         for alias, declared in models.items():
             prices = PRICE.get(alias, (150, 500, 30))
             rows.append(dict(model_alias=alias, operation="embedding" if alias == EMBEDDING else "completion",
-                             enabled=False, blocked=alias not in PRICE, declared_input_limit=declared,
+                             enabled=management and configured_budget and alias in PRICE,
+                             blocked=alias not in PRICE, declared_input_limit=declared,
                              management_configured=management and alias in PRICE,
-                             query_configured=query and alias in PRICE,
                              verified_input_limit=None, test_status="NOT_RUN", input_nano_usd_per_token=prices[0],
                              output_nano_usd_per_token=prices[1], cache_nano_usd_per_token=prices[2],
                              price_source="user_supplied_internal_config"))

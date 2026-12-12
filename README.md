@@ -76,4 +76,6 @@ Tekrar erişim veya ürün yaklaşımı kararı bekleyen bir hazırlık işi bı
 
 ## Yerel Başlangıç (Son Karar)
 
-`AI/17_SON_KARARLAR.md` son kararları içerir. Arşivi Cortex proje köküne çıkar; gerçek `.env` repo dışında kalır. İki LiteLLM profilini kullanıcı hazırladı, bağlantı doğrulanmadı. Bitbucket token/parola henüz yok; yerel kaynaklar ile ilerle. Cortex remote, Jira ve commit beklenmez. Güncel ortak skill uygulanır; ayrı onay gerektiren Git/PROD işlemleri yapılmaz.
+`AI/17_SON_KARARLAR.md` yerel kurulumun kararlarını içerir. Gerçek `.env` repo dışında kalır. Kaynakları yükledikten sonra **Derlemeler → Derle** ile kuyruğu başlatın. Model destekli derleme için worker sürecine `CORTEX_BUILD_MODEL_MAX_NANO_USD`, `CORTEX_BUILD_MODEL_MAX_ATTEMPTS` ve `CORTEX_BUILD_MODEL_REVISION` verin. Son değişken, Yönetim geçidindeki model dağıtımını tanımlayan sabit bir etikettir. Dağıtım değiştiğinde etiketi değiştirin. Yönetim bağlantısı her normal model adımında `LITELLM_API_KEY` ile kullanılır. Bağımsız istemci testleri varsa ayrı sorgu anahtarı kullanabilir.
+
+Üç worker değişkeni verilmezse derleme yapısal ayrıştırma ve metin indeksi üretir. Model bütçesi kısmen tanımlandığında veya bir model adımı bütçeyi aştığında iş hata durumuna geçer. Derlemeler sayfasındaki canlı olaylar ve Model Kullanımı sekmesi ölçülen değerleri gösterir.
