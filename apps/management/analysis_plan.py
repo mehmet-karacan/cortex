@@ -559,6 +559,8 @@ class SourceContext:
             return {}, issue
         if not 1 <= start <= len(lines):
             return {}, "LINE_LOCATOR_UNAVAILABLE"
+        if proof["locator"].get("context_kind") == "java_condition":
+            return self._java_condition_window(proof, limit)
         line = lines[start - 1]
         truncated = False
         if end <= start and PurePosixPath(proof["path"]).suffix.lower() == ".py" and PYTHON_REGION.match(line):
@@ -591,6 +593,47 @@ class SourceContext:
             snippet = dict(code=code, code_line_start=first, code_line_end=last)
             return snippet | {"code_status": "SOURCE_CODE_PARTIAL"} if truncated or last < end or first > start else snippet, None
         return {}, "SOURCE_CODE_LIMIT"
+
+    def _java_condition_window(self, proof, limit):
+        locator = proof["locator"]
+        item = self.files[proof["source"], proof["path"]]
+        raw = item.text.encode("utf-8")
+        first, last = locator.get("start_byte"), locator.get("end_byte")
+        start_line, end_line = locator.get("line_start"), locator.get("line_end")
+
+        def line_at(offset):
+            return 1 + raw.count(b"\n", 0, offset)
+
+        if (type(first) is not int or type(last) is not int or not 0 <= first < last <= len(raw)
+            or line_at(first) != start_line or line_at(last - 1) != end_line):
+            return {}, "LINE_LOCATOR_UNAVAILABLE"
+
+        def sanitized(start, end):
+            snippet = raw[start:end].decode("utf-8")
+            return _safe_context(CODE_TOKENS.sub(_mask_token, snippet)).strip()
+
+        try:
+            code = sanitized(first, last)
+            branch_start, branch_end = locator.get("consequence_start_byte"), locator.get("consequence_end_byte")
+            partial = False
+            if branch_start is not None or branch_end is not None:
+                if (type(branch_start) is not int or type(branch_end) is not int
+                    or not last <= branch_start < branch_end <= len(raw)
+                    or line_at(branch_start) != locator.get("consequence_line_start")
+                    or line_at(branch_end - 1) != locator.get("consequence_line_end")):
+                    return {}, "LINE_LOCATOR_UNAVAILABLE"
+                branch = sanitized(branch_start, branch_end)
+                if branch and _wire_value(code + "\n" + branch) <= limit:
+                    code += "\n" + branch
+                    end_line = locator["consequence_line_end"]
+                else:
+                    partial = True
+        except UnicodeDecodeError:
+            return {}, "LINE_LOCATOR_UNAVAILABLE"
+        if not code or _wire_value(code) > limit or SIGNATURE.search(code):
+            return {}, "SOURCE_CODE_LIMIT"
+        snippet = dict(code=code, code_line_start=start_line, code_line_end=end_line)
+        return snippet | {"code_status": "SOURCE_CODE_PARTIAL"} if partial else snippet, None
 
     def for_batch(self, batch, *, preferred_evidence=()):
         request = batch | {"evidence": {key: proof | {field: _safe_context(proof[field]) for field in ("path", "locator", "excerpt")}

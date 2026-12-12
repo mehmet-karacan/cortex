@@ -22,8 +22,11 @@ from packages.contracts import parse_json
 LEGACY_PROMPT = "cortex-evidence-roles-v3"
 CALIBRATION_PROMPT = "cortex-evidence-roles-v4"
 FOCUSED_PROMPT = "cortex-evidence-roles-v5"
-PROMPT = "cortex-evidence-roles-v6"
-ANALYSIS_VERSIONS = {LEGACY_PROMPT, CALIBRATION_PROMPT, FOCUSED_PROMPT, PROMPT}
+ADAPTIVE_PROMPT = "cortex-evidence-roles-v6"
+PROMPT = "cortex-evidence-roles-v7"
+ADAPTIVE_VERSIONS = {ADAPTIVE_PROMPT, PROMPT}
+FOCUSED_VERSIONS = ADAPTIVE_VERSIONS | {FOCUSED_PROMPT}
+ANALYSIS_VERSIONS = FOCUSED_VERSIONS | {LEGACY_PROMPT, CALIBRATION_PROMPT}
 MODEL_SCOPES = {"catalog:read", "catalog:source.read"}
 TERMINAL_GUARDS = {"MODEL_CANCELLED", "MODEL_CHECKPOINT_MISMATCH", "MODEL_CHECKPOINT_INVALID", "MODEL_REPORTED_BUDGET_EXCEEDED",
                    "BUILD_BUDGET_CEILING_EXCEEDED", "BUILD_BUDGET_CEILINGS_INVALID"}
@@ -113,16 +116,21 @@ def review_proof(identifier, original, context):
     return proof
 
 
-def analysis_targets(batch):
+def analysis_targets(batch, *, exact_context=False):
     targets = []
     proofs = batch["evidence"]
     for unit in batch["units"]:
         allowed = set(unit["evidence_ids"])
-        conditions, transformations = [], []
+        conditions, transformations, branches, target_context = [], [], [], []
         for ref in unit["evidence_ids"]:
             proof = proofs[ref]
             context = proofs.get(proof.get("code_from"), proof)
             snippet = context.get("code", "") + " " + proof.get("excerpt", "")
+            kind = proof.get("locator", {}).get("context_kind")
+            if exact_context and kind == "java_condition" and "code" in context:
+                branches.append(ref)
+            if exact_context and kind in {"oracle_dynamic_sql", "java_explicit_imports"}:
+                target_context.append(ref)
             if CONDITION.search(snippet):
                 conditions.append(ref)
             if TRANSFORMATION.search(snippet):
@@ -131,9 +139,14 @@ def analysis_targets(batch):
                   "evidence": sorted(allowed.intersection(link["evidence_ids"])),
                   "target_evidence": sorted(allowed.intersection(link.get("target_evidence_ids", ())))}
                  for link in batch["links"] if link["origin"] in unit["entities"] and allowed.intersection(link["evidence_ids"])]
-        if conditions or transformations or links:
-            targets.append({"unit_id": unit["id"], "conditions": conditions[:4], "transformations": transformations[:4],
-                            "links": links[:4]})
+        if conditions or transformations or links or branches or target_context:
+            target = {"unit_id": unit["id"], "conditions": conditions[:4], "transformations": transformations[:4],
+                      "links": links[:4]}
+            if branches:
+                target["branch_evidence"] = branches
+            if target_context:
+                target["target_context"] = target_context[:4]
+            targets.append(target)
     return targets
 
 
@@ -272,21 +285,25 @@ class AnalysisEngine:
         reasoning = REASONING_ALLOWANCE.get(alias, {}).get(role, 1000)
         visible = {"analysis": 240 + 150 * items, "synthesis": 180 + 55 * items,
                    "verification": 55 + 46 * items, "discovery": 75 + 25 * items}[role]
-        if self.prompt_version in {FOCUSED_PROMPT, PROMPT} and role == "analysis":
+        if self.prompt_version == PROMPT and role == "discovery":
+            reasoning = max(1050, reasoning)
+        if self.prompt_version in FOCUSED_VERSIONS and role == "analysis":
             reasoning = {DEEPSEEK: 2700, QWEN: 2800}.get(alias, 1700)
+            if self.prompt_version == PROMPT:
+                return min(5120, reasoning + 1050 + 200 * items)
             return min(4096, reasoning + 250 + 200 * items)
-        if self.prompt_version in {FOCUSED_PROMPT, PROMPT} and role == "verification":
+        if self.prompt_version in FOCUSED_VERSIONS and role == "verification":
             reasoning = {DEEPSEEK: 1350, QWEN: 1550}.get(alias, 1000)
-        if self.prompt_version in {FOCUSED_PROMPT, PROMPT} and role == "synthesis":
+        if self.prompt_version in FOCUSED_VERSIONS and role == "synthesis":
             reasoning = max(1150, reasoning)
         return min(3072, reasoning + visible)
 
     def spec(self, key, role, alias, instruction, payload, check, context_id, items=1):
         output = self.output_limit(role, items)
-        if self.prompt_version == PROMPT:
+        if self.prompt_version in ADAPTIVE_VERSIONS:
             output = calibrated_output(role, output, len(canonical(payload).encode()))
         data = envelope(instruction, payload, output)
-        if self.prompt_version == PROMPT and role == "verification" and alias == QWEN:
+        if self.prompt_version in ADAPTIVE_VERSIONS and role == "verification" and alias == QWEN:
             data["response_format"] = review_format(payload)
         limits = request_limits(alias, "completion", data, max_output=max(2048, output))
         return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits)
@@ -351,8 +368,11 @@ class AnalysisEngine:
         return result
 
     def claim_spec(self, batch, role, alias, *, source_role=None, findings=None, scope=None):
-        contract = ClaimContract(batch, self.snapshot)
-        payload = {"batch": contract.encode_batch(self.context.for_batch(batch))}
+        exact_context = self.prompt_version == PROMPT
+        preferred = {key for key, proof in batch["evidence"].items() if exact_context
+                     and proof["locator"].get("context_kind") in {"java_condition", "oracle_dynamic_sql"}}
+        contract = ClaimContract(batch, self.snapshot, exact_context=exact_context, findings=findings or ())
+        payload = {"batch": contract.encode_batch(self.context.for_batch(batch, preferred_evidence=preferred))}
         instruction = COMPACT_CLAIMS_INSTRUCTION
         if role == "analysis":
             payload["source_role"] = source_role
@@ -361,12 +381,12 @@ class AnalysisEngine:
                                 "Açık filtre, atama veya formülde business_rule ya da transformation türünü seç. "
                                 "Bir ilişki iddiasında çağrı veya okuma kanıtını ve verilmişse hedef tanım kanıtını kullan. "
                                 "Aynı görünen adlarda canonical uç kodu ve kaynak kapsamını kontrol et.")
-            if self.prompt_version in {FOCUSED_PROMPT, PROMPT}:
-                payload["analysis_targets"] = analysis_targets(payload["batch"])
+            if self.prompt_version in FOCUSED_VERSIONS:
+                payload["analysis_targets"] = analysis_targets(payload["batch"], exact_context=exact_context)
                 instruction += (" Analiz hedeflerindeki referanslar kaynakta görülen koşul, dönüşüm ve bağları işaretler. "
                                 "Önce bu referansları incele. Birim için hem iş kuralı hem bağ varsa iki ayrı kayıt üret. "
                                 "Tek başına genel bir özetle geçme. Koşul ve sonucu açıkça belirt.")
-            if self.prompt_version == PROMPT:
+            if self.prompt_version in ADAPTIVE_VERSIONS:
                 instruction += (" Dinamik SQL ve bağlanmamış adlar için ilişki tahmin etme. "
                                 "Hedefi kaynakla bağlayamıyorsan ilgili birimi UNRESOLVED_TARGET olarak bildir. "
                                 "Kısa referanslı JSON için yalnız bu birimin iş davranışına odaklan.")
@@ -375,6 +395,11 @@ class AnalysisEngine:
                         proof["locator"] = {key: value for key, value in proof["locator"].items() if key != "path"}
         else:
             payload.update(findings=contract.encode_findings(findings), scope=scope, covered_sources=batch["covered_sources"])
+        if exact_context:
+            instruction += (" Kod satırını kopyalama, açıklamayı düz Türkçe yaz. Java iş kuralı için koşulu ve varsa açık "
+                            "sonucu tek bir java_condition kanıtıyla bağla. Ayrı koşulları ayrı iddialarda tut. "
+                            "Bir hedefin dinamik SQL'den veya içe aktarma adından belirlendiğini varsayma. "
+                            "Hedef kesinleşmiyorsa UNRESOLVED_TARGET bildir. Aynı birimin başka kanıtlı bir iddiası olabilir.")
         items = len(batch["units"]) if role == "analysis" else len(findings)
         return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
                          contract.parse, batch["id"], items)
@@ -524,7 +549,11 @@ class AnalysisEngine:
             return contract.parse(response) | {"context_scopes": scopes}
 
         try:
-            yield self.spec("verification-" + key, "verification", self.policy.verification, COMPACT_REVIEWS_INSTRUCTION,
+            instruction = COMPACT_REVIEWS_INSTRUCTION
+            if self.prompt_version == PROMPT:
+                instruction += (" Java koşul kanıtında yalnız gösterilen ifadeyi ve dal sonucunu değerlendir. "
+                                "Başka dalların sonuçlarını birleştiren iddiayı destekleme.")
+            yield self.spec("verification-" + key, "verification", self.policy.verification, instruction,
                             contract.encode(claims, evidence, labels), check, key, len(claims))
         except ModelFault as error:
             if str(error) != "ANALYSIS_CONTEXT_LIMIT":
@@ -622,7 +651,7 @@ class AnalysisEngine:
 
         def output(role, items, size):
             limit = self.output_limit(role, items)
-            return calibrated_output(role, limit, size) if self.prompt_version == PROMPT else limit
+            return calibrated_output(role, limit, size) if self.prompt_version in ADAPTIVE_VERSIONS else limit
 
         batches = plan["batches"]
         discovery = (sum(source["model_visible"] for source in plan["sources"]) + 5) // 6
@@ -655,7 +684,7 @@ class AnalysisEngine:
             "synthesis": row(self.policy.synthesis, synthesis, 8300 * synthesis,
                              output("synthesis", SYNTHESIS_WIDTH, 8300) * synthesis),
             "verification": row(self.policy.verification, review,
-                                (9800 if self.prompt_version == PROMPT and self.policy.verification == QWEN else 9000) * review,
+                                (9800 if self.prompt_version in ADAPTIVE_VERSIONS and self.policy.verification == QWEN else 9000) * review,
                                 output("verification", REVIEW_WIDTH, 9000) * review),
             "vectorize": row(EMBEDDING, vectors, self.policy.budget.input_tokens * vectors, 0),
         }

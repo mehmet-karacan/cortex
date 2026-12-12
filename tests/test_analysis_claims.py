@@ -206,6 +206,28 @@ class ClaimProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
             sibling.parse(completion(reply))
 
+    def test_conditional_rule_requires_one_exact_branch_in_analysis_and_synthesis(self):
+        branch = {"source_hash": self.checksum, "scopes": [PUBLIC], "locator": {"context_kind": "java_condition"}}
+        method = self.batch["units"][0] | {"kind": "method", "evidence_ids": ["only-one", "branch-a", "branch-b"]}
+        batch = self.batch | {"units": [method], "evidence": self.batch["evidence"] | {"branch-a": branch, "branch-b": branch}}
+
+        def check(contract, keys):
+            row = {"unit_id": contract.unit_refs.by_id["one"], "anchor_id": contract.entity_refs.by_id["origin"],
+                   "kind": "business_rule", "summary": "Gönderim eşiğinin aşılmasına izin verilmez.",
+                   "evidence": [contract.proof_refs.by_id[key] for key in keys]}
+            return contract.parse(completion({"context_id": contract.context_id, "claims": [row], "unresolved": []}))
+
+        contract = ClaimContract(batch, SNAPSHOT, exact_context=True)
+        finding, = check(contract, ["branch-a"])["claims"]
+        synthesis = ClaimContract(batch | {"units": [method | {"kind": "scope_summary"}]}, SNAPSHOT,
+                                  exact_context=True, findings=[finding])
+        self.assertEqual(len(check(synthesis, ["branch-a"])["claims"]), 1)
+        for current in (contract, synthesis):
+            for keys in (["only-one"], ["branch-a", "branch-b"]):
+                with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
+                    check(current, keys)
+        self.assertEqual(len(check(ClaimContract(batch, SNAPSHOT), ["only-one"])["claims"]), 1)
+
     def test_compact_output_categorizes_shape_truncation_tools_and_missing_coverage(self):
         contract = ClaimContract(self.batch, SNAPSHOT)
         reply = {"context_id": contract.context_id, "claims": [], "unresolved": []}

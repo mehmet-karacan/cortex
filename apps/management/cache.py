@@ -14,6 +14,7 @@ from packages.contracts import parse_json
 
 PREVIOUS_PARSER_COMPILER = "cortex-structural-v8"
 CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"}
+JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
 
 
 class ParserCache:
@@ -41,7 +42,10 @@ class ParserCache:
         if file.text is None:
             return analyze_file(file, source.kind)
         # Diğer adaptörlerin 02B cache kimliği aynı kalır.
-        compiler = COMPILER if Path(file.path).suffix.lower() in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
+        suffix = Path(file.path).suffix.lower()
+        compiler = COMPILER if suffix in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
+        if suffix == ".java" and JAVA_CONDITION_CACHE_REVISION:
+            compiler = f"{compiler}/{JAVA_CONDITION_CACHE_REVISION}"
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))

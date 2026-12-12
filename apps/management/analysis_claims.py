@@ -343,11 +343,15 @@ def _model_nodes(labels, references):
 class ClaimContract:
     """İstek kodlarını değişmez paket kimlik ve kanıtlarına çözer."""
 
-    def __init__(self, batch, snapshot):
+    def __init__(self, batch, snapshot, *, exact_context=False, findings=()):
         self.batch, self.snapshot = batch, snapshot
         self.context_id = identity("analysis-claim-wire-v1", snapshot, batch["id"])[:16]
         self.units = {unit["id"]: unit for unit in batch["units"]}
         self.evidence = batch["evidence"]
+        self.branches = {key for key, proof in self.evidence.items() if exact_context
+                         and proof.get("locator", {}).get("context_kind") == "java_condition"}
+        self.branch_anchors = {finding["anchor_id"] for finding in findings if finding["kind"] == "business_rule"
+                               and any(ref["id"] in self.branches for ref in finding["evidence"])}
         self.unit_refs = _References("U", self.units)
         self.proof_refs = _References("E", self.evidence)
         entities = {entity for unit in self.units.values() for entity in unit["entities"]}
@@ -412,6 +416,11 @@ class ClaimContract:
         if any(not isinstance(self.evidence[key].get("source_hash"), str)
                or not HASH.fullmatch(self.evidence[key]["source_hash"]) for key in proofs):
             raise ModelFault(REFERENCE_REJECTED)
+        if row["kind"] == "business_rule":
+            branches = self.branches.intersection(unit["evidence_ids"])
+            branch_required = branches and (unit["kind"] != "scope_summary" or anchor_id in self.branch_anchors)
+            if branch_required and len(branches.intersection(proofs)) != 1:
+                raise ModelFault(REFERENCE_REJECTED)
         target_id, relation_kind = row.get("target_id"), row.get("relation_kind")
         if row["kind"] == "relation":
             target_id = self.entity_refs.resolve(target_id)

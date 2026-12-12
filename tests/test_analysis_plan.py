@@ -198,6 +198,31 @@ class PlanTests(unittest.TestCase):
         verification = source_context.for_batch(batch, preferred_evidence=[sibling])["evidence"][sibling]
         self.assertEqual(verification["code"], evidence["code"])
 
+    def test_java_context_preserves_exact_branch_and_masks_its_literal(self):
+        java = source("backend", "java", {"Guard.java": (
+            "// İzin ve ölçüm\nclass Guard {\n"
+            " int limit(int amount) {\n"
+            '  if (amount >= 25) throw new RuntimeException("restricted-value"); if (amount < 5) return 2;\n'
+            "  return 0;\n }\n}\n"
+        )})
+        path = self.compile("java-branches", [java])
+        with closing(sqlite3.connect(path)) as db:
+            plan = build_plan(db, SNAPSHOT, {"backend"}, SCOPES, sources=[java])
+        context = SourceContext([java])
+        windows = []
+        for batch in plan["batches"]:
+            branches = {key for key, proof in batch["evidence"].items()
+                        if proof["locator"].get("context_kind") == "java_condition"}
+            payload = context.for_batch(batch, preferred_evidence=branches)
+            windows.extend(payload["evidence"][key] for key in branches)
+        self.assertEqual(len(windows), 2)
+        first, second = sorted(windows, key=lambda proof: proof["locator"]["start_byte"])
+        self.assertEqual(first["code"], '(amount >= 25)\nthrow new RuntimeException("[metin]");')
+        self.assertEqual(second["code"], "(amount < 5)\nreturn 2;")
+        self.assertEqual([(proof["code_line_start"], proof["code_line_end"]) for proof in windows], [(4, 4), (4, 4)])
+        forged = first | {"locator": first["locator"] | {"consequence_line_end": 5}}
+        self.assertEqual(context._window(forged, 2048), ({}, "LINE_LOCATOR_UNAVAILABLE"))
+
 
 if __name__ == "__main__":
     unittest.main()

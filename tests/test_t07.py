@@ -1,18 +1,113 @@
+import json
 import unittest
 from contextlib import closing
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
+from apps.management.cache import ParserCache
+from apps.management.registry import new_project, transaction
 from packages.compiler.build import Source, analyze, build_package
-from packages.compiler.ingest import Limits, file_status, inspect
-from packages.compiler.source_code import analyze_source
+from packages.compiler.ingest import Limits, digest, file_status, inspect
+from packages.compiler.source_code import JAVA_CONDITION_LIMIT, analyze_source
+from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
 from packages.knowledge.catalog import Catalog
 
 
 class CodeTests(unittest.TestCase):
+    def test_java_if_conditions_have_distinct_source_bound_locations(self):
+        body = """package demo;
+class Policy {
+  int choose(int value, boolean ready) {
+    String label = "çığ";
+    if (value == 1) return 10; if (value == 2) { return 20; } else if (!ready) return 30;
+    if (
+      value == 3
+    ) { if (ready) return 40; }
+    Runnable action = () -> { if (value == 9) throw new IllegalStateException(); };
+    class Local { void run() { if (ready) throw new IllegalArgumentException(); } }
+    return 0;
+  }
+  int other(int value) { if (value == 8) return 80; return value; }
+}
+"""
+        raw = body.encode("utf-8")
+        result = analyze_source(body, "Policy.java")
+        self.assertEqual(result.gaps, [])
+        owners = {entity.display: entity for entity in result.entities if entity.kind == "backend_method"}
+        locations = [item.locator for item in owners["choose"].context_proofs]
+        self.assertEqual([raw[entry["start_byte"]:entry["end_byte"]].decode() for entry in locations],
+                         ["(value == 1)", "(value == 2)", "(!ready)", "(\n      value == 3\n    )", "(ready)"])
+        consequences = [raw[entry["consequence_start_byte"]:entry["consequence_end_byte"]].decode()
+                        if "consequence_start_byte" in entry else None for entry in locations]
+        self.assertEqual(consequences, ["return 10;", "{ return 20; }", "return 30;", None, "return 40;"])
+        self.assertEqual([(entry["line_start"], entry["line_end"]) for entry in locations],
+                         [(5, 5), (5, 5), (5, 5), (6, 8), (8, 8)])
+        (other,) = owners["other"].context_proofs
+        self.assertEqual(raw[other.locator["start_byte"]:other.locator["end_byte"]].decode(), "(value == 8)")
+        self.assertEqual([edge.kind for edge in result.relations], ["declares", "declares"])
+
+        file = inspect("Policy.java", raw, Limits())
+        source = Source("fixture", "document", "fixture", "revision", (file,), ("catalog:read",))
+        with TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+            build_package(package, "gpu", "java-branches", (source,))
+            _, database = open_package(package, "gpu")
+            with closing(database):
+                contexts = database.execute(
+                    "SELECT p.locator_json,p.excerpt,p.excerpt_sha256,f.content_sha256 FROM entity_evidence x "
+                    "JOIN evidence p ON p.id=x.evidence_id JOIN source_file f ON f.id=p.source_file_id "
+                    "WHERE x.claim_kind='context' ORDER BY json_extract(p.locator_json,'$.start_byte')"
+                ).fetchall()
+        self.assertEqual(len(contexts), 6)
+        for row, location in zip(contexts, [*locations, other.locator]):
+            locator, excerpt, excerpt_hash, source_hash = row
+            self.assertEqual(json.loads(locator), location | {"path": "Policy.java"})
+            self.assertEqual(excerpt, "Java koşul kanıtı")
+            self.assertEqual(excerpt_hash, digest(excerpt.encode()))
+            self.assertEqual(source_hash, digest(raw))
+
+    def test_java_branch_proofs_and_consequences_are_bounded(self):
+        branches = "\n".join(f"if (value == {index}) return {index};" for index in range(JAVA_CONDITION_LIMIT + 3))
+        large = "x" * 800
+        result = analyze_source(f'class Demo {{ int a(int value) {{ if (value < 0) note("{large}");\n{branches}\nreturn 0; }} }}',
+                                "Demo.java")
+        method = next(entity for entity in result.entities if entity.kind == "backend_method")
+        self.assertEqual(len(method.context_proofs), JAVA_CONDITION_LIMIT)
+        self.assertNotIn("consequence_start_byte", method.context_proofs[0].locator)
+        self.assertEqual(len({entry.locator["start_byte"] for entry in method.context_proofs}), JAVA_CONDITION_LIMIT)
+
+    def test_java_branch_cache_replays_parser_without_invalidating_other_adapters(self):
+        java = inspect("Demo.java", b"class Demo { int a(int x) { if (x < 0) return 1; return 0; } }", Limits())
+        document = inspect("reference.md", b"# Fixture\n\nDescription.", Limits())
+        source = Source("fixture", "document", "fixture", "revision", (java, document), ("catalog:read",))
+
+        def previous(file, kind):
+            parsed = analyze(file, kind)
+            parsed.entities[:] = [replace(entity, context_proofs=()) for entity in parsed.entities]
+            return parsed
+
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            dbpath = root / "management.sqlite"
+            create_database(dbpath, "management")
+            with transaction(dbpath) as database:
+                project = new_project(database, "gpu", "GPU", "fixture", {"gpu"})
+            with patch("apps.management.cache.JAVA_CONDITION_CACHE_REVISION", ""):
+                stale = ParserCache(dbpath, root / "cache", project, "fixture")
+                for file in (java, document):
+                    stale.analyze(source, file, previous)
+            current = ParserCache(dbpath, root / "cache", project, "fixture")
+            method = next(item for item in current.analyze(source, java, analyze).entities if item.kind == "backend_method")
+            self.assertEqual(current.hits, 0)
+            self.assertEqual(method.context_proofs[0].locator["context_kind"], "java_condition")
+            current.analyze(source, document, analyze)
+            self.assertEqual(current.hits, 1)
+
     def test_java_explicit_import_context_does_not_infer_relationship(self):
         result = analyze_source("""package demo;
 import static example.Functions.calc;

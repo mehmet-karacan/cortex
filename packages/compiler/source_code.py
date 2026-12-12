@@ -14,6 +14,14 @@ from packages.compiler.model import Analysis, Entity, Proof, Reference
 SPRING = "org.springframework.web.bind.annotation."
 METHODS = {f"{name.title()}Mapping": name for name in ("GET", "POST", "PUT", "DELETE", "PATCH")}
 ROUTE = re.compile(r"/[A-Za-z0-9_./{}:-]{0,399}")
+JAVA_CONDITION_LIMIT = 24
+JAVA_CONDITION_BYTES = 2048
+JAVA_CONSEQUENCE_BYTES = 768
+JAVA_LOCAL_SCOPES = frozenset({"class_body", "class_declaration", "lambda_expression", "enum_declaration", "record_declaration",
+                               "interface_declaration", "annotation_type_declaration"})
+JAVA_BRANCH_NODES = JAVA_LOCAL_SCOPES | {"if_statement", "switch_expression", "switch_statement", "ternary_expression"}
+JAVA_SIMPLE_STATEMENTS = frozenset({"return_statement", "throw_statement", "break_statement", "continue_statement",
+                                    "expression_statement", "local_variable_declaration", "assert_statement"})
 GRAMMARS = {
     "java": tree_sitter_java.language,
     "js": tree_sitter_javascript.language,
@@ -36,12 +44,13 @@ def proof(node, excerpt):
     return Proof({"line_start": node.start_point.row + 1, "line_end": node.end_point.row + 1}, excerpt)
 
 
-def nodes(root):
+def nodes(root, *, boundaries=()):
     todo = [root]
     while todo:
         node = todo.pop()
         yield node
-        todo.extend(reversed(node.named_children))
+        if node.type not in boundaries:
+            todo.extend(reversed(node.named_children))
 
 
 def string_value(node):
@@ -68,6 +77,41 @@ def annotation_mapping(node, imports):
             child = child.child_by_field_name("value")
         candidates.append((annotation_name, string_value(child), annotation))
     return candidates
+
+
+def java_consequence(node):
+    if node is None or not 0 < node.end_byte - node.start_byte <= JAVA_CONSEQUENCE_BYTES:
+        return {}
+    children = node.named_children if node.type == "block" else (node,)
+    statements = [child for child in children if child.type not in {"line_comment", "block_comment"}]
+    if (not statements or any(child.type not in JAVA_SIMPLE_STATEMENTS for child in statements)
+        or any(child.type in JAVA_BRANCH_NODES for child in nodes(node))):
+        return {}
+    return {"consequence_start_byte": node.start_byte, "consequence_end_byte": node.end_byte,
+            "consequence_line_start": node.start_point.row + 1, "consequence_line_end": node.end_point.row + 1}
+
+
+def java_conditions(method):
+    body = method.child_by_field_name("body")
+    if body is None:
+        return ()
+    contexts, seen = [], set()
+    for node in nodes(body, boundaries=JAVA_LOCAL_SCOPES):
+        if node.type != "if_statement":
+            continue
+        condition = node.child_by_field_name("condition")
+        if condition is None or not 0 < condition.end_byte - condition.start_byte <= JAVA_CONDITION_BYTES:
+            continue
+        key = condition.start_byte, condition.end_byte
+        if key in seen:
+            continue
+        seen.add(key)
+        entry = proof(condition, "Java koşul kanıtı")
+        locator = entry.locator | {"context_kind": "java_condition", "start_byte": key[0], "end_byte": key[1]}
+        contexts.append(replace(entry, locator=locator | java_consequence(node.child_by_field_name("consequence"))))
+        if len(contexts) == JAVA_CONDITION_LIMIT:
+            break
+    return tuple(contexts)
 
 
 def analyze_java(root, result):
@@ -110,7 +154,8 @@ def analyze_java(root, result):
                 result.gaps.append("JAVA_SIGNATURE_UNRESOLVED")
                 continue
             signature = f"{name}.{label}({','.join(types)})"
-            method_entity = Entity("backend_method", signature, label, proof(method, signature))
+            method_entity = Entity("backend_method", signature, label, proof(method, signature),
+                                   context_proofs=java_conditions(method))
             result.entities.append(method_entity)
             result.relations.append(Reference(entity.key, method_entity.key, "declares", method_entity.proof))
             mappings = annotation_mapping(method, imports)

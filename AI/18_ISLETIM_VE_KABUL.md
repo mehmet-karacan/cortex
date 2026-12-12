@@ -135,6 +135,17 @@ v5 tam kapsam planı birim ve sentez penceresi başına bir beklenen kayıt vars
 
 Geçit şema denemesinde Qwen, boş nesne isteğine rağmen zorunlu enum alanıyla kapanmış JSON döndürdü. Ölçülen 48 çıktı tokenının 28'i reasoning idi. DeepSeek denemesi görünür çıktı sınırında kesildi ve aynı şema kabulünü geçmedi. İki deneme 0,001512650 USD harcadı. v6 yalnız Qwen doğrulaması için kısıtlı JSON şeması gönderir. Sunucu kanıt ve kapsam denetimlerini yine uygular. Açık şema reddinde bütçe içinde JSON nesnesi biçimine dönülür. Uzman, sentez ve doğrulama çıkış payı bağlam boyutuna göre sonlu olarak artar. Yinelenen kaynak yolu metadata'sı azaltılır. Bu değişiklikler 46 odaklı testte geçti.
 
+### 29 vaka koşumları ve dal kanıtı
+
+| Koşum | GPU olumlu / olumsuz | SKY olumlu / olumsuz | Çağrı | Ölçülen maliyet | Sonucu belirsiz | Muhafazakâr tutar |
+|---|---|---|---:|---:|---:|---:|
+| v5 GPU ve SKY | 2/12 · 1/2 | 3/13 · 1/2 | 326 | 0,651000505 USD | 18 | 0,796802305 USD |
+| v6 SKY | Devam ediyor | 6/13 · 2/2 | 150 | 0,317215745 USD | 0 | 0,317215745 USD |
+
+v5 GPU'da üç vaka aynı reasoning kesintisinden, üç vaka aynı belirsiz ağ çağrısından etkilendi. Üç vakada hedef kanıt pencereleri iki reasoning kesintisi ve bir belirsiz ağ çağrısına dağıldı. Dinamik hedefin açık eksik kaydı oluştu. Ayrı namespace vakasında açık import kanıtı gelmesine rağmen modelin kaydı güvenlik filtresinde reddedildi. v6 SKY'da daha uzun süre bütçesiyle belirsiz çağrı görülmedi. SKY-04, SKY-06 ve SKY-09 için uzman yanıtları beklenen türde ilişki veya formülü içermedi. SKY-10, SKY-11 ve SKY-12 ortak uzman yanıtındaki reasoning kesintisinden etkilendi.
+
+İki Java vakasında yöntem aralığı birden fazla koşul içeriyordu. Bu aralığa bağlanan iddialarda hangi dalın desteklendiği kesinleştirilemedi. v7, ayrıştırıcıdan her `if` koşulunun ayrı UTF-8 aralığını ve sığ bir dalın sonucunu alır. Kaynak hash'i ve aralık doğrulanır. Uzman ve sentezde koşullu iş kuralı tek dal kanıtına bağlanır. Bağımsız doğrulama verilen koşul ve sonucu birlikte inceler. Uzman ayrıca dinamik SQL ve açık import bağlamını alır. Kısa uzman ve keşif pencerelerine ölçülen kesintiler nedeniyle sonlu ek çıktı payı ayrıldı. Önceki sürümlerin istek politikaları korunur.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.
