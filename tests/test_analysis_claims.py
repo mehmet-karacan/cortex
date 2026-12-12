@@ -181,11 +181,19 @@ class ClaimProtocolTests(unittest.TestCase):
     def test_compact_output_categorizes_shape_truncation_tools_and_missing_coverage(self):
         contract = ClaimContract(self.batch, SNAPSHOT)
         reply = {"context_id": contract.context_id, "claims": [], "unresolved": []}
-        lookup = {"ANALYSIS_OUTPUT_SHAPE": completion(reply, content="not-json"),
+        lookup = {"ANALYSIS_OUTPUT_JSON_INVALID": completion(reply, content="not-json"),
                   "ANALYSIS_SECURITY_REJECTED": completion(reply, tool_calls=[{}]),
                   "ANALYSIS_SCOPE_INCOMPLETE": completion(reply)}
         lookup["ANALYSIS_OUTPUT_INCOMPLETE"] = completion(reply)
         lookup["ANALYSIS_OUTPUT_INCOMPLETE"]["choices"][0]["finish_reason"] = "length"
+        lookup["ANALYSIS_OUTPUT_EMPTY"] = completion(reply, content="")
+        reasoning_only = completion(reply, content="")
+        reasoning_only["choices"][0]["finish_reason"] = "length"
+        reasoning_only["usage"] = {"completion_tokens": 950, "completion_tokens_details": {"reasoning_tokens": 950}}
+        lookup["ANALYSIS_REASONING_EXHAUSTED"] = reasoning_only
+        filtered = completion(reply)
+        filtered["choices"][0]["finish_reason"] = "content_filter"
+        lookup["ANALYSIS_OUTPUT_FILTERED"] = filtered
         for code, response in lookup.items():
             with self.subTest(code=code), self.assertRaisesRegex(ModelFault, code):
                 contract.parse(response)

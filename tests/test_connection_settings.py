@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from apps.management.api import create_app
 from apps.management.bitbucket import Bitbucket
 from apps.management.build_models import BuildPolicy
-from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, LiteLLM, from_environment
+from apps.management.models import BUILD_BUDGET_CEILING_NAMES, DEEPSEEK, EMBEDDING, QWEN, LiteLLM, from_environment
 from apps.management.pipeline import worker_build
 from apps.management.queue import Queue
 from apps.management.registry import transaction
@@ -30,7 +30,7 @@ class ConnectionSettingsTests(unittest.TestCase):
         environment = patch.dict(os.environ)
         environment.start()
         self.addCleanup(environment.stop)
-        for name in SECRET_NAMES | MANAGED_NAMES | {"CORTEX_MODEL_PROFILE_PATH"}:
+        for name in SECRET_NAMES | MANAGED_NAMES | BUILD_BUDGET_CEILING_NAMES | {"CORTEX_MODEL_PROFILE_PATH"}:
             os.environ.pop(name, None)
         os.environ["LOCALAPPDATA"] = str(self.root)
         self.config = self.root / "cortex" / ".env"
@@ -84,6 +84,27 @@ class ConnectionSettingsTests(unittest.TestCase):
         self.assertEqual(self.save("litellm", {"policy": {"synthesis": "unapproved-secret-looking-alias"}}), "ROLE_INVALID")
         self.assertEqual(BuildPolicy.environment().synthesis, DEEPSEEK)
         self.assertNotIn("unapproved-secret-looking-alias", self.config.read_text(encoding="utf-8"))
+
+    def test_operator_budget_remains_separate_from_process_ceilings(self):
+        defaults = self.read()["litellm"]
+        self.assertEqual(defaults["budget_ceilings"], {"maximum_nano_usd": 1_000_000_000, "maximum_requests": 20_000})
+        self.assertIsNone(defaults["policy"]["maximum_nano_usd"])
+        requested = {"maximum_nano_usd": 48_000_000_000, "maximum_requests": 38_000, "revision": "ui-limit-r1"}
+        self.assertEqual(self.save("litellm", {"policy": requested}), "BUDGET_CEILING_EXCEEDED")
+        with patch.dict(os.environ, {"CORTEX_BUILD_CEILING_NANO_USD": "50000000000",
+                                     "CORTEX_BUILD_CEILING_ATTEMPTS": "40000"}):
+            self.assertIsNone(self.read()["litellm"]["policy"]["maximum_nano_usd"])
+            self.assertEqual(self.save("litellm", {"policy": requested}), "SAVED")
+            self.assertEqual(self.save("litellm", {"policy": {"maximum_requests": 40_001}}), "BUDGET_CEILING_EXCEEDED")
+            self.assertEqual(self.save("litellm", {"budget_ceilings": {"maximum_requests": 41_000}}), "INPUT_INVALID")
+            self.assertEqual(BuildPolicy.environment().budget.attempts, 38_000)
+            self.assertEqual(self.read()["litellm"]["budget_ceilings"],
+                             {"maximum_nano_usd": 50_000_000_000, "maximum_requests": 40_000})
+        with patch.dict(os.environ, {"CORTEX_BUILD_CEILING_ATTEMPTS": "unbounded"}):
+            current = self.read()["litellm"]
+            self.assertIsNone(current["budget_ceilings"])
+            self.assertEqual(current["policy_status"], "BUDGET_CEILINGS_INVALID")
+        self.assertNotIn("CORTEX_BUILD_CEILING", self.config.read_text(encoding="utf-8"))
 
     def test_store_preserves_existing_data_and_process_overrides(self):
         secret = 'synthetic-management-"quoted"-\\-literal-${NOT_EXPANDED}'

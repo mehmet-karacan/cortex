@@ -14,7 +14,9 @@ from starlette.concurrency import run_in_threadpool
 from apps.management.bitbucket import Bitbucket, https_origin
 from apps.management.build_models import BuildPolicy
 from apps.management.embedding_preview import vectors_from_response
-from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, LiteLLM, ModelFault, completion_content, model_price, model_registry
+from apps.management.models import (
+    DEEPSEEK, EMBEDDING, PRICE, QWEN, LiteLLM, ModelFault, build_budget_ceilings, completion_content, model_price, model_registry,
+)
 from apps.management.registry import CREDENTIAL, now
 from apps.management.settings import BUILD_FIELDS, bitbucket_authentication, settings_values, update_local_settings, verify_settings_location
 from packages.contracts import parse_json
@@ -153,6 +155,10 @@ def _litellm_configuration():
         return _result("LOCAL_SETTINGS_UNAVAILABLE", credential_configured=False)
     inputs = _policy_inputs(values)
     try:
+        ceilings = vars(build_budget_ceilings())
+    except ModelFault:
+        ceilings = None
+    try:
         approved = _approved_models()
     except ModelFault:
         approved = dict.fromkeys(PRICE, True)
@@ -164,11 +170,13 @@ def _litellm_configuration():
                 policy_status = "POLICY_REQUIRED"
         except ModelFault as error:
             policy_status = "ROLE_INVALID" if str(error) in {"BUILD_MODEL_ROLES_INVALID", "MODEL_BLOCKED"} else "POLICY_INVALID"
+    if ceilings is None:
+        policy_status = "BUDGET_CEILINGS_INVALID"
     policy = {"maximum_nano_usd": None, "maximum_requests": None, "analysis_workers": 2,
               "revision": None, "encoding": "float", **DEFAULT_ASSIGNMENTS}
     for key in ("maximum_nano_usd", "maximum_requests", "analysis_workers"):
         actual = inputs[key]
-        if actual and re.fullmatch(r"[0-9]{1,10}", actual):
+        if actual and re.fullmatch(r"[0-9]{1,13}", actual):
             policy[key] = int(actual)
     if inputs["revision"] and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", inputs["revision"]):
         policy["revision"] = inputs["revision"]
@@ -183,6 +191,7 @@ def _litellm_configuration():
                "enabled": enabled, "available": None if visible is None else alias in visible}
               for alias, enabled in sorted(approved.items())]
     return {"base_url": _safe_url(values["LITELLM_BASE_URL"]), "policy": policy, "policy_status": policy_status,
+            "budget_ceilings": ceilings,
             "models": models, "credential_configured": _valid_credential("LITELLM_API_KEY", values["LITELLM_API_KEY"]),
             "override_fields": [key for key, name in LITELLM_FIELDS.items() if name in os.environ],
             "credential_override": "LITELLM_API_KEY" in os.environ,
@@ -279,7 +288,9 @@ def _save_litellm(body):
             validate()
     except ModelFault as error:
         codes = {"BUILD_MODEL_POLICY_REQUIRED": "POLICY_REQUIRED", "MODEL_BLOCKED": "ROLE_INVALID",
-                 "BUILD_MODEL_ROLES_INVALID": "ROLE_INVALID", "MODEL_PROFILE_CONFIG_INVALID": "PROFILE_INVALID"}
+                 "BUILD_MODEL_ROLES_INVALID": "ROLE_INVALID", "MODEL_PROFILE_CONFIG_INVALID": "PROFILE_INVALID",
+                 "BUILD_BUDGET_CEILINGS_INVALID": "BUDGET_CEILINGS_INVALID",
+                 "BUILD_BUDGET_CEILING_EXCEEDED": "BUDGET_CEILING_EXCEEDED"}
         return _result(codes.get(str(error), "POLICY_INVALID"))
     return _result("SAVED" if changes else "NO_CHANGES")
 

@@ -7,7 +7,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
-from apps.management.analysis_engine import MODEL_SCOPES, PROMPT as ANALYSIS_VERSION, AnalysisEngine, structural_plan
+from apps.management.analysis_engine import MODEL_SCOPES, AnalysisEngine, structural_plan
 from apps.management.bitbucket import Bitbucket, branch_ref
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
@@ -20,10 +20,15 @@ from apps.management.sbom import installed_sbom
 from apps.management.settings import resolve
 from apps.management.snapshots import freeze
 from packages.compiler.build import Source, build_package
+from packages.compiler.embedding import _batches
 from packages.compiler.ingest import Limits, SourceFile, import_archive, import_file, inventory_hash
 from packages.compiler.model import canonical, identity
-from packages.contracts import parse_json
-from packages.knowledge import file_digest
+from packages.contracts import parse_json, read_manifest
+from packages.knowledge import file_digest, open_package
+from packages.knowledge.current import IDENTIFIER
+
+
+ANALYSIS_ROLES = ("discovery", "analysis", "synthesis", "verification", "vectorize")
 
 
 def load_bitbucket(profile):
@@ -320,31 +325,164 @@ def _continuation_policy(saved):
     return new.as_settings()
 
 
-def _queue_continuation(queue, db, job, actor, settings):
+def _queue_continuation(queue, db, job, actor, settings, artifact, previous):
     stamp, fingerprint = queue._time(), identity(settings)
+    artifact_ref = canonical({"package_id": artifact["package_id"], "manifest_sha256": artifact["manifest_sha256"]})
     db.execute("UPDATE task SET checkpoint_json=?,input_fingerprint=? WHERE job_id=? AND task_key='build-policy'",
                (canonical(settings), fingerprint, job))
-    db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint) "
-               "VALUES (?,?,'analysis-continuation','settings','PENDING',?) ON CONFLICT(job_id,task_key) "
-               "DO UPDATE SET status='PENDING',input_fingerprint=excluded.input_fingerprint,finished_at=NULL",
-               (str(uuid4()), job, fingerprint))
+    db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
+               "VALUES (?,?,'analysis-continuation','settings','PENDING',?,?) ON CONFLICT(job_id,task_key) "
+               "DO UPDATE SET status='PENDING',input_fingerprint=excluded.input_fingerprint,finished_at=NULL,"
+               "checkpoint_json=COALESCE(task.checkpoint_json,excluded.checkpoint_json)",
+               (str(uuid4()), job, fingerprint, artifact_ref))
     db.execute("UPDATE job SET status='QUEUED',updated_by=?,updated_at=?,cancel_requested_at=NULL WHERE id=?",
                (actor, stamp, job))
+    values = ("maximum_nano_usd", "maximum_requests")
+    changes = {"previous": {key: previous[key] for key in values}, "approved": {key: settings[key] for key in values}}
+    db.execute("INSERT INTO audit_event VALUES (?,?,'continue_budget','job',?,'QUEUED',?,?)",
+               (str(uuid4()), actor, job, canonical(changes), stamp))
     _event(db, job, "queued", stamp)
 
 
-def continue_analysis(queue, job, actor, project_codes):
+def _candidate_manifest(workspace, artifact, project, snapshot):
+    package = artifact["package_id"]
+    if not IDENTIFIER.fullmatch(package):
+        raise ValueError("ANALYSIS_CONTINUATION_ARTIFACT_INVALID")
+    directory = workspace / "packages" / package
+    path = directory / "manifest.json"
+    if (directory.is_symlink() or directory.is_junction() or path.is_symlink() or path.stat().st_size > 1024 * 1024
+        or file_digest(path) != artifact["manifest_sha256"]):
+        raise ValueError("ANALYSIS_CONTINUATION_ARTIFACT_INVALID")
+    manifest = read_manifest(path)
+    if (manifest["package_id"] != package or manifest["project_id"] != project
+        or manifest["source_snapshot"]["snapshot_id"] != snapshot):
+        raise ValueError("ANALYSIS_CONTINUATION_ARTIFACT_INVALID")
+    return directory, manifest
+
+
+def _deferred_analysis_roles(report):
+    recorded = report.get("deferred_roles") or {}
+    counts = {role: recorded[role] for role in ANALYSIS_ROLES
+              if type(recorded.get(role)) is int and recorded[role] > 0}
+    previous = report.get("deferred_specialist_requests")
+    if type(previous) is int and previous > 0:
+        counts.setdefault("analysis", previous)
+    return counts
+
+
+def _legacy_budget_deferral(report):
+    if "deferred_roles" in report:
+        return False
+    plan = report.get("budget_plan") or {}
+    return any(plan.get("rejections", {}).get(reason, 0) > 0
+               for reason in ("MODEL_BUDGET_DEFERRED", "BUDGET_EXCEEDED", "MODEL_DISCOVERY_DEFERRED"))
+
+
+def _ready_to_continue(state, artifact, report):
+    from apps.management.analysis_engine import ANALYSIS_VERSIONS
+
+    return (state["status"] == "SUCCEEDED" and artifact is not None and artifact["status"] == "VALIDATED"
+            and report.get("analysis_version") in ANALYSIS_VERSIONS and report.get("finished") is True)
+
+
+def _deferral(workspace, artifact, state, report):
+    roles = _deferred_analysis_roles(report)
+    legacy = _legacy_budget_deferral(report)
+    if not roles and not legacy and "indexing_status" not in report:
+        # Eski tamamlanmış işlerde indeks sonucu yalnız onaylı aday manifestinde bulunur.
+        try:
+            _, manifest = _candidate_manifest(workspace, artifact, state["code"], state["source_snapshot_id"])
+        except (OSError, ValueError):
+            raise ValueError("ANALYSIS_CONTINUATION_ARTIFACT_INVALID") from None
+        if "EMBEDDING_BUDGET_DEFERRED" in manifest["coverage"]["known_limitations"]:
+            roles["vectorize"] = 1
+    return roles, legacy
+
+
+def continuation_state(db, workspace, job, report, saved_policy, *, permitted):
+    marker = db.execute("SELECT status FROM task WHERE job_id=? AND task_key='analysis-continuation'", (job["id"],)).fetchone()
+    roles = _deferred_analysis_roles(report)
+    state = "NONE"
+    if marker and marker[0] in {"PENDING", "FAILED"} and job["status"] in {"QUEUED", "RUNNING", "CANCELLING"}:
+        state = "QUEUED" if job["status"] == "QUEUED" else "RUNNING"
+    elif marker and job["status"] in {"FAILED", "INTERRUPTED", "CANCELLED"}:
+        state = job["status"]
+    elif report and job["status"] == "SUCCEEDED":
+        artifact = db.execute("SELECT package_id,manifest_sha256,status FROM build_artifact WHERE job_id=?",
+                              (job["id"],)).fetchone()
+        if _ready_to_continue(job, artifact, report):
+            try:
+                roles, legacy = _deferral(workspace, artifact, job, report)
+            except ValueError:
+                state = "UNAVAILABLE"
+            else:
+                if roles or legacy:
+                    state = "DEFERRED"
+                    if permitted:
+                        try:
+                            _continuation_policy(saved_policy)
+                            state = "READY"
+                        except ValueError:
+                            state = "BUDGET_REQUIRED"
+        elif roles:
+            state = "UNAVAILABLE"
+    return {"status": state, "deferred_roles": roles}
+
+
+def continue_analysis(queue, workspace, job, actor, project_codes):
     with transaction(queue.path) as db:
         state = queue._select(db, job, project_codes)
         records = dict(db.execute("SELECT task_key,checkpoint_json FROM task WHERE job_id=? "
                                   "AND task_key IN ('build-policy','analysis-plan')", (job,)))
         report = parse_json(records.get("analysis-plan") or "{}")
-        artifact = db.execute("SELECT status FROM build_artifact WHERE job_id=?", (job,)).fetchone()
-        if (state["status"] != "SUCCEEDED" or not artifact or artifact[0] != "VALIDATED"
-            or report.get("analysis_version") != ANALYSIS_VERSION or not report.get("finished")
-            or not report.get("deferred_specialist_requests")):
+        artifact = db.execute("SELECT package_id,manifest_sha256,status FROM build_artifact WHERE job_id=?", (job,)).fetchone()
+        if not _ready_to_continue(state, artifact, report):
             raise ValueError("ANALYSIS_CONTINUATION_UNAVAILABLE")
-        _queue_continuation(queue, db, job, actor, _continuation_policy(records.get("build-policy")))
+        deferred, legacy_deferral = _deferral(workspace, artifact, state, report)
+        if not deferred and not legacy_deferral:
+            raise ValueError("ANALYSIS_CONTINUATION_UNAVAILABLE")
+        saved = records.get("build-policy")
+        _queue_continuation(queue, db, job, actor, _continuation_policy(saved), artifact, parse_json(saved))
+
+
+def _load_legacy_vectors(models, workspace, artifact, project, snapshot):
+    if not models.has_legacy_vectors():
+        return
+    if not artifact:
+        raise ModelFault("ANALYSIS_CONTINUATION_ARTIFACT_INVALID")
+    try:
+        directory, expected = _candidate_manifest(workspace, artifact, project, snapshot)
+        manifest, connection = open_package(directory, project)
+        with closing(connection):
+            if manifest != expected:
+                raise ValueError("ANALYSIS_CONTINUATION_ARTIFACT_INVALID")
+            groups = _batches(connection.execute("SELECT id,title,body FROM chunk ORDER BY id"), models.batch_size,
+                              models.embedding_options["byte_limit"], models.embedding.max_tokens)
+            models.register_legacy_vectors([value for _, value in group] for group in groups)
+    except (OSError, ValueError, sqlite3.Error):
+        raise ModelFault("ANALYSIS_CONTINUATION_ARTIFACT_INVALID") from None
+
+
+def _record_indexing(db, job, manifest, models):
+    row = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-plan'", (job,)).fetchone()
+    if row is None:
+        return
+    report = parse_json(row[0])
+    limits = manifest["coverage"]["known_limitations"]
+    deferred = _deferred_analysis_roles(report)
+    if manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
+        indexing = "COMPLETE"
+    elif "EMBEDDING_BUDGET_DEFERRED" in limits:
+        indexing = "BUDGET_DEFERRED"
+        deferred["vectorize"] = max(1, models.batch_total - max(0, models.batch - 1))
+    elif "EMBEDDING_SCOPE_REJECTED" in limits:
+        indexing = "SCOPE_BLOCKED"
+    else:
+        indexing = "NOT_CONFIGURED"
+    report.update(deferred_roles=deferred, indexing_status=indexing,
+                  semantic_status=("STRUCTURAL" if report["mode"] == "structural" else
+                                   "INCOMPLETE" if "ANALYSIS_INCOMPLETE" in limits else "COMPLETE"))
+    db.execute("UPDATE task SET checkpoint_json=? WHERE job_id=? AND task_key='analysis-plan'", (canonical(report), job))
 
 
 def worker_build(queue, root, lease, cancelled):
@@ -371,7 +509,7 @@ def worker_build(queue, root, lease, cancelled):
         config = db.execute("SELECT config_sha256 FROM source_snapshot WHERE id=? AND project_id=?",
                             (state["source_snapshot_id"], state["project_id"])).fetchone()[0]
         prior = db.execute("SELECT package_id,manifest_sha256 FROM build_artifact WHERE job_id=?", (lease.job,)).fetchone()
-        continuation = db.execute("SELECT 1 FROM task WHERE job_id=? AND task_key='analysis-continuation' "
+        continuation = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-continuation' "
                                   "AND status IN ('PENDING','FAILED')", (lease.job,)).fetchone()
         config_record = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='acquire'",
                                    (lease.job,)).fetchone()
@@ -455,6 +593,9 @@ def worker_build(queue, root, lease, cancelled):
                                  _save_object, reuse_cache=reuse_cache) if policy else None
             expected = set(plan["expected"]) | {source.key for source in sources}
             snapshot = state["source_snapshot_id"]
+            if models and continuation:
+                origin = parse_json(continuation["checkpoint_json"] or "null") or prior
+                _load_legacy_vectors(models, root, origin, project, snapshot)
             engine = AnalysisEngine(models, expected, sources) if models else None
 
             def enrich(database):
@@ -485,6 +626,7 @@ def worker_build(queue, root, lease, cancelled):
         fresh = queue._owned(db, lease, queue._time())
         if fresh["status"] != "RUNNING":
             return
+        _record_indexing(db, lease.job, manifest, models)
         if continuation:
             changed = db.execute("UPDATE build_artifact SET package_id=?,manifest_sha256=?,relative_path=?,created_at=? "
                                  "WHERE job_id=? AND status='VALIDATED'", (package, manifest_hash, f"packages/{package}",

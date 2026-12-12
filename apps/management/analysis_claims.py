@@ -70,12 +70,17 @@ COMPACT_MAX_REVIEWS = 12
 OUTPUT_MAX_CHARACTERS = 16_000
 OUTPUT_SHAPE = "ANALYSIS_OUTPUT_SHAPE"
 OUTPUT_INCOMPLETE = "ANALYSIS_OUTPUT_INCOMPLETE"
+OUTPUT_EMPTY = "ANALYSIS_OUTPUT_EMPTY"
+OUTPUT_JSON_INVALID = "ANALYSIS_OUTPUT_JSON_INVALID"
+REASONING_EXHAUSTED = "ANALYSIS_REASONING_EXHAUSTED"
+OUTPUT_FILTERED = "ANALYSIS_OUTPUT_FILTERED"
 REFERENCE_REJECTED = "ANALYSIS_REFERENCE_REJECTED"
 SCOPE_INCOMPLETE = "ANALYSIS_SCOPE_INCOMPLETE"
 SECURITY_REJECTED = "ANALYSIS_SECURITY_REJECTED"
 RELATION_UNPROVEN = "ANALYSIS_RELATION_UNPROVEN"
 CONTRACT_RELATION = "matches_api_contract"
-CORRECTABLE_OUTPUT_ERRORS = frozenset({OUTPUT_SHAPE, OUTPUT_INCOMPLETE, SCOPE_INCOMPLETE})
+CORRECTABLE_OUTPUT_ERRORS = frozenset({OUTPUT_SHAPE, OUTPUT_INCOMPLETE, OUTPUT_EMPTY, OUTPUT_JSON_INVALID,
+                                      REASONING_EXHAUSTED, SCOPE_INCOMPLETE})
 STATIC_WEB_PARSERS = {"tree-sitter-js-v1", "tree-sitter-jsx-v1", "tree-sitter-ts-v1", "tree-sitter-tsx-v1"}
 STATIC_ROUTE = re.compile(r"/[A-Za-z0-9_./-]{0,399}")
 MAX_DISCOVERED_PER_BATCH = 4
@@ -258,7 +263,7 @@ def parse_reviews(body, claims):
         raise ModelFault("ANALYSIS_REVIEW_REJECTED") from None
 
 
-def _compact_output(body, context_id, fields):
+def structured_output(body):
     try:
         choices = body.get("choices")
         if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
@@ -270,23 +275,45 @@ def _compact_output(body, context_id, fields):
         if (choice.get("finish_reason") in {"tool_calls", "function_call"} or message.get("tool_calls")
                 or message.get("function_call")):
             raise ModelFault(SECURITY_REJECTED)
-        if choice.get("finish_reason") not in {None, "stop"}:
-            raise ModelFault(OUTPUT_INCOMPLETE)
+        finish = choice.get("finish_reason")
+        if finish == "content_filter":
+            raise ModelFault(OUTPUT_FILTERED)
         content = message.get("content")
+        if finish == "length":
+            usage = body.get("usage")
+            detail = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
+            reasoning = detail.get("reasoning_tokens") if isinstance(detail, dict) else None
+            if (content is None or isinstance(content, str) and not content.strip()) and (
+                type(reasoning) is int and reasoning > 0 and reasoning == usage.get("completion_tokens")
+            ):
+                raise ModelFault(REASONING_EXHAUSTED)
+            raise ModelFault(OUTPUT_INCOMPLETE)
+        if finish not in {None, "stop"}:
+            raise ModelFault(OUTPUT_SHAPE)
+        if content is None or isinstance(content, str) and not content.strip():
+            raise ModelFault(OUTPUT_EMPTY)
         if not isinstance(content, str):
             raise ModelFault(OUTPUT_SHAPE)
-        if not content.strip() or len(content) > OUTPUT_MAX_CHARACTERS:
+        if len(content) > OUTPUT_MAX_CHARACTERS:
             raise ModelFault(OUTPUT_INCOMPLETE)
-        result = parse_json(content)
+        try:
+            result = parse_json(content)
+        except (ValueError, RecursionError):
+            raise ModelFault(OUTPUT_JSON_INVALID) from None
         if isinstance(result, dict) and result.keys() & TOOL_FIELDS:
             raise ModelFault(SECURITY_REJECTED)
-        if not _fields(result, fields | {"context_id"}):
-            raise ModelFault(OUTPUT_SHAPE)
-        if result["context_id"] != context_id:
-            raise ModelFault(REFERENCE_REJECTED)
         return result
     except (ValueError, TypeError, AttributeError, RecursionError):
         raise ModelFault(OUTPUT_SHAPE) from None
+
+
+def _compact_output(body, context_id, fields):
+    result = structured_output(body)
+    if not _fields(result, fields | {"context_id"}):
+        raise ModelFault(OUTPUT_SHAPE)
+    if result["context_id"] != context_id:
+        raise ModelFault(REFERENCE_REJECTED)
+    return result
 
 
 class _References:
@@ -352,7 +379,8 @@ class ClaimContract:
             "origin": self.entity_refs.by_id[link["origin"]],
             "target": self.entity_refs.by_id[link["target"]],
             "evidence_ids": [self.proof_refs.by_id[key] for key in link["evidence_ids"]],
-        } for link in context_batch["links"]]
+        } | ({"target_evidence_ids": [self.proof_refs.by_id[key] for key in link["target_evidence_ids"]]}
+             if link.get("target_evidence_ids") else {}) for link in context_batch["links"]]
         evidence = {self.proof_refs.by_id[key]: _model_evidence(value, self.proof_refs)
                     for key, value in context_batch["evidence"].items()}
         return {key: context_batch[key] for key in ("component", "source") if key in context_batch} | {
@@ -587,6 +615,37 @@ class RelationCandidates:
         self.database = database
         self.allowed_scopes = set(allowed_scopes)
         self.bindings = {}
+        self.definitions = {}
+
+    def endpoint_context(self, batch):
+        """Attach the target's source proof to a bounded number of already bound cross-source edges."""
+        links = [dict(link) for link in batch["links"]]
+        units = [unit | {"evidence_ids": list(unit["evidence_ids"])} for unit in batch["units"]]
+        proofs = dict(batch["evidence"])
+        attached = 0
+        for link in links:
+            if attached >= MAX_DISCOVERED_PER_BATCH:
+                break
+            if link["state"] not in {"VERIFIED", "CANDIDATE"} or link["kind"] in {"contains", "declares", CONTRACT_RELATION}:
+                continue
+            target = link["target"]
+            if target not in self.definitions:
+                self.definitions[target] = _contract_proof(self.database, target)
+            definition = self.definitions[target]
+            if definition is None:
+                continue
+            identifier, proof = definition
+            if (not set(proof["scopes"]) <= self.allowed_scopes or len(proof["excerpt"].encode()) > 700
+                or all(proofs[key]["source"] == proof["source"] for key in link["evidence_ids"] if key in proofs)):
+                continue
+            for unit in units:
+                if link["origin"] in unit["entities"] and set(unit["evidence_ids"]) & set(link["evidence_ids"]):
+                    proofs.setdefault(identifier, proof)
+                    if identifier not in unit["evidence_ids"]:
+                        unit["evidence_ids"].append(identifier)
+                    link["target_evidence_ids"] = [identifier]
+            attached += int("target_evidence_ids" in link)
+        return batch | {"units": units, "links": links, "evidence": proofs} if attached else batch
 
     def attach(self, batch):
         units = [unit | {"evidence_ids": list(unit["evidence_ids"])} for unit in batch["units"]]

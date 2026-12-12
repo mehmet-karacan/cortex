@@ -375,7 +375,7 @@ function Screen({ page, project, navigate, component, kind, jobId }: { page: Pag
         </div>)}
       </>}
       actions={(row, close) => page === 'jobs' ? jobActions(row, close) :
-        page === 'packages' && row.source_scope === 'full' && row.blocking_issue_count === 0
+        page === 'packages' && row.source_scope === 'full' && row.blocking_issue_count === 0 && row.enrichment_blocked !== true
           ? row.status === 'VALIDATED' ? <Button onClick={() => change('/packages/' + row.package_id + '/approve', close)}>Onayla</Button> :
             row.status === 'APPROVED' ? <Button type="primary" onClick={() => { close(); setPublish(row) }}>Etkinleştir</Button> : undefined
           : undefined}

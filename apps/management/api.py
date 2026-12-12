@@ -20,9 +20,12 @@ from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
 from apps.management.local_sources import check_folder
-from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured, model_price, model_registry
-from apps.management.pipeline import continue_analysis, load_bitbucket, queue_build, source_revision
-from apps.management.publication import approve
+from apps.management.models import (
+    DEEPSEEK, EMBEDDING, MAX_TECHNICAL_NANO_USD, MAX_TECHNICAL_REQUESTS, PRICE, QWEN, Budget, ModelFault,
+    budget_usage_details, environment_configured, model_price, model_registry,
+)
+from apps.management.pipeline import continuation_state, continue_analysis, load_bitbucket, queue_build, source_revision
+from apps.management.publication import PACKAGE_ENRICHMENT_BLOCKERS, approve
 from apps.management.queue import Queue
 from apps.management.registry import (
     ACTIVE_SOURCE, CREDENTIAL, KEY, PROJECT_CODE, SOURCE_KIND, SOURCE_NAME, default_source_component, new_connection,
@@ -115,6 +118,17 @@ def as_row(row):
     return value
 
 
+def _saved_budget(settings):
+    fields = json.loads(settings) if settings else None
+    if not isinstance(fields, dict):
+        return None
+    cost, attempts = fields.get("maximum_nano_usd"), fields.get("maximum_requests")
+    if (type(cost) is int and 1 <= cost <= MAX_TECHNICAL_NANO_USD
+        and type(attempts) is int and 1 <= attempts <= MAX_TECHNICAL_REQUESTS):
+        return Budget(8192, 1536, cost, attempts)
+    return None
+
+
 def create_app(path, workspace, authenticate, *, origin, assets=None, current_catalog=None, deployment=None):
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
@@ -177,7 +191,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                          application_release_id=manifest["compatibility"]["application_release_id"],
                          activation_allowed=manifest["compatibility"]["activation_allowed"],
                          blocking_issue_count=manifest["coverage"]["blocking_issue_count"],
-                         blocking_issues=manifest["coverage"]["known_limitations"])
+                         blocking_issues=manifest["coverage"]["known_limitations"],
+                         enrichment_blocked=bool(PACKAGE_ENRICHMENT_BLOCKERS.intersection(manifest["coverage"]["known_limitations"])))
         return value
 
     @app.get("/api/v1/projects")
@@ -549,9 +564,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             authorized(request, "settings:manage")
             authorized(request, "usage:read")
             try:
-                continue_analysis(queue, job_id, user.subject, user.projects)
+                continue_analysis(queue, workspace, job_id, user.subject, user.projects)
             except ValueError as error:
-                raise HTTPException(409, str(error)) from None
+                known = {"ANALYSIS_CONTINUATION_UNAVAILABLE", "ANALYSIS_CONTINUATION_POLICY_REQUIRED", "ANALYSIS_CONTINUATION_ARTIFACT_INVALID"}
+                code = str(error)
+                raise HTTPException(409, code if code in known else "ANALYSIS_CONTINUATION_UNAVAILABLE") from None
         else:
             queue.transition(job_id, user.subject, user.projects, "resume")
         return job_state(job_id, user)
@@ -584,18 +601,22 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def job_analysis(request: Request, job_id: str, project_id: str | None = None):
         user = authorized(request, "job:read")
         with read_db() as db:
+            db.execute("BEGIN")
             job = queue._select(db, job_id, user.projects)
             if project_id is not None and job["project_id"] != project_id:
                 raise PermissionError("JOB_PROJECT_MISMATCH")
-            item = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-plan'",
-                              (job_id,)).fetchone()
+            records = dict(db.execute("SELECT task_key,checkpoint_json FROM task WHERE job_id=? "
+                                      "AND task_key IN ('build-policy','analysis-plan')", (job_id,)))
+            saved_policy = records.get("build-policy")
             tasks = db.execute(
                 "SELECT kind AS task_role,status,json_extract(checkpoint_json,'$.reason') AS reason,count(*) AS total "
                 "FROM task WHERE job_id=? AND kind IN ('discovery','analysis','synthesis','verification','vectorize') "
                 "GROUP BY kind,status,reason ORDER BY kind,status,reason", (job_id,),
             ).fetchall()
             workers = sum(row["total"] for row in tasks if row["task_role"] == "analysis" and row["status"] == "RUNNING")
-            report = json.loads(item[0]) if item else None
+            report = json.loads(records.get("analysis-plan") or "null")
+            continuation = continuation_state(db, workspace, job, report or {}, saved_policy,
+                                              permitted={"job:create", "settings:manage", "usage:read"} <= user.scopes)
             if report:
                 report.pop("index_sha256", None)
                 if "usage:read" not in user.scopes:
@@ -611,14 +632,20 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     "count(CASE WHEN c.attempt_no>1 THEN 1 END) AS retry_count,"
                     "sum(c.input_tokens) AS input_tokens,sum(c.output_tokens) AS output_tokens,"
                     "sum(c.cached_input_tokens) AS cached_input_tokens,sum(c.reasoning_tokens) AS reasoning_tokens,"
-                    "sum(c.cost_nano_usd) AS cost_nano_usd,sum(c.duration_ms) AS duration_ms "
+                    "sum(min(?,c.cost_nano_usd)) AS cost_nano_usd,"
+                    "count(CASE WHEN c.cost_nano_usd>? THEN 1 END) AS capped_cost_count,sum(c.duration_ms) AS duration_ms "
                     "FROM model_call c JOIN task t ON t.id=c.task_id WHERE t.job_id=?"
                 )
-                usage = {"totals": as_row(db.execute("SELECT " + base, (job_id,)).fetchone()),
+                parameters = (MAX_TECHNICAL_NANO_USD + 1, MAX_TECHNICAL_NANO_USD + 1, job_id)
+                usage = {"totals": as_row(db.execute("SELECT " + base, parameters).fetchone()),
                          "roles": [as_row(row) for row in db.execute("SELECT t.kind AS task_role,c.model_alias," + base +
-                                   " GROUP BY t.kind,c.model_alias ORDER BY t.kind,c.model_alias", (job_id,))]}
+                                   " GROUP BY t.kind,c.model_alias ORDER BY t.kind,c.model_alias", parameters)], "budget": None}
+                if budget := _saved_budget(saved_policy):
+                    usage["budget"] = budget_usage_details(db, job_id, budget) | {
+                        "approved_attempts": budget.attempts, "approved_nano_usd": budget.nano_usd}
             return {"status": job["status"], "plan": report, "tasks": [as_row(row) for row in tasks],
-                    "active_workers": workers if job["status"] == "RUNNING" else 0, "usage": usage}
+                    "active_workers": workers if job["status"] == "RUNNING" else 0, "usage": usage,
+                    "continuation": continuation}
 
     @app.get("/api/v1/build-metrics")
     def build_metrics(request: Request, project_id: str):
@@ -805,7 +832,12 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     @app.post("/api/v1/packages/{package_id}/approve")
     def approve_package(request: Request, package_id: str):
         user = authorized(request, "package:approve")
-        approve(path, workspace / "packages", package_id, user.subject, user.projects, user.scopes)
+        try:
+            approve(path, workspace / "packages", package_id, user.subject, user.projects, user.scopes)
+        except ValueError as error:
+            if str(error) != "PACKAGE_ENRICHMENT_BLOCKED":
+                raise
+            raise HTTPException(409, "PACKAGE_ENRICHMENT_BLOCKED") from None
         with read_db() as db:
             record = db.execute(f"SELECT {RECORDS['packages']} FROM build_artifact s WHERE s.package_id=?",
                                 (package_id,)).fetchone()

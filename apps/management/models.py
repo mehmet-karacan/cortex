@@ -29,7 +29,13 @@ PRICE = {DEEPSEEK: (300, 1200, 300), QWEN: (425, 3100, 425), EMBEDDING: (10, 0, 
 INPUT_LIMITS = {DEEPSEEK: 1_048_576, QWEN: 262_144, EMBEDDING: 8192}
 MAX_ANALYSIS_INPUT = 32_000
 MAX_ANALYSIS_OUTPUT = 2048
+MAX_CALIBRATED_ANALYSIS_OUTPUT = 8192
 MAX_MODEL_WIRE = 64 * 1024
+DEFAULT_BUILD_NANO_USD = 1_000_000_000
+DEFAULT_BUILD_REQUESTS = 20_000
+MAX_TECHNICAL_NANO_USD = 1_000_000_000_000
+MAX_TECHNICAL_REQUESTS = 250_000
+BUILD_BUDGET_CEILING_NAMES = frozenset({"CORTEX_BUILD_CEILING_NANO_USD", "CORTEX_BUILD_CEILING_ATTEMPTS"})
 CODE = {"management": "LITELLM_API_KEY", "query": "LITELLM_QUERY_API_KEY"}
 for logger_name in ("httpx", "httpcore"):
     logging.getLogger(logger_name).setLevel(logging.CRITICAL)
@@ -54,6 +60,28 @@ class Budget:
 
 
 @dataclass(frozen=True)
+class BudgetCeilings:
+    maximum_nano_usd: int
+    maximum_requests: int
+
+
+def build_budget_ceilings():
+    # Altyapı sınırları yalnız süreçten alınır. Düzenlenebilir iş bütçesi ayrı kalır.
+    def ceiling(name, fallback, minimum, maximum):
+        value = os.getenv(name)
+        if value is None:
+            return fallback
+        if not re.fullmatch(r"[0-9]{1,13}", value) or not minimum <= int(value) <= maximum:
+            raise ModelFault("BUILD_BUDGET_CEILINGS_INVALID")
+        return int(value)
+
+    return BudgetCeilings(
+        ceiling("CORTEX_BUILD_CEILING_NANO_USD", DEFAULT_BUILD_NANO_USD, 1, MAX_TECHNICAL_NANO_USD),
+        ceiling("CORTEX_BUILD_CEILING_ATTEMPTS", DEFAULT_BUILD_REQUESTS, 5, MAX_TECHNICAL_REQUESTS),
+    )
+
+
+@dataclass(frozen=True)
 class RequestLimits:
     input_tokens: int
     output_tokens: int
@@ -63,17 +91,19 @@ class RequestLimits:
         return self.input_tokens * input_price + self.output_tokens * output_price
 
 
-def request_limits(alias, operation, data, *, max_input=None):
+def request_limits(alias, operation, data, *, max_input=None, max_output=None):
     # UTF-8 metin uzunluğu ve çerçeve payı muhafazakâr tahmindir. JSON kaçışları ayrı bir HTTP sınırına tabidir.
     model_price(alias)
     capacity = INPUT_LIMITS.get(alias) or model_registry()[alias]["input_limit"]
     if operation == "completion":
         output = data["max_tokens"]
-        content_bytes = sum(len(row["content"].encode("utf-8")) for row in data["messages"])
-        cap = min(capacity - output, MAX_ANALYSIS_INPUT)
-        estimate = content_bytes + 320  # Chat şablonu ile bir güvenli düzeltme iletisi için pay.
-        if not 1 <= output <= MAX_ANALYSIS_OUTPUT:
+        output_cap = MAX_ANALYSIS_OUTPUT if max_output is None else max_output
+        if (type(output_cap) is not int or type(output) is not int
+            or not 1 <= output <= output_cap <= MAX_CALIBRATED_ANALYSIS_OUTPUT):
             raise ModelFault("ANALYSIS_CONTEXT_LIMIT")
+        content_bytes = sum(len(row["content"].encode("utf-8")) for row in data["messages"])
+        cap = min(capacity - output, MAX_ANALYSIS_INPUT, max_input if max_input is not None else MAX_ANALYSIS_INPUT)
+        estimate = content_bytes + 320  # Chat şablonu ile bir güvenli düzeltme iletisi için pay.
     elif operation == "embedding":
         output, cap = 0, min(capacity, max_input or capacity)
         estimate = sum(len(row.encode("utf-8")) + 4 for row in data["input"]) + 128
@@ -251,23 +281,46 @@ def _retry_after(value):
     return None
 
 
-def budget_usage(db, job, budget):
-    return db.execute(
-        "SELECT count(*),COALESCE(sum(CASE WHEN status!='STARTED' THEN reserved END),0),"
-        "COALESCE(sum(CASE WHEN status='STARTED' THEN reserved END),0) FROM ("
-        "SELECT c.status,min(?,COALESCE(c.cost_nano_usd,"
+def budget_usage_details(db, job, budget):
+    # Çok büyük sağlayıcı bildirimleri SQLite tamsayı toplamasını taşırmadan işi durdurur.
+    per_attempt = MAX_TECHNICAL_NANO_USD + 1
+    attempts, measured, pending, unresolved, unresolved_count, inflight_count, capped_count = db.execute(
+        "WITH amounts AS (SELECT c.status,"
+        "CASE WHEN c.cost_status='CALCULATED' THEN c.cost_nano_usd END AS measured,"
+        "max(COALESCE(c.cost_nano_usd,0),COALESCE("
         "p.input_nano_usd_per_token*COALESCE(json_extract(t.checkpoint_json,'$.request_input_limit'),?)"
-        "+p.output_nano_usd_per_token*COALESCE(json_extract(t.checkpoint_json,'$.request_output_limit'),?),"
-        "?)) AS reserved FROM model_call c JOIN task t ON t.id=c.task_id "
-        "LEFT JOIN model_price_snapshot p ON p.id=c.price_snapshot_id WHERE t.job_id=?)",
-        (budget.nano_usd + 1, budget.input_tokens, budget.output_tokens, budget.nano_usd + 1, job),
+        "+p.output_nano_usd_per_token*COALESCE(json_extract(t.checkpoint_json,'$.request_output_limit'),?),?)) AS held "
+        "FROM model_call c JOIN task t ON t.id=c.task_id LEFT JOIN model_price_snapshot p ON p.id=c.price_snapshot_id "
+        "WHERE t.job_id=?) SELECT count(*),"
+        "COALESCE(sum(CASE WHEN status!='STARTED' THEN min(?,measured) END),0),"
+        "COALESCE(sum(CASE WHEN status='STARTED' THEN min(?,held) END),0),"
+        "COALESCE(sum(CASE WHEN status!='STARTED' AND measured IS NULL THEN min(?,held) END),0),"
+        "count(CASE WHEN status!='STARTED' AND measured IS NULL THEN 1 END),"
+        "count(CASE WHEN status='STARTED' THEN 1 END),count(CASE WHEN measured>? THEN 1 END) FROM amounts",
+        (budget.input_tokens, budget.output_tokens, budget.nano_usd + 1, job, per_attempt, per_attempt, per_attempt, per_attempt),
     ).fetchone()
+    return {
+        "attempts": attempts, "measured_nano_usd": measured, "reserved_nano_usd": pending,
+        "unresolved_nano_usd": unresolved, "unresolved_attempts": unresolved_count,
+        "inflight_attempts": inflight_count, "measured_is_capped": bool(capped_count),
+        "remaining_attempts": max(0, budget.attempts - attempts),
+        "remaining_nano_usd": max(0, budget.nano_usd - measured - unresolved - pending),
+    }
+
+
+def budget_usage(db, job, budget):
+    totals = budget_usage_details(db, job, budget)
+    return (totals["attempts"], totals["measured_nano_usd"] + totals["unresolved_nano_usd"], totals["reserved_nano_usd"])
 
 
 def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes, limits, *, wait_for_budget):
     state = queue._owned(db, lease, queue._time())
     if state["status"] != "RUNNING":
         raise ModelFault("MODEL_CANCELLED")
+    ceilings = build_budget_ceilings()
+    if (type(budget.nano_usd) is not int or type(budget.attempts) is not int
+        or not 1 <= budget.attempts <= ceilings.maximum_requests or not 1 <= budget.nano_usd <= ceilings.maximum_nano_usd):
+        raise ModelFault("BUILD_BUDGET_CEILING_EXCEEDED")
     record = db.execute("SELECT job_id,checkpoint_json FROM task WHERE id=?", (task,)).fetchone()
     if record is None or record["job_id"] != lease.job:
         raise ModelFault("MODEL_TASK_INVALID")
@@ -283,7 +336,7 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
         details = parse_json(record["checkpoint_json"] or "{}")
         if (details.get("request_input_limit"), details.get("request_output_limit")) != (limits.input_tokens, limits.output_tokens):
             raise ModelFault("MODEL_CHECKPOINT_MISMATCH")
-    if (not 1 <= budget.attempts <= 20_000 or wire_bytes > (MAX_MODEL_WIRE if limits else budget.input_tokens)
+    if (wire_bytes > (MAX_MODEL_WIRE if limits else budget.input_tokens)
         or cost + reservation > budget.nano_usd
         or attempt > 3 or consumed >= budget.attempts):
         raise ModelFault("BUDGET_EXCEEDED")

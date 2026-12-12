@@ -44,6 +44,7 @@ type LiteLLM = Connection & {
   credential_override?: boolean
   policy_status?: string
   policy?: Policy
+  budget_ceilings?: { maximum_nano_usd: number; maximum_requests: number } | null
   models?: { alias: string; operation: 'completion' | 'embedding'; enabled: boolean; available: boolean | null }[]
 }
 type BitbucketForm = { base_url?: string; username?: string; authentication?: Auth; secret?: string }
@@ -70,6 +71,8 @@ const messages: Record<string, string> = {
   PROCESS_OVERRIDE: 'Bu alanı yönetim ve derleme çalışanının süreç ortamında değiştirin.',
   POLICY_REQUIRED: 'Model destekli derleme için görev atamalarını, bütçeyi, istek sınırını ve sürümü kaydedin.',
   POLICY_INVALID: 'Bütçeyi, istek sınırını ve model sürümünü kontrol edin.',
+  BUDGET_CEILINGS_INVALID: 'Yönetim sürecindeki teknik bütçe ve istek sınırlarını kontrol edin.',
+  BUDGET_CEILING_EXCEEDED: 'Derleme bütçesi ve istek sayısı gösterilen teknik sınırlar içinde olmalıdır.',
   ROLE_INVALID: 'İzinli modelleri seçin. Sentez ve bağımsız doğrulama farklı modeller kullanır.',
   PROFILE_INVALID: 'Kurulumdaki model profilini ve fiyat ayarlarını kontrol edin.',
   INPUT_INVALID: 'Girdi biçimini ve boş alanları kontrol edin.',
@@ -83,6 +86,7 @@ const messages: Record<string, string> = {
 const dateTime = new Intl.DateTimeFormat('tr-TR', {
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
 })
+const formatCeiling = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 9 })
 
 function ConnectionStatus({ result, label }: { result: Check; label: string }) {
   return <div className="cortex-connection-status" role="status" aria-label={label}>
@@ -160,6 +164,8 @@ function LiteSettings({ config, writable, refresh }: { config: LiteLLM; writable
   }))
   const current = result ?? config
   const initial = initialLite(config)
+  const maximumBudget = config.budget_ceilings ? config.budget_ceilings.maximum_nano_usd / 1e9 : undefined
+  const maximumRequests = config.budget_ceilings?.maximum_requests
   useEffect(() => {
     if (!dirty) form.setFieldsValue(initialLite(config))
   }, [config, form, dirty])
@@ -212,12 +218,16 @@ function LiteSettings({ config, writable, refresh }: { config: LiteLLM; writable
               options={[{ value: 'float', label: 'Ondalıklı sayı' }, { value: 'base64', label: 'Base64' }]} />
           </Form.Item>
           <Form.Item name="budget" label="Derleme Bütçesi (USD)"
-            extra={overrides.has('maximum_nano_usd') ? messages.PROCESS_OVERRIDE : undefined}>
-            <InputNumber min={0.000000001} max={1} step={0.01} disabled={!writable || overrides.has('maximum_nano_usd')} />
+            extra={overrides.has('maximum_nano_usd') ? messages.PROCESS_OVERRIDE :
+              maximumBudget == null ? undefined : `Kurulum sınırı ${formatCeiling.format(maximumBudget)} USD`}>
+            <InputNumber min={0.000000001} max={maximumBudget} step={0.01}
+              disabled={!writable || maximumBudget == null || overrides.has('maximum_nano_usd')} />
           </Form.Item>
           <Form.Item name="maximum_requests" label="Derleme Başına İstek Sınırı"
-            extra={overrides.has('maximum_requests') ? messages.PROCESS_OVERRIDE : undefined}>
-            <InputNumber min={5} max={20_000} precision={0} disabled={!writable || overrides.has('maximum_requests')} />
+            extra={overrides.has('maximum_requests') ? messages.PROCESS_OVERRIDE :
+              maximumRequests == null ? undefined : `Kurulum sınırı ${formatCeiling.format(maximumRequests)} istek`}>
+            <InputNumber min={5} max={maximumRequests} precision={0}
+              disabled={!writable || maximumRequests == null || overrides.has('maximum_requests')} />
           </Form.Item>
           <Form.Item name="analysis_workers" label="Eşzamanlı Uzman Sayısı"
             extra={overrides.has('analysis_workers') ? messages.PROCESS_OVERRIDE : undefined}>

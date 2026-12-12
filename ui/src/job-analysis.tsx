@@ -1,4 +1,4 @@
-import { Alert } from 'antd'
+import { Alert, Button } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
 import { DataGrid } from './grid'
@@ -7,7 +7,7 @@ import { jobStages, Semantic } from './semantic'
 type Counts = Record<string, number>
 type Usage = { attempts: number; cost_count: number; measured_count: number; cost_nano_usd: number | null;
   input_tokens: number | null; output_tokens: number | null; cached_input_tokens: number | null;
-  reasoning_tokens: number | null; duration_ms: number | null; failed_attempts: number; retry_count: number }
+  reasoning_tokens: number | null; duration_ms: number | null; failed_attempts: number; retry_count: number; capped_cost_count: number }
 type RoleUsage = Usage & { task_role: string; model_alias: string }
 type BudgetPlan = { roles: Record<string, { attempts: number; model_alias: string; estimated_input_tokens: number;
   requested_output_tokens: number; estimated_nano_usd: number }>; planned_attempts: number; approved_attempts: number;
@@ -16,11 +16,17 @@ type BudgetPlan = { roles: Record<string, { attempts: number; model_alias: strin
 type Plan = { inventory: Counts; unit_states: Counts; reasons: Counts; batch_states: Counts; claims: Counts;
   mode: 'model' | 'structural'; finished: boolean; estimated_deferred_specialist_nano_usd: number | null;
   budget_plan?: BudgetPlan | null; first_deferred_batch?: string | null; synthesis_states?: Counts;
+  semantic_status?: 'STRUCTURAL' | 'COMPLETE' | 'INCOMPLETE'; indexing_status?: 'NOT_CONFIGURED' | 'COMPLETE' | 'SCOPE_BLOCKED' | 'BUDGET_DEFERRED';
   sources: Array<{ key: string; kind: string; status: string; reason: string | null; selected: boolean;
     objects: number; units: number; batches: number }> }
+type BudgetUsage = { measured_nano_usd: number; reserved_nano_usd: number; unresolved_nano_usd: number; unresolved_attempts: number;
+  measured_is_capped: boolean; remaining_attempts: number; remaining_nano_usd: number; approved_attempts: number; approved_nano_usd: number }
+type Continuation = { status: 'NONE' | 'DEFERRED' | 'BUDGET_REQUIRED' | 'READY' | 'UNAVAILABLE' | 'QUEUED' | 'RUNNING' |
+  'CANCELLED' | 'INTERRUPTED' | 'FAILED'; deferred_roles: Counts }
 type Analysis = { status: string; plan: Plan | null; active_workers: number;
+  continuation: Continuation;
   tasks: Array<{ task_role: string; status: string; reason: string | null; total: number }>;
-  usage: { totals: Usage; roles: RoleUsage[] } | null }
+  usage: { totals: Usage; roles: RoleUsage[]; budget: BudgetUsage | null } | null }
 const active = new Set(['QUEUED', 'RUNNING', 'CANCELLING'])
 const number = new Intl.NumberFormat('tr-TR')
 const usd = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 9 })
@@ -34,16 +40,32 @@ const reasons: Record<string, string> = {
   MODEL_CHECKPOINT_OUTCOME_UNKNOWN: 'Önceki çağrının sonucu belirsiz',
   ANALYSIS_REFERENCE_REJECTED: 'Yanıttaki kanıt referansı reddedildi', ANALYSIS_SECURITY_REJECTED: 'Güvenli olmayan yanıt reddedildi',
   ANALYSIS_OUTPUT_SHAPE: 'Yanıt biçimi geçersiz', ANALYSIS_OUTPUT_INCOMPLETE: 'Model çıktısı tamamlanmadı',
+  ANALYSIS_REASONING_EXHAUSTED: 'Muhakeme çıktı bütçesini tüketti', ANALYSIS_OUTPUT_EMPTY: 'Model boş yanıt döndürdü',
+  ANALYSIS_OUTPUT_JSON_INVALID: 'Model geçersiz JSON döndürdü', ANALYSIS_OUTPUT_FILTERED: 'Model çıktısı filtrelendi',
   ANALYSIS_SCOPE_INCOMPLETE: 'Bazı birimler için yanıt eksik', ANALYSIS_RELATION_UNPROVEN: 'İlişki kanıtı yetersiz',
 }
 const roleLabel = (role: string) => role === 'discovery' ? 'Keşif' : jobStages[role] ?? role
 const amount = (value: number | null | undefined) => value == null ? 'Bilinmiyor' : number.format(value)
+const money = (value: number) => `${usd.format(value / 1e9)} USD`
+const continuationLabels: Record<Continuation['status'], string> = {
+  NONE: '', DEFERRED: 'Bütçe nedeniyle ertelendi', BUDGET_REQUIRED: 'Devam için yetkili bütçeyi artırın',
+  READY: 'Aynı derlemeye devam edilebilir', UNAVAILABLE: 'Bu aday otomatik olarak devam ettirilemiyor',
+  QUEUED: 'Devam işi sırada', RUNNING: 'Derlemeye devam ediliyor', CANCELLED: 'Devam işi iptal edildi',
+  INTERRUPTED: 'Devam işi kesildi', FAILED: 'Devam işi başarısız',
+}
+const indexingLabels: Record<NonNullable<Plan['indexing_status']>, string> = {
+  NOT_CONFIGURED: 'Yapılandırılmadı', COMPLETE: 'Tamamlandı', SCOPE_BLOCKED: 'Kaynak kapsamı nedeniyle engelli',
+  BUDGET_DEFERRED: 'Bütçe nedeniyle ertelendi',
+}
 
 export function JobAnalysis({ project, job, usageOnly, reload }: {
   project: string; job: string; usageOnly: boolean; reload: number
 }) {
   const [result, setResult] = useState<Analysis>()
   const [error, setError] = useState('')
+  const [resumeError, setResumeError] = useState('')
+  const [resuming, setResuming] = useState(false)
+  const [refresh, setRefresh] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
@@ -61,11 +83,25 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
     }
     void load()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [job, project, reload])
+  }, [job, project, reload, refresh])
+  async function resume() {
+    setResumeError('')
+    setResuming(true)
+    try {
+      await api(`/jobs/${encodeURIComponent(job)}/resume?continue_budget=true`, { method: 'POST' })
+      setRefresh(value => value + 1)
+    } catch (reason) {
+      setResumeError((reason as Error).message)
+    } finally {
+      setResuming(false)
+    }
+  }
   if (error) return <Alert type="error" title={error} role="alert" />
   if (!result) return null
   return <>
     {!usageOnly && result.plan && <PlanSummary plan={result.plan} workers={result.active_workers} />}
+    {!usageOnly && result.continuation.status !== 'NONE' &&
+      <ContinuationSummary state={result.continuation} resume={resume} resuming={resuming} error={resumeError} />}
     {!usageOnly && result.tasks.length > 0 && <section className="overview-panel" aria-label="Analiz Görevleri">
       <h2>Analiz Görevleri</h2>
       <ul className="job-source-list">{result.tasks.map(row => <li key={`${row.task_role}:${row.status}:${row.reason}`}>
@@ -73,6 +109,7 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
         {row.reason && ` · ${reasons[row.reason] ?? row.reason}`}
       </li>)}</ul>
     </section>}
+    {result.usage?.budget && <LedgerSummary budget={result.usage.budget} />}
     {result.usage != null && result.usage.totals.attempts > 0 &&
       <UsageSummary totals={result.usage.totals} roles={result.usage.roles} showChart={usageOnly} />}
   </>
@@ -95,6 +132,10 @@ function PlanSummary({ plan, workers }: { plan: Plan; workers: number }) {
     </div>)}</div>
     {plan.mode === 'structural' && <p className="muted">Kaynak envanteri hazır. Derleme modeli ayarlı değil.</p>}
     {!plan.finished && plan.mode === 'model' && <p role="status">Analiz planı işleniyor. Birim sonuçları henüz kesinleşmedi.</p>}
+    {plan.semantic_status && plan.semantic_status !== 'STRUCTURAL' &&
+      <p><Semantic field="verification_status" label={plan.semantic_status === 'COMPLETE'
+        ? 'Anlamsal kapsam tamamlandı' : 'Anlamsal kapsam kısmi'} /></p>}
+    {plan.indexing_status && <p><Semantic field="vectorize" label="Vektör Dizini" /> · {indexingLabels[plan.indexing_status]}</p>}
     <p className="muted">{number.format(plan.batch_states.COMPLETE ?? 0)} iş paketi tamamlandı · {number.format(plan.batch_states.BLOCKED ?? 0)} engelli · {number.format(plan.batch_states.OPEN ?? 0)} açık</p>
     {claims.validated_reviews > 0 && <p className="muted">
       {number.format(claims.validated_reviews)} bağımsız inceleme · {number.format(claims.contradicted ?? 0)} çelişkili · {number.format(claims.insufficient_evidence ?? 0)} yetersiz kanıt
@@ -113,6 +154,37 @@ function PlanSummary({ plan, workers }: { plan: Plan; workers: number }) {
       <DataGrid label="Kaynak Bazında İş Paketleri" keys={['source_key', 'kind', 'status', 'objects', 'total_units', 'batches']}
         rows={plan.sources.map(row => ({ ...row, id: row.key, source_key: row.key, total_units: row.units }))} />
     </details>}
+  </section>
+}
+
+function ContinuationSummary({ state, resume, resuming, error }: {
+  state: Continuation; resume: () => Promise<void>; resuming: boolean; error: string
+}) {
+  return <section className="overview-panel" aria-label="Derlemeye Devam">
+    <h2>Derlemeye Devam</h2>
+    <p role="status">{continuationLabels[state.status]}</p>
+    {Object.keys(state.deferred_roles).length > 0 && <ul className="job-source-list">
+      {Object.entries(state.deferred_roles).map(([role, count]) => <li key={role}>
+        {roleLabel(role)} · {amount(count)} ertelenen iş
+      </li>)}
+    </ul>}
+    {state.status === 'READY' && <Button loading={resuming} onClick={() => void resume()}>Derlemeye Devam Et</Button>}
+    {error && <Alert type="error" title={error} role="alert" showIcon />}
+  </section>
+}
+
+function LedgerSummary({ budget }: { budget: BudgetUsage }) {
+  return <section className="overview-panel" aria-label="Gerçek Bütçe Durumu">
+    <h2>Gerçek Bütçe Durumu</h2>
+    <div className="overview-totals usage-totals">
+      <div><Semantic field="cost_nano_usd" label="Ölçülen Tutar" /><strong>{money(budget.measured_nano_usd)}</strong>
+        {budget.measured_is_capped && <small>Sağlayıcı bildirimine üst sınır uygulandı.</small>}</div>
+      <div><Semantic field="cost_nano_usd" label="Etkin Rezervasyon" /><strong>{money(budget.reserved_nano_usd)}</strong></div>
+      <div><Semantic field="cost_nano_usd" label="Belirsiz Çağrı Karşılığı" /><strong>{money(budget.unresolved_nano_usd)}</strong>
+        {budget.unresolved_attempts > 0 && <small>{amount(budget.unresolved_attempts)} belirsiz deneme hesaba katılıyor.</small>}</div>
+      <div><Semantic field="cost_nano_usd" label="Kalan Bütçe" /><strong>{money(budget.remaining_nano_usd)}</strong>
+        <small>{amount(budget.remaining_attempts)} istek kaldı · {amount(budget.approved_attempts)} istek ve {money(budget.approved_nano_usd)} onaylı</small></div>
+    </div>
   </section>
 }
 
@@ -154,6 +226,7 @@ function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: Role
         {totals.measured_count < totals.attempts && <small>{amount(totals.measured_count)} deneme ölçüldü.</small>}</div>
       <div><Semantic field="cost_nano_usd" label="Bildirilen Tutar (USD)" /><strong>{totals.cost_nano_usd == null
         ? 'Bilinmiyor' : usd.format(totals.cost_nano_usd / 1e9)}</strong>
+        {totals.capped_cost_count > 0 && <small>{amount(totals.capped_cost_count)} tutar güvenli hesaplama sınırını aştı.</small>}
         {totals.cost_count > 0 && totals.cost_count < totals.attempts && <small>Bazı denemelerin tutarı bilinmiyor.</small>}</div>
     </div>
     {showChart && models.size > 0 && <section aria-label="Model Tokenları">

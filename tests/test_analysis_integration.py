@@ -10,10 +10,12 @@ from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
 
+from apps.management import models
 from apps.management.analysis_claims import CONTRACT_RELATION
 from apps.management.build_models import BuildPolicy
 from apps.management.models import DEEPSEEK, QWEN, LiteLLM
 from apps.management.pipeline import worker_build
+from apps.management.publication import approve
 from apps.management.queue import Queue
 from apps.management.registry import transaction
 from apps.management.worker import run_once
@@ -150,6 +152,11 @@ class AnalysisIntegrationTests(unittest.TestCase):
                 self.assertEqual(live["active_workers"], 2)
                 active, = [row for row in live["usage"]["roles"] if row["task_role"] == "analysis"]
                 self.assertEqual(active["active_attempts"], 2)
+                budget = live["usage"]["budget"]
+                self.assertEqual(budget["inflight_attempts"], 2)
+                self.assertGreater(budget["reserved_nano_usd"], 0)
+                self.assertEqual(budget["remaining_nano_usd"], budget["approved_nano_usd"] - budget["measured_nano_usd"]
+                                 - budget["reserved_nano_usd"] - budget["unresolved_nano_usd"])
             finally:
                 release.set()
             run.result(15)
@@ -228,6 +235,109 @@ class AnalysisIntegrationTests(unittest.TestCase):
             for task_id, attempts in calls.items():
                 self.assertEqual(db.execute("SELECT count(*) FROM model_call WHERE task_id=?", (task_id,)).fetchone()[0], attempts)
 
+    def test_budget_continuation_resumes_vector_only_and_retains_prior_calls(self):
+        source = self.source("resume_index.sql", b"CREATE TABLE GPU.DEMO(KEY NUMBER PRIMARY KEY);", component="db")
+        job = self.enqueue([source])
+        self.execute(analysis_fixture_reply, attempts=6)
+        route = f"/api/v1/jobs/{job}/analysis"
+        resume = f"/api/v1/jobs/{job}/resume?continue_budget=true"
+        admin = self.headers | {"authorization": "Bearer local-test-both"}
+        report = self.request(route, headers=admin)
+        self.assertEqual(report["plan"]["semantic_status"], "COMPLETE")
+        self.assertEqual(report["plan"]["indexing_status"], "BUDGET_DEFERRED")
+        self.assertEqual(report["continuation"]["deferred_roles"], {"vectorize": 2})
+        self.assertEqual(report["usage"]["budget"]["remaining_attempts"], 0)
+        first_package, = self.request("/api/v1/packages")["items"]
+        self.assertTrue(first_package["enrichment_blocked"])
+        with self.assertRaisesRegex(ValueError, "PACKAGE_ENRICHMENT_BLOCKED"):
+            approve(self.database, self.root / "packages", first_package["package_id"], "reviewer", {"gpu"}, {"package:approve"})
+        with transaction(self.database) as db:
+            saved = json.loads(db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'",
+                                          (job,)).fetchone()[0])
+            calls = {row[0] for row in db.execute("SELECT id FROM model_call")}
+        raised = BuildPolicy.from_settings(saved | {"maximum_requests": 8})
+        with patch("apps.management.pipeline.BuildPolicy.environment", return_value=raised):
+            self.assertEqual(self.request(route, headers=admin)["continuation"]["status"], "READY")
+            self.assertEqual(self.client.post(resume, headers=admin).status_code, 202)
+        self.assertEqual(self.request(route, headers=admin)["continuation"]["status"], "QUEUED")
+        self.execute(analysis_fixture_reply, attempts=8)
+        resumed = self.request(route, headers=admin)
+        self.assertEqual(resumed["continuation"], {"status": "NONE", "deferred_roles": {}})
+        self.assertEqual(resumed["plan"]["indexing_status"], "COMPLETE")
+        second_package, = self.request("/api/v1/packages")["items"]
+        self.assertEqual(first_package["id"], second_package["id"])
+        self.assertNotEqual(first_package["package_id"], second_package["package_id"])
+        self.assertEqual(first_package["source_snapshot_id"], second_package["source_snapshot_id"])
+        self.assertFalse(second_package["enrichment_blocked"])
+        with transaction(self.database) as db:
+            after = {row[0]: row[1] for row in db.execute("SELECT c.id,t.kind FROM model_call c JOIN task t ON t.id=c.task_id")}
+            audit = db.execute("SELECT resource_id,safe_details_json FROM audit_event WHERE action='continue_budget'").fetchone()
+        self.assertEqual(audit["resource_id"], job)
+        self.assertEqual(json.loads(audit["safe_details_json"])["approved"]["maximum_requests"], 8)
+        self.assertTrue(calls <= after.keys())
+        self.assertEqual({after[key] for key in after.keys() - calls}, {"vectorize"})
+
+    def test_budget_continuation_resumes_each_deferred_completion_role(self):
+        original = models._reserve
+        admin = self.headers | {"authorization": "Bearer local-test-both"}
+        for deferred in ("discovery", "synthesis", "verification"):
+            with self.subTest(role=deferred):
+                source = self.source(f"resume_{deferred}.sql", b"CREATE TABLE GPU.DEMO(KEY NUMBER);", component="db")
+                job = self.enqueue([source])
+
+                def reserve(db, task, *args, **kwargs):
+                    if db.execute("SELECT kind FROM task WHERE id=?", (task,)).fetchone()[0] == deferred:
+                        raise models.ModelFault("BUDGET_EXCEEDED")
+                    return original(db, task, *args, **kwargs)
+
+                with patch("apps.management.models._reserve", side_effect=reserve):
+                    self.execute(analysis_fixture_reply)
+                route = f"/api/v1/jobs/{job}/analysis"
+                first = self.request(route)
+                self.assertEqual(set(first["plan"]["deferred_roles"]), {deferred})
+                with transaction(self.database) as db:
+                    saved = json.loads(db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'",
+                                                  (job,)).fetchone()[0])
+                    settled = dict(db.execute("SELECT t.id,count(c.id) FROM task t JOIN model_call c ON c.task_id=t.id "
+                                              "WHERE t.job_id=? AND t.status='SUCCEEDED' GROUP BY t.id", (job,)))
+                budget = BuildPolicy.from_settings(saved | {"maximum_requests": 60})
+                with patch("apps.management.pipeline.BuildPolicy.environment", return_value=budget):
+                    url = f"/api/v1/jobs/{job}/resume?continue_budget=true"
+                    response = self.client.post(url, headers=admin)
+                    self.assertEqual(response.status_code, 202, response.text)
+                self.execute(analysis_fixture_reply, attempts=60)
+                second = self.request(route)
+                self.assertEqual(second["plan"]["plan_id"], first["plan"]["plan_id"])
+                self.assertEqual(second["continuation"], {"status": "NONE", "deferred_roles": {}})
+                self.assertIn(deferred, {row["task_role"] for row in second["usage"]["roles"]})
+                with transaction(self.database) as db:
+                    for task, calls in settled.items():
+                        self.assertEqual(db.execute("SELECT count(*) FROM model_call WHERE task_id=?", (task,)).fetchone()[0], calls)
+
+    def test_analysis_ledger_keeps_unknown_cost_reserved_without_replay(self):
+        source = self.source("unknown.sql", b"CREATE TABLE GPU.DEMO(KEY NUMBER);", component="db")
+        job = self.enqueue([source])
+
+        def observe(role, _alias, _inputs):
+            if role == "analysis":
+                raise httpx.ReadTimeout("fixture")
+
+        self.execute(lambda request: analysis_fixture_reply(request, observe))
+        result = self.request(f"/api/v1/jobs/{job}/analysis")
+        budget = result["usage"]["budget"]
+        self.assertEqual(budget["inflight_attempts"], 0)
+        self.assertEqual(budget["unresolved_attempts"], 1)
+        self.assertGreater(budget["unresolved_nano_usd"], 0)
+        self.assertEqual(budget["remaining_nano_usd"], budget["approved_nano_usd"] - budget["measured_nano_usd"]
+                         - budget["unresolved_nano_usd"])
+        self.assertEqual(result["continuation"]["deferred_roles"], {})
+        self.assertEqual(result["plan"]["semantic_status"], "INCOMPLETE")
+        with transaction(self.database) as db:
+            self.assertEqual(db.execute("SELECT c.status FROM model_call c JOIN task t ON t.id=c.task_id "
+                                        "WHERE t.job_id=? AND t.kind='analysis'", (job,)).fetchall()[0][0], "OUTCOME_UNKNOWN")
+            self.assertEqual(db.execute("SELECT count(*) FROM model_call c JOIN task t ON t.id=c.task_id "
+                                        "WHERE t.job_id=? AND t.kind='analysis'", (job,)).fetchone()[0], 1)
+
     def test_normal_job_discovers_static_documented_route_with_both_proofs(self):
         web = b"""export function ready(){return fetch("/items");}
 export function dynamic(path){return fetch(path);}
@@ -298,7 +408,7 @@ export function dynamic(path){return fetch(path);}
                 "WHERE t.job_id=? AND t.kind='analysis' ORDER BY c.attempt_no", (job,),
             ).fetchall()
             self.assertEqual(len(rows), 2)
-            self.assertEqual(tuple(rows[0])[1:], (None, "FAILED", "ANALYSIS_OUTPUT_SHAPE"))
+            self.assertEqual(tuple(rows[0])[1:], (None, "FAILED", "ANALYSIS_OUTPUT_JSON_INVALID"))
             self.assertEqual(tuple(rows[1])[1:], (rows[0]["id"], "SUCCEEDED", None))
 
     def test_api_cancel_fences_a_late_specialist_result(self):

@@ -18,6 +18,17 @@ from packages.knowledge.current import (
 from packages.knowledge.vectors import unpack_vector
 
 
+PACKAGE_ENRICHMENT_BLOCKERS = frozenset({"ANALYSIS_INCOMPLETE", "EMBEDDING_BUDGET_DEFERRED", "EMBEDDING_SCOPE_REJECTED"})
+
+
+def require_publishable_coverage(manifest):
+    coverage = manifest["coverage"]
+    if coverage["blocking_issue_count"]:
+        raise ValueError("PACKAGE_COVERAGE_BLOCKED")
+    if PACKAGE_ENRICHMENT_BLOCKERS.intersection(coverage["known_limitations"]):
+        raise ValueError("PACKAGE_ENRICHMENT_BLOCKED")
+
+
 def _schema(connection):
     return connection.execute("SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name").fetchall()
 
@@ -84,8 +95,7 @@ def approve(db_path, candidate_root, package, subject, project_scopes, permissio
     if not IDENTIFIER.fullmatch(package) or record["status"] != "VALIDATED" or record["job_status"] != "SUCCEEDED":
         raise ValueError("PACKAGE_NOT_APPROVABLE")
     manifest = validate_candidate(candidate_root / package, project, record["manifest_sha256"])
-    if manifest["coverage"]["blocking_issue_count"]:
-        raise ValueError("PACKAGE_COVERAGE_BLOCKED")
+    require_publishable_coverage(manifest)
     timestamp = now()
     with transaction(db_path) as db:
         require_complete_sources(db, record)
@@ -126,6 +136,7 @@ def activate(root, candidate, *, project, environment, release_id, expected_prev
         raise ValueError("RELEASE_ID_INVALID")
     receipt = signed_json(receipt_bytes, key)
     manifest = validate_candidate(candidate, project, expected_hash)
+    require_publishable_coverage(manifest)
     if candidate.name != manifest["package_id"] or candidate_digest(manifest) != expected_hash:
         raise ValueError("RECEIPT_MANIFEST_MISMATCH")
     if receipt["candidate_sha256"] != expected_hash:

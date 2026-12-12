@@ -13,10 +13,11 @@ from threading import Lock
 from typing import Callable
 from uuid import uuid4
 
-from apps.management.analysis_claims import CORRECTABLE_OUTPUT_ERRORS
+from apps.management.analysis_claims import CORRECTABLE_OUTPUT_ERRORS, REASONING_EXHAUSTED
 from apps.management.embedding_preview import vectors_from_response
 from apps.management.models import (
-    DEEPSEEK, EMBEDDING, QWEN, Budget, ModelFault, RequestLimits, budget_usage, measured_call, model_price, request_limits,
+    DEEPSEEK, EMBEDDING, QWEN, Budget, ModelFault, RequestLimits, budget_usage_details, build_budget_ceilings,
+    measured_call, model_price, request_limits,
 )
 from apps.management.queue import _event
 from apps.management.registry import transaction
@@ -35,9 +36,9 @@ DEFAULT_ANALYSIS_WORKERS = 2
 MAX_ANALYSIS_WORKERS = 8
 MAX_RETRY_DELAY = 30
 CHECKPOINT_LIMIT = 256 * 1024
-MAX_BUILD_NANO_USD = 1_000_000_000
-MAX_BUILD_REQUESTS = 20_000
-REPAIRABLE_RESPONSES = CORRECTABLE_OUTPUT_ERRORS | {"ANALYSIS_DISCOVERY_INVALID", "COMPLETION_SHAPE_INVALID"}
+REPAIRABLE_RESPONSES = (CORRECTABLE_OUTPUT_ERRORS - {REASONING_EXHAUSTED}) | {
+    "ANALYSIS_DISCOVERY_INVALID", "COMPLETION_SHAPE_INVALID",
+}
 
 
 @dataclass(frozen=True)
@@ -61,16 +62,18 @@ class BuildPolicy:
         total, attempts, revision = (settings.get(key) for key in ("maximum_nano_usd", "maximum_requests", "revision"))
         if not any(value is not None for value in (total, attempts, revision)):
             return None
+        ceilings = build_budget_ceilings()
         total, attempts = str(total or ""), str(attempts or "")
         encoding = settings.get("encoding") or "float"
         workers = settings.get("analysis_workers")
         workers = str(DEFAULT_ANALYSIS_WORKERS if workers is None else workers)
         if (not total or not attempts or not revision or encoding not in {"float", "base64"}
             or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", revision)
-            or not re.fullmatch(r"[0-9]{1,10}", total) or not re.fullmatch(r"[0-9]{1,5}", attempts)
-            or not 1 <= int(total) <= MAX_BUILD_NANO_USD or not 5 <= int(attempts) <= MAX_BUILD_REQUESTS
+            or not re.fullmatch(r"[0-9]{1,13}", total) or not re.fullmatch(r"[0-9]{1,6}", attempts)
             or not re.fullmatch(r"[0-9]{1,2}", workers) or not 1 <= int(workers) <= MAX_ANALYSIS_WORKERS):
             raise ModelFault("BUILD_MODEL_POLICY_INVALID")
+        if not 1 <= int(total) <= ceilings.maximum_nano_usd or not 5 <= int(attempts) <= ceilings.maximum_requests:
+            raise ModelFault("BUILD_BUDGET_CEILING_EXCEEDED")
         discovery = settings["discovery"] if settings.get("discovery") is not None else DEEPSEEK
         specialist = settings["specialist"] if settings.get("specialist") is not None else QWEN
         synthesis = settings["synthesis"] if settings.get("synthesis") is not None else DEEPSEEK
@@ -130,6 +133,9 @@ class BuildModels:
         self.embedding = EmbeddingProfile(self.fingerprint(EMBEDDING), 1024, "proof-title-body-utf8-v1", "gateway", 1024)
         self.batch = 0
         self.batch_total = 0
+        self._legacy_vectors = None
+        self._legacy_vector_keys = {}
+        self._matched_legacy_vectors = set()
         self.project, self.reuse_cache, self.used = project, reuse_cache, set()
         self._rate_lock = Lock()
         self._next_request_at = 0
@@ -235,11 +241,10 @@ class BuildModels:
                        details={"planned_tasks": len(plan), "model_role": plan[0][0].role})
 
     def budget_remaining(self):
-        budget = self.policy.budget
         with transaction(self.queue.path) as db:
             self._running(db)
-            used, spent, reserved = budget_usage(db, self.lease.job, budget)
-        return max(0, budget.attempts - used), max(0, budget.nano_usd - spent - reserved)
+            usage = budget_usage_details(db, self.lease.job, self.policy.budget)
+        return usage["remaining_attempts"], usage["remaining_nano_usd"]
 
     def existing_tasks(self, role):
         with transaction(self.queue.path) as db:
@@ -341,6 +346,18 @@ class BuildModels:
             if task["status"] == "PENDING":
                 self._end_task(db, stamp, spec, task["id"], "SKIPPED", reason=self._reason(reason))
 
+    def reopen_unstarted(self, spec, reason):
+        with transaction(self.queue.path) as db:
+            self._running(db)
+            task = self._find_task(db, spec.key, self._fingerprint_task(spec))
+            if (not task or task["status"] != "SKIPPED" or task["attempt_count"] != 0
+                or parse_json(task["checkpoint_json"] or "{}").get("reason") != reason):
+                raise ModelFault("MODEL_CHECKPOINT_MISMATCH")
+            if db.execute("SELECT 1 FROM model_call WHERE task_id=? LIMIT 1", (task["id"],)).fetchone():
+                raise ModelFault("MODEL_CHECKPOINT_MISMATCH")
+            db.execute("UPDATE task SET status='PENDING',checkpoint_json=?,finished_at=NULL WHERE id=?",
+                       (canonical(self._task_details(spec)), task["id"]))
+
     def _vector_cache(self, db, key, fingerprint, stamp):
         if not key or not self.reuse_cache:
             return None
@@ -380,7 +397,7 @@ class BuildModels:
                 reason = "MODEL_CHECKPOINT_OUTCOME_UNKNOWN"
                 self._end_task(db, stamp, spec, identifier, "FAILED", reason=reason)
                 return identifier, None, reason
-            if (spec.prompt_version != PROMPT and task["status"] in {"FAILED", "SKIPPED"}
+            if ((spec.prompt_version != PROMPT or spec.role == "vectorize") and task["status"] in {"FAILED", "SKIPPED"}
                 and saved.get("reason") not in {None, "BUDGET_EXCEEDED"}):
                 return identifier, None, saved["reason"]
         else:
@@ -502,11 +519,7 @@ class BuildModels:
                          "AND cache_key NOT IN (SELECT value FROM json_each(?))",
                          (self.project, VECTOR_CACHE, canonical(sorted(self.used))))
 
-    def encode(self, inputs):
-        if not inputs or any(SIGNATURE.search(value) for value in inputs):
-            raise ModelFault("EMBEDDING_EVIDENCE_REJECTED")
-        self.batch += 1
-        fingerprint = self.embedding.fingerprint
+    def _vector_task(self, inputs, *, legacy_key=None, version=VECTOR_PROMPT):
         request = {"input": inputs}
         if self.policy.encoding == "base64":
             request["encoding_format"] = "base64"
@@ -515,12 +528,71 @@ class BuildModels:
             return [base64.b64encode(pack_vector(vector, self.embedding.dimensions)).decode("ascii")
                     for vector in vectors_from_response(body, len(inputs))]
 
-        cache_key = identity(VECTOR_CACHE, self.project, fingerprint, self.embedding.preprocessing, inputs)
+        cache_key = identity(VECTOR_CACHE, self.project, self.embedding.fingerprint, self.embedding.preprocessing, inputs)
+        limits = (request_limits(EMBEDDING, "embedding", request, max_input=self.policy.budget.input_tokens)
+                  if version != PROMPT else None)
+        task = ModelTask(legacy_key or f"embed-content-{cache_key}", "vectorize", EMBEDDING, "embedding", request,
+                         checkpoint, version, limits=limits)
+        return task, cache_key
+
+    def has_legacy_vectors(self):
+        if self._legacy_vectors is None:
+            with transaction(self.queue.path) as db:
+                self._running(db)
+                rows = db.execute(
+                    "SELECT t.task_key,t.input_fingerprint,t.status,"
+                    "json_extract(checkpoint_json,'$.prompt_version') AS version,"
+                    "(t.status!='SUCCEEDED' AND EXISTS(SELECT 1 FROM model_call c WHERE c.task_id=t.id)) AS prior_attempt "
+                    "FROM task t WHERE job_id=? AND kind='vectorize' AND task_key GLOB 'embed-[0-9]*'",
+                    (self.lease.job,),
+                )
+                self._legacy_vectors = {row["task_key"]: dict(row) for row in rows
+                                        if re.fullmatch(r"embed-[0-9]+", row["task_key"])}
+        return bool(self._legacy_vectors)
+
+    def _match_vector(self, inputs, key):
+        previous = self._legacy_vectors.get(key)
+        if previous and previous["version"] in {None, PROMPT, VECTOR_PROMPT}:
+            task, _ = self._vector_task(inputs, legacy_key=key, version=previous["version"] or PROMPT)
+            if self._fingerprint_task(task) == previous["input_fingerprint"]:
+                self._matched_legacy_vectors.add(key)
+                return task
+        return None
+
+    def register_legacy_vectors(self, previous_inputs):
+        if not self.has_legacy_vectors():
+            return
+        for index, inputs in enumerate(previous_inputs, 1):
+            key = f"embed-{index}"
+            if self._match_vector(inputs, key) is None:
+                continue
+            _, cache_key = self._vector_task(inputs)
+            if cache_key not in self._legacy_vector_keys or self._legacy_vectors[key]["status"] == "SUCCEEDED":
+                self._legacy_vector_keys[cache_key] = key
+
+    def encode(self, inputs):
+        if not inputs or any(SIGNATURE.search(value) for value in inputs):
+            raise ModelFault("EMBEDDING_EVIDENCE_REJECTED")
+        self.batch += 1
+        fingerprint = self.embedding.fingerprint
+        task, cache_key = self._vector_task(inputs)
         self.used.add(cache_key)
         try:
-            limits = request_limits(EMBEDDING, "embedding", request, max_input=self.policy.budget.input_tokens)
-            task = ModelTask(f"embed-{self.batch}", "vectorize", EMBEDDING, "embedding", request, checkpoint, VECTOR_PROMPT,
-                             limits=limits)
+            if self.has_legacy_vectors():
+                key = self._legacy_vector_keys.get(cache_key, f"embed-{self.batch}")
+                previous = self._match_vector(inputs, key)
+                if previous is None:
+                    unmatched = self._legacy_vectors.keys() - self._matched_legacy_vectors
+                    order = sorted(unmatched, key=lambda key: (self._legacy_vectors[key]["status"] != "SUCCEEDED", key))
+                    for legacy_key in order:
+                        if previous := self._match_vector(inputs, legacy_key):
+                            self._legacy_vector_keys[cache_key] = legacy_key
+                            break
+                if previous is not None:
+                    task = previous
+                elif any(entry["prior_attempt"] and legacy_key not in self._matched_legacy_vectors
+                         for legacy_key, entry in self._legacy_vectors.items()):
+                    raise ModelFault("MODEL_VECTOR_HISTORY_UNRESOLVED")
             stored = self.execute_task(task, cache_key=cache_key)
         except ModelFault as error:
             if str(error) != "BUDGET_EXCEEDED":

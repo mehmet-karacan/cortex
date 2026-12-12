@@ -1,15 +1,15 @@
 """Seçili snapshot'ın kanıta bağlı uzman, sentez ve doğrulama akışı."""
 
 from collections import Counter, defaultdict, deque
-from itertools import islice
+from itertools import chain, islice
 from pathlib import PurePosixPath
 from uuid import uuid4
 
 from apps.management.analysis_claims import (
-    COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, ClaimContract, ReviewContract, publish_claims,
+    COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, ClaimContract, ReviewContract, publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
-from apps.management.models import EMBEDDING, ModelFault, RequestLimits, completion_content, request_limits
+from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, ModelFault, RequestLimits, request_limits
 from apps.management.queue import _event
 from apps.management.registry import transaction
 from packages.compiler.embedding import _batches as vector_batches
@@ -18,13 +18,20 @@ from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json
 
 
-PROMPT = "cortex-evidence-roles-v3"
+LEGACY_PROMPT = "cortex-evidence-roles-v3"
+PROMPT = "cortex-evidence-roles-v4"
+ANALYSIS_VERSIONS = {LEGACY_PROMPT, PROMPT}
 MODEL_SCOPES = {"catalog:read", "catalog:source.read"}
-TERMINAL_GUARDS = {"MODEL_CANCELLED", "MODEL_CHECKPOINT_MISMATCH", "MODEL_CHECKPOINT_INVALID", "MODEL_REPORTED_BUDGET_EXCEEDED"}
+TERMINAL_GUARDS = {"MODEL_CANCELLED", "MODEL_CHECKPOINT_MISMATCH", "MODEL_CHECKPOINT_INVALID", "MODEL_REPORTED_BUDGET_EXCEEDED",
+                   "BUILD_BUDGET_CEILING_EXCEEDED", "BUILD_BUDGET_CEILINGS_INVALID"}
 DISCOVERY_ROLES = {"interface", "processing", "data", "documentation", "unknown"}
 SYNTHESIS_WIDTH = 6
 REVIEW_WIDTH = 8
 PRIORITY_KINDS = {"endpoint", "method", "procedure", "function", "odi_mapping", "sql_statement", "react_route"}
+REASONING_ALLOWANCE = {
+    DEEPSEEK: {"analysis": 1250, "synthesis": 850, "verification": 750, "discovery": 400},
+    QWEN: {"analysis": 950, "synthesis": 850, "verification": 800, "discovery": 480},
+}
 
 
 def envelope(instruction, inputs, limit):
@@ -36,13 +43,9 @@ def envelope(instruction, inputs, limit):
     ], "max_tokens": limit, "stream": False, "response_format": {"type": "json_object"}}
 
 
-def parse_discovery(body, keys):
+def parse_discovery(body, keys, *, require_all=True):
     try:
-        value = parse_json(completion_content(body))
-        choice = body["choices"][0]
-        if (len(body["choices"]) != 1 or choice.get("finish_reason") not in {None, "stop"}
-            or choice["message"].get("tool_calls") or choice["message"].get("function_call")):
-            raise ValueError
+        value = structured_output(body)
         if not isinstance(value, dict) or set(value) != {"observations"} or not isinstance(value["observations"], list):
             raise ValueError
         result = {}
@@ -51,6 +54,8 @@ def parse_discovery(body, keys):
                 or item["source"] in result):
                 raise ValueError
             result[item["source"]] = item["role"]
+        if require_all and result.keys() != keys:
+            raise ValueError
         return result
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise ModelFault("ANALYSIS_DISCOVERY_INVALID") from None
@@ -150,12 +155,13 @@ def analysis_metrics(plan, outcomes, counts, specialist_cost, budget_plan, synth
 
 
 def checkpoint(queue, lease, plan, outcomes, cost, specialist, counts, *, directory, save, complete, mode="model",
-               budget_plan=None, synthesis=()):
+               budget_plan=None, synthesis=(), version=PROMPT, deferred_roles=None):
     index = canonical(public_plan(plan, outcomes, specialist, cost, synthesis)).encode()
     checksum = digest(index)
     save(directory, checksum, index)
     report = analysis_metrics(plan, outcomes, counts, cost, budget_plan, synthesis) | {
-        "mode": mode, "index_sha256": checksum, "finished": complete, "analysis_version": PROMPT}
+        "mode": mode, "index_sha256": checksum, "finished": complete, "analysis_version": version,
+        "deferred_roles": dict(deferred_roles or {})}
     with transaction(queue.path) as db:
         stamp = queue._time()
         if queue._owned(db, lease, stamp)["status"] != "RUNNING":
@@ -193,21 +199,35 @@ class AnalysisEngine:
         self.policy, self.snapshot = models.policy, models.snapshot
         self.counts = Counter()
         self.rejections = Counter()
+        self.deferred = Counter()
         self.nodes = []
         self.context = SourceContext(sources)
+        self.prompt_version = PROMPT
 
     @staticmethod
-    def output_limit(role, items):
+    def legacy_output_limit(role, items):
         if role == "analysis":
             return min(2048, 1400 + 130 * items)
         if role == "verification":
             return min(1500, 490 + 100 * items)
         return 790 if role == "synthesis" else 360
 
+    def output_limit(self, role, items):
+        if self.prompt_version == LEGACY_PROMPT:
+            return self.legacy_output_limit(role, items)
+        alias = self.policy.specialist if role == "analysis" else getattr(self.policy, role)
+        # Reasoning allowance is reserved in the output charge, alongside the target visible JSON.
+        # The known DeepSeek cutoff is right-censored at 950, so analyst windows need additional room.
+        reasoning = REASONING_ALLOWANCE.get(alias, {}).get(role, 1000)
+        visible = {"analysis": 240 + 150 * items, "synthesis": 180 + 55 * items,
+                   "verification": 55 + 46 * items, "discovery": 75 + 25 * items}[role]
+        return min(3072, reasoning + visible)
+
     def spec(self, key, role, alias, instruction, payload, check, context_id, items=1):
-        data = envelope(instruction, payload, self.output_limit(role, items))
-        limits = request_limits(alias, "completion", data)
-        return self.ModelTask(key, role, alias, "completion", data, check, PROMPT, context_id, limits)
+        output = self.output_limit(role, items)
+        data = envelope(instruction, payload, output)
+        limits = request_limits(alias, "completion", data, max_output=max(2048, output))
+        return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits)
 
     def run(self, spec):
         try:
@@ -229,12 +249,18 @@ class AnalysisEngine:
 
     def run_if_admitted(self, spec, *, reserve_attempts=0, reserve_cost=0):
         if not self.admissible(spec, reserve_attempts=reserve_attempts, reserve_cost=reserve_cost):
+            self.deferred[spec.role] += 1
             return None, "MODEL_BUDGET_DEFERRED"
         self.models.plan_tasks([spec])
-        return self.run(spec)
+        result, issue = self.run(spec)
+        if issue == "BUDGET_EXCEEDED":
+            self.deferred[spec.role] += 1
+            issue = "MODEL_BUDGET_DEFERRED"
+        return result, issue
 
     def discovery(self, plan):
         result = {}
+        pinned = self.models.existing_tasks("analysis_hint") if self.prompt_version == LEGACY_PROMPT else set()
         present = [row for row in plan["sources"] if row["model_visible"]]
         for rows in _windows(present, 6):
             metadata = [_record(row, ("key", "component", "kind")) | {
@@ -243,29 +269,47 @@ class AnalysisEngine:
             spec = self.spec("analysis-discovery-" + identity(metadata), "discovery", self.policy.discovery,
                              'Verilen kaynakları etiketle. {"observations":[{"source":"gerçek kaynak anahtarı",'
                              '"role":"interface|processing|data|documentation|unknown"}]}',
-                             metadata, lambda body: parse_discovery(body, keys), plan["id"])
-            if not self.models.task_state(spec) and not self.admissible(spec, reserve_attempts=3):
-                self.models.skip_task(spec, "MODEL_DISCOVERY_DEFERRED")
+                             metadata, lambda body: parse_discovery(body, keys, require_all=self.prompt_version != LEGACY_PROMPT),
+                             plan["id"], len(rows))
+            hint_key = "legacy-hint-" + spec.key
+            if self.prompt_version == LEGACY_PROMPT:
+                state = self.models.task_state(spec)
+                was_skipped = state and state["status"] == "SKIPPED" and state["reason"] == "MODEL_DISCOVERY_DEFERRED"
+                if was_skipped or not self.admissible(spec, reserve_attempts=3):
+                    self.models.record_task(hint_key, "analysis_hint", sorted(keys))
+                    pinned.add(hint_key)
+                if was_skipped:
+                    self.models.reopen_unstarted(spec, "MODEL_DISCOVERY_DEFERRED")
             labels, issue = self.run_if_admitted(spec, reserve_attempts=3)
             if issue:
                 self.rejections[issue] += 1
-            if labels:
+                self.counts["discovery_open"] += 1
+            if labels and hint_key not in pinned:
                 result.update(labels)
         return result
 
     def claim_spec(self, batch, role, alias, *, source_role=None, findings=None, scope=None):
         contract = ClaimContract(batch, self.snapshot)
         payload = {"batch": contract.encode_batch(self.context.for_batch(batch))}
+        instruction = COMPACT_CLAIMS_INSTRUCTION
         if role == "analysis":
             payload["source_role"] = source_role
+            if self.prompt_version == PROMPT:
+                instruction += (" Önce kod veya ifade penceresindeki koşulu, sabiti ve sonucu denetle. "
+                                "Açık filtre, atama veya formülde business_rule ya da transformation türünü seç. "
+                                "Bir ilişki iddiasında çağrı veya okuma kanıtını ve verilmişse hedef tanım kanıtını kullan. "
+                                "Aynı görünen adlarda canonical uç kodu ve kaynak kapsamını kontrol et.")
         else:
             payload.update(findings=contract.encode_findings(findings), scope=scope, covered_sources=batch["covered_sources"])
-        return self.spec(f"{role}-{batch['id']}", role, alias, COMPACT_CLAIMS_INSTRUCTION, payload,
-                         contract.parse, batch["id"], len(batch["units"]))
+        items = len(batch["units"]) if role == "analysis" else len(findings)
+        return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
+                         contract.parse, batch["id"], items)
 
     def specialist(self, plan, outcomes, discovery, candidate_links=None):
         successful = []
         existing = self.models.existing_tasks("analysis")
+        source_hints = {row["key"]: {"ddl_export": "data", "odi_export": "processing"}.get(row["kind"], "unknown")
+                        for row in plan["sources"]}
         review = RequestLimits(1350, self.output_limit("verification", 2)).reservation(self.policy.verification)
         for batches in _windows(fair_batches(plan["batches"]), self.policy.analysis_workers):
             available, money = self.models.budget_remaining()
@@ -275,9 +319,13 @@ class AnalysisEngine:
                 if available <= 1 and key not in existing:
                     continue
                 try:
-                    batch = candidate_links.attach(batch) if candidate_links else batch
+                    if candidate_links:
+                        batch = candidate_links.attach(batch)
+                        if self.prompt_version == PROMPT:
+                            batch = candidate_links.endpoint_context(batch)
+                    hints = discovery if self.prompt_version == LEGACY_PROMPT else source_hints
                     spec = self.claim_spec(batch, "analysis", self.policy.specialist,
-                                           source_role=discovery.get(batch["source"], "unknown"))
+                                           source_role=hints.get(batch["source"], "unknown"))
                 except ModelFault as error:
                     if str(error) != "ANALYSIS_CONTEXT_LIMIT":
                         raise
@@ -348,6 +396,8 @@ class AnalysisEngine:
                 match = evidence.keys() & set(link["evidence_ids"])
                 if link["origin"] in entities and link["target"] in entities and match:
                     entry = link | {"evidence_ids": sorted(match)}
+                    if "target_evidence_ids" in entry:
+                        entry["target_evidence_ids"] = sorted(evidence.keys() & set(entry["target_evidence_ids"]))
                     links[canonical(entry)] = entry
         identifier = identity("synthesis", scope, group, [claim["claim_id"] for claim in claims])
         batch = {"id": identifier, "component": records[0][0]["component"], "source": records[0][0]["source"],
@@ -425,7 +475,7 @@ class AnalysisEngine:
                     reviewed[row["claim_id"]] = row
                     review_scopes[row["claim_id"]] = result["context_scopes"]
 
-        for saved in self.models.completed_outputs("verification", PROMPT):
+        for saved in self.models.completed_outputs("verification", self.prompt_version):
             accumulate(saved)
         by_claim = ((claim, batch, source_context["evidence"]) for _, batch, result in entries
                     for source_context in (self.context.for_batch(batch, preferred_evidence={
@@ -460,7 +510,7 @@ class AnalysisEngine:
                                    for claim in result["claims"] if claim["claim_id"] in local]
                 accepted = publish_claims(database, reviewed_claims,
                                           list(local.values()), snapshot=self.snapshot, project=project, role=role, model=alias,
-                                          prompt_version=PROMPT, verifier_model=self.policy.verification)
+                                          prompt_version=self.prompt_version, verifier_model=self.policy.verification)
                 self.counts.update(accepted)
             self.counts["unreviewed"] += len(claim_ids) - len(local)
             self.counts["model_unresolved"] += len(result["unresolved"])
@@ -513,26 +563,31 @@ class AnalysisEngine:
                 break
         review = (units + synthesis + REVIEW_WIDTH - 1) // REVIEW_WIDTH
         chunks = database.execute("SELECT id,title,body FROM chunk ORDER BY id")
-        vectors = sum(1 for _ in vector_batches(chunks, self.models.batch_size, self.models.embedding_options["byte_limit"],
-                                               self.models.embedding.max_tokens))
+        # Forecast one accepted finding per planned unit/window, in addition to existing structural chunks.
+        expected_claims = units + synthesis
+        hypothetical = ((index, "İddia", "x" * 900) for index in range(expected_claims))
+        vectors = sum(1 for _ in vector_batches(chain(chunks, hypothetical), self.models.batch_size,
+                                               self.models.embedding_options["byte_limit"], self.models.embedding.max_tokens))
         batch_limits = {batch["id"]: RequestLimits(batch["estimated_context_bytes"] + 2900,
                         self.output_limit("analysis", len(batch["units"]))) for batch in batches}
         roles = {
-            "discovery": row(self.policy.discovery, discovery, 2600 * discovery, 360 * discovery),
+            "discovery": row(self.policy.discovery, discovery, 2600 * discovery, self.output_limit("discovery", 6) * discovery),
             "analysis": row(self.policy.specialist, len(batches), sum(limit.input_tokens for limit in batch_limits.values()),
                             sum(limit.output_tokens for limit in batch_limits.values())),
-            "synthesis": row(self.policy.synthesis, synthesis, 8300 * synthesis, 790 * synthesis),
-            "verification": row(self.policy.verification, review, 9000 * review, 1290 * review),
+            "synthesis": row(self.policy.synthesis, synthesis, 8300 * synthesis,
+                             self.output_limit("synthesis", SYNTHESIS_WIDTH) * synthesis),
+            "verification": row(self.policy.verification, review, 9000 * review, self.output_limit("verification", REVIEW_WIDTH) * review),
             "vectorize": row(EMBEDDING, vectors, self.policy.budget.input_tokens * vectors, 0),
         }
-        return self.budget_projection(roles), {key: limit.reservation(self.policy.specialist) for key, limit in batch_limits.items()}
+        return self.budget_projection(roles) | {"estimated_generated_chunks": expected_claims}, {
+            key: limit.reservation(self.policy.specialist) for key, limit in batch_limits.items()}
 
     def budget_projection(self, roles):
         estimate = sum(row["estimated_nano_usd"] for row in roles.values())
         attempts = sum(row["attempts"] for row in roles.values())
         return {"roles": roles, "planned_attempts": attempts, "planned_nano_usd": estimate,
-                "retry_attempts_upper": 2 * (attempts - roles["vectorize"]["attempts"]),
-                "retry_nano_usd_upper": 2 * (estimate - roles["vectorize"]["estimated_nano_usd"]),
+                "retry_attempts_upper": 2 * attempts,
+                "retry_nano_usd_upper": 2 * estimate,
                 "approved_attempts": self.policy.budget.attempts, "approved_nano_usd": self.policy.budget.nano_usd,
                 "additional_attempts_on_estimate": max(0, attempts - self.policy.budget.attempts),
                 "additional_nano_usd_on_estimate": max(0, estimate - self.policy.budget.nano_usd)}
@@ -540,6 +595,11 @@ class AnalysisEngine:
     def enrich(self, database):
         from apps.management.analysis_claims import RelationCandidates
 
+        with transaction(self.models.queue.path) as db:
+            previous = db.execute("SELECT json_extract(checkpoint_json,'$.analysis_version') FROM task "
+                                  "WHERE job_id=? AND task_key='analysis-plan'", (self.models.lease.job,)).fetchone()
+        if previous and previous[0] in ANALYSIS_VERSIONS:
+            self.prompt_version = previous[0]
         plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources)
         outcomes = default_outcomes(plan, "PLANNED", None)
         budget_plan, costs = self.forecast(database, plan)
@@ -547,7 +607,8 @@ class AnalysisEngine:
         def persist(complete):
             return checkpoint(self.models.queue, self.models.lease, plan, outcomes, costs, self.policy.specialist,
                               self.counts, directory=self.models.directory, save=self.models.save, complete=complete,
-                              budget_plan=budget_plan | {"rejections": dict(self.rejections)}, synthesis=self.nodes)
+                              budget_plan=budget_plan | {"rejections": dict(self.rejections)}, synthesis=self.nodes,
+                              version=self.prompt_version, deferred_roles=self.deferred)
         persist(False)
         discovery = self.discovery(plan) if plan["batches"] else {}
         successes = self.specialist(plan, outcomes, discovery, RelationCandidates(database, MODEL_SCOPES))
@@ -557,9 +618,11 @@ class AnalysisEngine:
         for key, entry in outcomes.items():
             if entry[0] == "PLANNED":
                 outcomes[key] = ("DEFERRED", "MODEL_BUDGET_DEFERRED", {}, {})
+        self.deferred.update({"analysis": sum(row[0] == "DEFERRED" for row in outcomes.values())})
         report = persist(True)
-        incomplete = (any(state != "COMPLETE" and size for state, size in report["unit_states"].items())
+        incomplete = (any(self.deferred.values()) or self.counts["discovery_open"] > 0
+                      or any(state != "COMPLETE" and size for state, size in report["unit_states"].items())
                       or any(node["state"] != "COMPLETE" for node in self.nodes))
-        return {"prompt_version": PROMPT, "model_id": self.policy.synthesis,
+        return {"prompt_version": self.prompt_version, "model_id": self.policy.synthesis,
                 "model_revision": self.models.fingerprint(self.policy.synthesis),
                 "analysis_incomplete": incomplete}

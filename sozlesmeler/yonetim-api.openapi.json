@@ -42,8 +42,11 @@
             "base_url": { "type": "string", "maxLength": 512 },
             "secret": { "type": "string", "writeOnly": true, "maxLength": 4096 },
             "policy": { "type": "object", "additionalProperties": false, "properties": {
-              "maximum_nano_usd": { "type": "integer", "minimum": 1, "maximum": 1000000000 },
-              "maximum_requests": { "type": "integer", "minimum": 5, "maximum": 20000 },
+              "maximum_nano_usd": { "type": "integer", "minimum": 1, "maximum": 1000000000000,
+                "description": "Derleme bütçesi. Etkin kurulum sınırını aşamaz." },
+              "maximum_requests": { "type": "integer", "minimum": 5, "maximum": 250000,
+                "description": "Derleme istek sayısı. Etkin kurulum sınırını aşamaz." },
+              "analysis_workers": { "type": "integer", "minimum": 1, "maximum": 8 },
               "revision": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
               "encoding": { "enum": ["float", "base64"] },
               "discovery": { "type": "string" }, "specialist": { "type": "string" },
@@ -954,7 +957,7 @@
       "post": {
         "operationId": "resumeJob",
         "summary": "resumeJob",
-        "description": "continue_budget ile yetkili operatör, yapılandırılmış daha yüksek bütçeyi aynı ertelenmiş işe uygular. Önceki harcama ve tamamlanan model işleri korunur. Bu işlem settings:manage ve usage:read yetkilerini de gerektirir.",
+        "description": "continue_budget ile yetkili operatör, yapılandırılmış daha yüksek bütçeyi aynı ertelenmiş işe uygular. Keşif, uzman, sentez, doğrulama veya vektör dizini bütçeden ertelendiğinde kullanılabilir. Önceki harcama ve doğrulanmış model işleri korunur. Bu işlem settings:manage ve usage:read yetkilerini de gerektirir.",
         "x-required-permission": "job:create",
         "responses": {
           "202": {
@@ -1024,7 +1027,7 @@
             "description": "Analiz planı, rol bazında görev durumları ve yetkili ölçümler",
             "content": {"application/json": {"schema": {
               "type": "object",
-              "required": ["status", "plan", "tasks", "active_workers", "usage"],
+              "required": ["status", "plan", "tasks", "active_workers", "usage", "continuation"],
               "properties": {
                 "status": {"type": "string"},
                 "plan": {"type": ["object", "null"], "description": "Envanter, kaynak ve iş paketi sayıları, açık nedenler, aday ve doğrulanan iddia sayıları"},
@@ -1033,8 +1036,26 @@
                   "total": {"type": "integer", "minimum": 1}
                 }}},
                 "active_workers": {"type": "integer", "minimum": 0},
-                "usage": {"type": ["object", "null"], "properties": {
-                  "totals": {"type": "object"}, "roles": {"type": "array", "items": {"type": "object"}}
+                "continuation": {"type": "object", "required": ["status", "deferred_roles"], "properties": {
+                  "status": {"enum": ["NONE", "DEFERRED", "BUDGET_REQUIRED", "READY", "UNAVAILABLE", "QUEUED", "RUNNING", "CANCELLED", "INTERRUPTED", "FAILED"]},
+                  "deferred_roles": {"type": "object", "propertyNames": {"enum": ["discovery", "analysis", "synthesis", "verification", "vectorize"]},
+                    "additionalProperties": {"type": "integer", "minimum": 1}}
+                }},
+                "usage": {"type": ["object", "null"], "required": ["totals", "roles", "budget"], "properties": {
+                  "totals": {"type": "object"}, "roles": {"type": "array", "items": {"type": "object"}},
+                  "budget": {"type": ["object", "null"], "properties": {
+                    "attempts": {"type": "integer", "minimum": 0},
+                    "approved_attempts": {"type": "integer", "minimum": 1},
+                    "approved_nano_usd": {"type": "integer", "minimum": 1},
+                    "measured_nano_usd": {"type": "integer", "minimum": 0},
+                    "reserved_nano_usd": {"type": "integer", "minimum": 0},
+                    "unresolved_nano_usd": {"type": "integer", "minimum": 0},
+                    "unresolved_attempts": {"type": "integer", "minimum": 0},
+                    "inflight_attempts": {"type": "integer", "minimum": 0},
+                    "measured_is_capped": {"type": "boolean"},
+                    "remaining_attempts": {"type": "integer", "minimum": 0},
+                    "remaining_nano_usd": {"type": "integer", "minimum": 0}
+                  }}
                 }}
               }
             }}}
@@ -1753,6 +1774,12 @@
           "status": { "type": "string" }, "checked_at": { "type": "string", "format": "date-time" },
           "base_url": { "type": ["string", "null"] }, "credential_configured": { "type": "boolean" },
           "listing_status": { "type": "string" }, "policy_status": { "type": "string" },
+          "budget_ceilings": { "type": ["object", "null"], "readOnly": true,
+            "required": ["maximum_nano_usd", "maximum_requests"], "additionalProperties": false,
+            "properties": {
+              "maximum_nano_usd": { "type": "integer", "minimum": 1, "maximum": 1000000000000 },
+              "maximum_requests": { "type": "integer", "minimum": 5, "maximum": 250000 }
+            } },
           "checks": { "type": "object", "properties": { "completion": { "type": "string" }, "embedding": { "type": "string" } } }
         }
       },
@@ -2525,6 +2552,7 @@
           },
           "source_scope": { "enum": ["full", "partial", null] },
           "blocking_issue_count": { "type": "integer", "minimum": 0 },
+          "enrichment_blocked": { "type": "boolean" },
           "application_release_id": {
             "type": [
               "string",
@@ -2553,6 +2581,7 @@
           "activation_allowed",
           "source_scope",
           "blocking_issue_count",
+          "enrichment_blocked",
           "application_release_id",
           "blocking_issues",
           "created_at"

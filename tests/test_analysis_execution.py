@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -6,11 +7,13 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier, Event, Lock
+from unittest.mock import patch
 
 import httpx
 
+from apps.management.analysis_claims import REASONING_EXHAUSTED, _compact_output
 from apps.management.build_models import PROMPT, BuildModels, BuildPolicy, ModelTask
-from apps.management.models import QWEN, Budget, LiteLLM, ModelFault, request_limits
+from apps.management.models import BUILD_BUDGET_CEILING_NAMES, QWEN, Budget, LiteLLM, ModelFault, budget_usage_details, request_limits
 from apps.management.pipeline import _save_object
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
@@ -267,9 +270,112 @@ class AnalysisExecutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN"):
             models.execute_task(spec)
         self.assertEqual(models.budget_remaining()[1], price - 1)
+        with transaction(self.queue.path) as db:
+            totals = budget_usage_details(db, self.job, policy.budget)
+        self.assertEqual(totals["measured_nano_usd"], 0)
+        self.assertEqual(totals["reserved_nano_usd"], 0)
+        self.assertEqual(totals["unresolved_nano_usd"], price)
+        self.assertEqual(totals["unresolved_attempts"], 1)
         with self.assertRaisesRegex(ModelFault, "BUDGET_EXCEEDED"):
             models.execute_task(replace(spec, key="other-adaptive"))
         self.assertEqual(len(calls), 1)
+
+    def test_budget_ceiling_opt_in_is_enforced_again_at_reservation(self):
+        settings = self.policy.as_settings() | {"maximum_nano_usd": 50_000_000_000, "maximum_requests": 32_000}
+        with patch.dict(os.environ):
+            for name in BUILD_BUDGET_CEILING_NAMES:
+                os.environ.pop(name, None)
+            with self.assertRaisesRegex(ModelFault, "BUILD_BUDGET_CEILING_EXCEEDED"):
+                BuildPolicy.from_settings(settings)
+            os.environ.update(CORTEX_BUILD_CEILING_NANO_USD="60000000000", CORTEX_BUILD_CEILING_ATTEMPTS="40000")
+            policy = BuildPolicy.from_settings(settings)
+            models = self.build(lambda _: response("approved fixture"), policy=policy)
+            self.assertEqual(models.execute_task(self.spec("wider-budget")), "approved fixture")
+            self.assertEqual(models.budget_remaining()[0], 31_999)
+            os.environ["CORTEX_BUILD_CEILING_NANO_USD"] = "20000000000"
+            with self.assertRaisesRegex(ModelFault, "BUILD_BUDGET_CEILING_EXCEEDED"):
+                models.execute_task(self.spec("worker-ceiling-reduced"))
+        self.assertEqual(self.rows("SELECT count(*) FROM model_call"), [(1,)])
+
+    def test_reasoning_exhaustion_is_not_replayed_at_same_output_limit(self):
+        calls = []
+
+        def provider(request):
+            calls.append(request.url.path)
+            return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": ""}}],
+                "usage": {"prompt_tokens": 7, "completion_tokens": 2600,
+                          "completion_tokens_details": {"reasoning_tokens": 2600}}})
+
+        models = self.build(provider)
+        base = self.spec("exhausted")
+        data = base.data | {"max_tokens": 2600}
+        with self.assertRaisesRegex(ModelFault, "ANALYSIS_CONTEXT_LIMIT"):
+            request_limits(QWEN, "completion", data)
+        limits = request_limits(QWEN, "completion", data, max_output=3000)
+        spec = replace(base, data=data, limits=limits, check=lambda body: _compact_output(body, "fixture", {"items"}))
+        for _ in range(2):
+            with self.assertRaisesRegex(ModelFault, REASONING_EXHAUSTED):
+                models.execute_task(spec)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.rows("SELECT output_tokens,reasoning_tokens,cost_nano_usd FROM model_call"),
+                         [(2600, 2600, 7 * 425 + 2600 * 3100)])
+
+    def test_reordered_vector_batches_reuse_same_job_and_legacy_checkpoints(self):
+        calls = []
+
+        def provider(request):
+            values = json.loads(request.content)["input"]
+            calls.append(values)
+            vector = [1.0] + [0.0] * 1023
+            return httpx.Response(200, json={"usage": {"prompt_tokens": 1},
+                "data": [{"index": i, "embedding": vector} for i in range(len(values))]})
+
+        models = self.build(provider)
+        old = (["fixture legacy A"], ["fixture legacy B"])
+        for index, values in enumerate(old, 1):
+            task, cache_key = models._vector_task(values, legacy_key=f"embed-{index}")
+            models.execute_task(task, cache_key=cache_key)
+        next_models = self.build(provider, lease=self.resume())
+        next_models.reuse_cache = False
+        self.assertTrue(next_models.has_legacy_vectors())
+        self.assertEqual(len(next_models.encode(old[1])[1]), 1)
+        self.assertEqual(calls, list(old))
+        next_models.register_legacy_vectors(old)
+        new = ["fixture new content"]
+        for values in (new, old[1], old[0], new):
+            _, vectors = next_models.encode(values)
+            self.assertEqual(len(vectors), 1)
+            self.assertAlmostEqual(vectors[0][0], 1.0)
+        self.assertEqual(calls, [*old, new])
+
+    def test_unmatched_legacy_vector_attempt_is_fenced(self):
+        def provider(request):
+            raise httpx.ReadTimeout("fixture")
+
+        models = self.build(provider)
+        old = ["fixture uncertain legacy"]
+        task, cache_key = models._vector_task(old, legacy_key="embed-1")
+        with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN"):
+            models.execute_task(task, cache_key=cache_key)
+
+        next_models = self.build(lambda _: self.fail("paid replay"), lease=self.resume())
+        with self.assertRaisesRegex(ModelFault, "MODEL_VECTOR_HISTORY_UNRESOLVED"):
+            next_models.encode(["fixture different order"])
+        next_models.register_legacy_vectors([old])
+        with self.assertRaisesRegex(ModelFault, "MODEL_CHECKPOINT_OUTCOME_UNKNOWN"):
+            next_models.encode(old)
+        self.assertEqual(self.rows("SELECT count(*) FROM model_call"), [(1,)])
+
+    def test_legacy_skipped_task_reopens_only_with_no_gateway_attempt(self):
+        models = self.build(lambda _request: response("available"))
+        spec = self.spec("legacy-discovery")
+        models.skip_task(spec, "MODEL_DISCOVERY_DEFERRED")
+        self.assertEqual(self.rows("SELECT count(*) FROM model_call"), [(0,)])
+        models.reopen_unstarted(spec, "MODEL_DISCOVERY_DEFERRED")
+        self.assertEqual(models.execute_task(spec), "available")
+        with self.assertRaisesRegex(ModelFault, "MODEL_CHECKPOINT_MISMATCH"):
+            models.reopen_unstarted(spec, "MODEL_DISCOVERY_DEFERRED")
+        self.assertEqual(self.rows("SELECT count(*) FROM model_call"), [(1,)])
 
     def test_configurable_worker_limit_is_validated(self):
         settings = self.policy.as_settings()

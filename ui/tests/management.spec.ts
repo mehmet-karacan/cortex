@@ -250,6 +250,8 @@ test('bağlantı formları maskeli yazar ve yeni oturumda güvenli ayarları oku
   await page.goto('/#settings')
   const lite = page.getByRole('region', { name: 'LiteLLM', exact: true })
   const git = page.getByRole('region', { name: 'Bitbucket', exact: true })
+  await expect(lite.getByText('Kurulum sınırı 1 USD')).toBeVisible()
+  await expect(lite.getByText('Kurulum sınırı 20.000 istek')).toBeVisible()
   const placeholderSecret = 'cortex-fixture-secret-value'
   const key = lite.getByLabel('Management API Key')
   await expect(key).toHaveAttribute('type', 'password')
