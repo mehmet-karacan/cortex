@@ -1007,6 +1007,42 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}/analysis": {
+      "get": {
+        "operationId": "getJobAnalysis",
+        "summary": "Derlemenin analiz planını, görev durumlarını ve ölçümlerini getirir",
+        "x-required-permission": "job:read",
+        "description": "İşin proje kapsamı doğrulanır. Model kullanımı yalnız usage:read ile döner. Kullanım toplamları sayfalama uygulanmadan hesaplanır. Eksik ölçümler null kalır.",
+        "parameters": [
+          {"in": "path", "name": "job_id", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}},
+          {"in": "query", "name": "project_id", "schema": {"type": "string", "minLength": 1, "maxLength": 128}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Analiz planı, rol bazında görev durumları ve yetkili ölçümler",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["status", "plan", "tasks", "active_workers", "usage"],
+              "properties": {
+                "status": {"type": "string"},
+                "plan": {"type": ["object", "null"], "description": "Envanter, kaynak ve iş paketi sayıları, açık nedenler, aday ve doğrulanan iddia sayıları"},
+                "tasks": {"type": "array", "items": {"type": "object", "required": ["task_role", "status", "reason", "total"], "properties": {
+                  "task_role": {"type": "string"}, "status": {"type": "string"}, "reason": {"type": ["string", "null"]},
+                  "total": {"type": "integer", "minimum": 1}
+                }}},
+                "active_workers": {"type": "integer", "minimum": 0},
+                "usage": {"type": ["object", "null"], "properties": {
+                  "totals": {"type": "object"}, "roles": {"type": "array", "items": {"type": "object"}}
+                }}
+              }
+            }}}
+          },
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}/model-calls": {
       "get": {
         "operationId": "listModelCalls",

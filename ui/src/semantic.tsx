@@ -18,6 +18,7 @@ export const fields: Record<string, Meaning> = {
   settings: meaning('Ayarlar', Settings2, 'soft'),
   id: meaning('Kimlik', Hash, 'info', 'center'), display_name: meaning('Ad', FileText, 'soft'),
   source_key: meaning('Kaynak', FolderGit2), component_id: meaning('Bileşen', Box, 'violet'),
+  objects: meaning('Envanter Nesnesi', Box, 'violet'), batches: meaning('İş Paketi', Box, 'violet'),
   source_name: meaning('Kaynak Adı', FolderGit2),
   source_detail: meaning('Dal veya Konum', GitBranch, 'violet'),
   source_scope_label: meaning('Kaynak Kapsamı', ListTree, 'violet'),
@@ -85,7 +86,7 @@ export const jobStages: Record<string, string> = {
   snapshot: 'Kaynak Hazırlığı', parse: 'Ayrıştırma ve Kanıt', index: 'Metin İndeksi',
   resolve: 'Kaynak İlişkileri',
   validate: 'Paket Doğrulaması', package: 'Bilgi Paketi', embedding: 'Embedding Denemesi',
-  analysis: 'Uzman İncelemesi', synthesis: 'Çapraz Kaynak Sentezi', verification: 'Bağımsız Doğrulama',
+  discovery: 'Keşif', analysis: 'Uzman İncelemesi', synthesis: 'Çapraz Kaynak Sentezi', verification: 'Bağımsız Doğrulama',
   vectorize: 'Embedding-IT İndeksi',
 }
 
@@ -100,6 +101,9 @@ export const statuses: Record<string, Meaning> = {
   APPROVED: meaning('Onaylandı', BadgeCheck, 'success'), ACTIVATED: meaning('Etkin', BadgeCheck, 'success'),
   current_deployment_verified: meaning('Dağıtım Doğrulandı', BadgeCheck, 'success'),
   RUNNING: meaning('Çalışıyor', Activity), QUEUED: meaning('Sırada', Clock3),
+  PENDING: meaning('Bekliyor', Clock3), PLANNED: meaning('Planlandı', Clock3),
+  SKIPPED: meaning('Atlandı', X, 'soft'), OUT_OF_SCOPE: meaning('Kapsam Dışı', X, 'soft'),
+  BLOCKED: meaning('Engelli', CircleAlert, 'warning'),
   CANCELLING: meaning('İptal Ediliyor', Clock3, 'warning'), CANCELLED: meaning('İptal Edildi', X, 'soft'),
   INTERRUPTED: meaning('Kesintiye Uğradı', CircleAlert, 'warning'),
   OUTCOME_UNKNOWN: meaning('Sonuç Bilinmiyor', CircleAlert, 'warning'),

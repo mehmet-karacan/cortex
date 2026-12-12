@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from packages.compiler import adapters, oracle, odi, source_code
-from packages.compiler.embedding import index_vectors
+from packages.compiler.embedding import EmbeddingDeferred, index_vectors
 from packages.compiler.ingest import MANIFEST_NAMES, SIGNATURE, digest, inventory_hash, relative_path
 from packages.compiler.model import Analysis, canonical, identity
 from packages.contracts import manifest_validator
@@ -321,6 +321,8 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         limits.extend(gaps)
         blocked += int(blocking)
     enrichment = enrich(database) if enrich else {}
+    if enrichment.get("analysis_incomplete"):
+        limits.append("ANALYSIS_INCOMPLETE")
     policies = [
         {"id": scope, "requires_all": json.loads(value)}
         for scope, value in database.execute("SELECT id,required_scopes_json FROM visibility_policy ORDER BY id")
@@ -328,8 +330,16 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
     on_stage("index")
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
     vectors = None
-    if embedding is not None:
-        vectors = index_vectors(database, *embedding, **(embedding_options or {}))
+    if embedding is not None and enrichment.get("embedding_scope_rejected"):
+        limits.append("EMBEDDING_SCOPE_REJECTED")
+    elif embedding is not None:
+        database.execute("SAVEPOINT vector_index")
+        try:
+            vectors = index_vectors(database, *embedding, **(embedding_options or {}))
+        except EmbeddingDeferred:
+            database.execute("ROLLBACK TO vector_index")
+            limits.append("EMBEDDING_BUDGET_DEFERRED")
+        database.execute("RELEASE vector_index")
     on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)

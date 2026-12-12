@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
+from apps.management.analysis_engine import MODEL_SCOPES, AnalysisEngine, structural_plan
 from apps.management.bitbucket import Bitbucket, branch_ref
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
@@ -410,10 +411,24 @@ def worker_build(queue, root, lease, cancelled):
         with gateway as client:
             models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
                                  _save_object, reuse_cache=reuse_cache) if policy else None
+            expected = set(plan["expected"]) | {source.key for source in sources}
+            snapshot = state["source_snapshot_id"]
+            engine = AnalysisEngine(models, expected, sources) if models else None
+
+            def enrich(database):
+                if engine is None:
+                    return structural_plan(database, queue, lease, snapshot, expected, sources,
+                                           root / "analysis-plans", _save_object)
+                result = engine.enrich(database)
+                visibility = database.execute("SELECT DISTINCT p.required_scopes_json FROM chunk c "
+                                              "JOIN visibility_policy p ON p.id=c.visibility_scope")
+                if any(not set(parse_json(value)).issubset(MODEL_SCOPES) for value, in visibility):
+                    result["embedding_scope_rejected"] = True
+                return result
             manifest = build_package(destination, project, state["source_snapshot_id"], sources, package_id=package,
-                                     expected_sources=set(plan["expected"]) | {source.key for source in sources}, cache=cache,
+                                     expected_sources=expected, cache=cache,
                                      on_stage=lambda stage: queue.progress(lease, stage, progress_codes[stage]),
-                                     enrich=models.enrich if models else None,
+                                     enrich=enrich,
                                      embedding=(models.embedding, models.encode) if models else None,
                                      embedding_options=models.embedding_options if models else None, sbom=installed_sbom())
     except ModelFault as error:
@@ -440,7 +455,7 @@ def worker_build(queue, root, lease, cancelled):
                     canonical({"sha256": manifest_hash}), timestamp, timestamp))
         db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL,updated_by=?,updated_at=? WHERE id=?",
                    (lease.owner, timestamp, lease.job))
-        if models and not partial:
+        if models and not partial and manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
             models.drop_old_vector_keys(db)
         _event(db, lease.job, "progress", timestamp, task, code="PACKAGE_READY")
     if cache and not partial and manifest["coverage"]["blocking_issue_count"] == 0:

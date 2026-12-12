@@ -7,6 +7,8 @@ import re
 import ssl
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
@@ -14,7 +16,7 @@ from uuid import uuid4
 import httpx
 
 from apps.management.bitbucket import certificate_error, https_origin
-from apps.management.registry import now, transaction
+from apps.management.registry import transaction
 from apps.management.settings import settings_values
 from packages.compiler.ingest import SIGNATURE
 from packages.contracts import parse_json
@@ -30,12 +32,13 @@ for logger_name in ("httpx", "httpcore"):
 
 
 class ModelFault(Exception):
-    def __init__(self, code, *, unknown=False, retryable=False, usage=None, response_status=None):
+    def __init__(self, code, *, unknown=False, retryable=False, usage=None, response_status=None, retry_after=None):
         super().__init__(code)
         self.unknown = unknown
         self.retryable = retryable
         self.usage = usage
         self.response_status = response_status
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -143,8 +146,11 @@ class LiteLLM:
             with self._http.stream(method, self._base + endpoint, **options) as reply:
                 if reply.status_code in {401, 403}:
                     raise ModelFault("MODEL_ACCESS_REJECTED")
-                if reply.status_code == 429 or 500 <= reply.status_code <= 599:
-                    raise ModelFault("MODEL_TEMPORARY_FAILURE", unknown=reply.status_code >= 500, retryable=True,
+                if reply.status_code == 429:
+                    raise ModelFault("MODEL_RATE_LIMITED", retryable=True, response_status=429,
+                                     retry_after=_retry_after(reply.headers.get("retry-after")))
+                if 500 <= reply.status_code <= 599:
+                    raise ModelFault("MODEL_TEMPORARY_FAILURE", unknown=True, retryable=True,
                                      response_status=reply.status_code)
                 if reply.status_code != 200:
                     raise ModelFault("MODEL_REQUEST_REJECTED", response_status=reply.status_code)
@@ -196,7 +202,33 @@ def usage_metrics(body, alias):
     return *served, "MEASURED", charge, "CALCULATED"
 
 
-def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes):
+def _retry_after(value):
+    if not value or len(value) > 128:
+        return None
+    if re.fullmatch(r"[0-9]+", value):
+        return min(86400, int(value))
+    try:
+        deadline = parsedate_to_datetime(value)
+        if deadline.tzinfo is not None:
+            return min(86400, max(0, (deadline - datetime.now(UTC)).total_seconds()))
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
+def budget_usage(db, job, budget):
+    return db.execute(
+        "SELECT count(*),COALESCE(sum(CASE WHEN status!='STARTED' THEN reserved END),0),"
+        "COALESCE(sum(CASE WHEN status='STARTED' THEN reserved END),0) FROM ("
+        "SELECT c.status,min(?,COALESCE(c.cost_nano_usd,"
+        "p.input_nano_usd_per_token*?+p.output_nano_usd_per_token*?,"
+        "?)) AS reserved FROM model_call c JOIN task t ON t.id=c.task_id "
+        "LEFT JOIN model_price_snapshot p ON p.id=c.price_snapshot_id WHERE t.job_id=?)",
+        (budget.nano_usd + 1, budget.input_tokens, budget.output_tokens, budget.nano_usd + 1, job),
+    ).fetchone()
+
+
+def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes, *, wait_for_budget):
     state = queue._owned(db, lease, queue._time())
     if state["status"] != "RUNNING":
         raise ModelFault("MODEL_CANCELLED")
@@ -207,18 +239,15 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
         "SELECT id,attempt_no FROM model_call WHERE task_id=? ORDER BY attempt_no DESC LIMIT 1", (task,)
     ).fetchone()
     prior, attempt = (recent["id"], recent["attempt_no"] + 1) if recent else (None, 1)
-    consumed, cost = db.execute(
-        "SELECT count(*),COALESCE(sum(COALESCE(c.cost_nano_usd,"
-        "p.input_nano_usd_per_token*?+p.output_nano_usd_per_token*?)),0) "
-        "FROM model_call c JOIN task t ON t.id=c.task_id JOIN model_price_snapshot p ON p.id=c.price_snapshot_id "
-        "WHERE t.job_id=?", (budget.input_tokens, budget.output_tokens, lease.job),
-    ).fetchone()
+    consumed, cost, pending = budget_usage(db, lease.job, budget)
     input_price, output_price, cache_price = model_price(alias)
     reservation = budget.input_tokens * input_price + budget.output_tokens * output_price
     if (not 1 <= budget.attempts <= 20_000 or wire_bytes > budget.input_tokens or cost + reservation > budget.nano_usd
         or attempt > 3 or consumed >= budget.attempts):
         raise ModelFault("BUDGET_EXCEEDED")
-    call, price, stamp = str(uuid4()), str(uuid4()), now()
+    if cost + pending + reservation > budget.nano_usd:
+        raise ModelFault("BUDGET_RESERVED" if wait_for_budget else "BUDGET_EXCEEDED")
+    call, price, stamp = str(uuid4()), str(uuid4()), queue._time()
     db.execute("INSERT INTO model_price_snapshot VALUES (?,?,'USD',?,?,?,'user_supplied_internal_config',?)",
                (price, alias, input_price, output_price, cache_price, stamp))
     db.execute(
@@ -231,39 +260,67 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
     return call
 
 
-def measured_call(queue, lease, task, client, alias, operation, data, fingerprint, budget, check=None):
+def measured_call(queue, lease, task, client, alias, operation, data, fingerprint, budget, check=None,
+                  *, prepare=None, accept=None, cancelled=None):
     model_price(alias)
     if operation == "completion" and not 1 <= data.get("max_tokens", 0) <= budget.output_tokens:
         raise ModelFault("BUDGET_EXCEEDED")
     # UTF-8 yük sınırı muhafazakâr tahmindir. Kullanım alanlarına yalnız sağlayıcı token sayısı yazılır.
     wire_bytes = len(json.dumps(data, ensure_ascii=False).encode()) + 192
     with transaction(queue.path) as db:
-        call = _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes)
+        call = _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes,
+                        wait_for_budget=accept is not None)
     started = time.monotonic()
     body, failure, value = {}, None, None
     try:
+        if cancelled is not None:
+            with transaction(queue.path) as db:
+                if cancelled.is_set() or queue._owned(db, lease, queue._time())["status"] != "RUNNING":
+                    raise ModelFault("MODEL_CANCELLED")
         body = client.call(alias, operation, data)
+        if not isinstance(body, dict):
+            raise ModelFault("MODEL_RESPONSE_INVALID", unknown=True)
         value = check(body) if check else None
     except ModelFault as error:
         failure = error
     except (KeyError, ValueError, TypeError, IndexError):
         failure = ModelFault("MODEL_RESPONSE_INVALID")
-    finally:
-        tokens = usage_metrics(body, alias)
-        if not failure and ((tokens[0] is not None and tokens[0] > budget.input_tokens)
-                            or (tokens[1] is not None and tokens[1] > budget.output_tokens)):
-            failure = ModelFault("MODEL_REPORTED_BUDGET_EXCEEDED")
-        with transaction(queue.path) as db:
-            db.execute(
-                "UPDATE model_call SET status=?, input_tokens=?, output_tokens=?, cached_input_tokens=?, "
-                "reasoning_tokens=?,usage_status=?,cost_nano_usd=?,cost_status=?,duration_ms=?,error_code=?,finished_at=? "
-                "WHERE id=? AND status='STARTED'",
-                ("OUTCOME_UNKNOWN" if failure and failure.unknown else "FAILED" if failure else "SUCCEEDED",
-                 *tokens, int((time.monotonic()-started)*1000), str(failure) if failure else None, now(), call),
-            )
+    tokens = usage_metrics(body if isinstance(body, dict) else {}, alias)
+    if (tokens[0] is not None and tokens[0] > budget.input_tokens
+        or tokens[1] is not None and tokens[1] > budget.output_tokens):
+        failure = ModelFault("MODEL_REPORTED_BUDGET_EXCEEDED")
+    reported = queue._time()
+    elapsed = int((time.monotonic() - started) * 1000)
+    # Çağrı yarıda kesilirse STARTED kalır. Saklanmış sonuç ve SUCCEEDED aynı işlemde kesinleşir.
+    prepared = None
+    if prepare is not None and failure is None:
+        try:
+            prepared = prepare(value)
+        except ModelFault as error:
+            failure = error
+    with transaction(queue.path) as db:
+        if failure and failure.unknown:
+            status = "OUTCOME_UNKNOWN"
+        elif failure and str(failure) == "MODEL_CANCELLED":
+            status = "CANCELLED"
+        else:
+            status = "FAILED" if failure else "SUCCEEDED"
+        published = db.execute(
+            "UPDATE model_call SET status=?, input_tokens=?, output_tokens=?, cached_input_tokens=?, "
+            "reasoning_tokens=?,usage_status=?,cost_nano_usd=?,cost_status=?,duration_ms=?,error_code=?,finished_at=? "
+            "WHERE id=? AND status='STARTED'",
+            (status, *tokens, elapsed, str(failure) if failure else None, reported, call),
+        ).rowcount
+        if accept is not None and failure is None:
+            try:
+                if not published:
+                    raise RuntimeError("LEASE_LOST")
+                accept(db, prepared)
+            except (ModelFault, RuntimeError) as error:
+                failure = error
     if failure:
         raise failure
-    return value
+    return prepared if accept is not None else value
 
 
 def completion_content(body):

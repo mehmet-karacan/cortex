@@ -20,6 +20,32 @@ Edge'de 320, 390, 768, 1280 ve 1920 CSS pikselde gezinme, formlar ve tema sınan
 
 Gerçek kaynakla oluşan ekran kanıtları ve ölçümler yerel `%LOCALAPPDATA%/cortex/ui-kabul-2026-12-12` dizininde tutulur. Görsel kayıtlar arasında `gpu-1920.png`, `sky-320-koyu.png`, `gpu-bilgi-kesfi.png`, `ayarlar-320-koyu.png` ve `gercek-kismi-sonuc.png` bulunur. Bu UI çalışması A01–A12'nin önceki sonuçlarını, çoklu ajan uygulamasını, tam semantik derlemeyi, uzman değerlendirmesini veya kurum yayın kabulünü kapatmaz.
 
+## Aşama 02 — Çoklu ajan ve tersine mühendislik
+
+12.12.2026 · TLCSKY-11585 · Başlangıç `cdf6b96`. Yapısal plan, kontrollü model koşumu ve gerçek model denemesi ayrı ölçüldü. Gerçek kaynak ve doğrulama dayanakları yerel çalışma alanında tutuldu.
+
+| Kapı | Sonuç | Kanıt |
+|---|---|---|
+| MA01 | PASS | Normal API ve worker'da GPU ve SKY tam planları paket envanteriyle eşleşti. Kaynak sırası ters çevrildiğinde plan kimliği ve sayım aynı kaldı. Sentetik Python, TypeScript ve DDL girdilerinde bağlantı, erişim kapsamı, eksik kaynak ve büyük birimin kayıpsız parçalanması sınandı. SKY tekli ve seçili taramaları kapsam dışı kaynakları açıkça gösterdi. |
+| MA02 | PASS · kontrollü geçit | Normal API işinde iki uzman çağrısı bariyerde aynı anda bekledi. Sunucu iki etkin uzman ve iki etkin deneme bildirdi. Ayrı sentez ve doğrulama kayıtları oluştu. İşçi sınırı, ortak bütçe, 429 tekrar süresi, iptal, lease kaybı, bozuk checkpoint ve sonucu belirsiz çağrının yeniden gönderilmemesi sınandı. Canlı geçit paralellik ölçümü yapılmadı. |
+| MA03 | PASS · sentetik kanıt | Ayrı birimlerden iş kuralı, süreç ve kaynak ilişkisi oluştu. Python–TypeScript bağı kaynak konumlarıyla okundu ve FTS iş kuralını döndürdü. Aynı adlı yanlış uç reddedildi ve bilinmeyen uç açık kaldı. Çelişkili ve yetersiz iddialar paket aramasına girmedi. Statik bağ doğrulamasından geçmeyen destekli çıkarım aday kaldı. |
+| MA04 | PASS · test kapsamı | Gerçek ürün akışında kaynak yorumu, Markdown ve ODI/XML girdileri sınandı. Sahte kanıt, araç çağrısı, sır alanı, aşırı çıktı ve yetkisiz katalog araması denemelerinde uygunsuz türetilmiş kayıt veya sızıntı sayısı 0. Yabancı snapshot, yanlış namespace, kapsam birleşimi, ortak bütçe ve proje sınırı testleri geçti. |
+| MA05 | KISMİ · açık | Yönetim profili üzerinden gerçek GPU aday paketi, bağımsız doğrulama ve mevcut vektörleme çalıştı. Bir destekli `analysis_summary` adayı paket ve MCP üzerinden okundu. Önceden sabitlenen iş kuralı ve katmanlar arası akışın ikisi de eşleşmedi. Tam anlamsal koşum istek sınırının üzerinde. SKY ODI girdisi sağlanmadı. |
+| MA06 | PASS · yerel | Yönetim ve ayrı runtime testleri ile UI build geçti. Edge'de analiz planı, rol/model ölçümü, bağımsız doğrulama, reddedilen uzman işi, kısmi kapsam ve proje geçişi doğrulandı. Gerçek GPU ve SKY paketleri tarayıcıda açıldı. FTS, paket bütünlüğü, mevcut vektör önbelleği ve beş salt okunur MCP aracı sınandı. |
+
+### Gerçek proje planı ve canlı örnek
+
+| Yapısal koşum | Seçili kaynak | Planlanan nesne | İş birimi | İş parçası | İş paketi | Tamamlanan / engelli parça |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU tam | 7 / 7 | 59.890 / 59.890 | 4.879 | 43.177 | 41.136 | 0 / 43.177 |
+| SKY mevcut kaynaklar | 3 / 3 | 46.138 / 46.138 | 3.732 | 35.842 | 35.079 | 0 / 35.842 |
+| SKY tekli | 1 / 3 | 255 / 255 | 255 | 255 | 103 | 0 / 255 |
+| SKY seçili | 2 / 3 | 7.417 / 7.417 | 1.288 | 4.958 | 4.249 | 0 / 4.958 |
+
+Tam yapısal worker süreleri GPU 60,67 sn ve SKY 47,98 sn. GPU'da 73.458, SKY'da 57.767 ilişki envantere alındı. Yapısal planların her birinde 0 model çağrısı var. GPU'da 2.351 desteklenmeyen, 74 sır filtresine takılan ve 4 üretilmiş girdi ayrı sayıldı. SKY'da 3.600 desteklenmeyen ve 9 sır filtresine takılan girdi kaydedildi. Tam uzman işleri derleme başına 20.000 istek üst sınırını aşıyor. Ertelenen işler ve tahmini uzman rezervasyonu iş raporunda kaydediliyor.
+
+Gerçek GPU örneği, model çalışmadan önce bir katman içi kural ve farklı kaynak konfigürasyonlarındaki bir rutin–tablo okuması için beklenen kanıtı belirledi. İlk derleme keşif ve vektörleme yaptı. Varsayılan uzman, sentez ve inceleme rezervasyonu 0,02 USD sınırına sığmadı. İkinci koşumda izinli DeepSeek uzman ve sentez rolüne, ayrı Qwen doğrulayıcı rolüne atandı. Keşif 1/1, uzman 1/2, sentez 0/1, bağımsız doğrulama 1/1 ve vektörleme 1/1 başarılıydı. Reddedilen iki yanıt yapılandırılmış iddia sözleşmesinden geçmedi. Bu koşumdaki kullanım 7.894 girdi, 4.247 çıktı ve çıktının içinde 3.493 reasoning tokenıydı. İkinci koşumun hesaplanan maliyeti 0,008585920 USD, iki koşum toplamı 0,008872440 USD. İş kuralı 0/1, kaynaklar arası akış 0/1 ve yayımlanan yanlış hedef sayısı 0. Kalan örnek bütçe aynı roller için yeni bir tam deneme rezervasyonunu karşılamadı.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.

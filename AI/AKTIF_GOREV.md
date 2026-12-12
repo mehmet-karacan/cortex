@@ -1,4 +1,17 @@
-# Aktif Görev: Cortex Bütünleşik Ürün Revizyonu ve Uçtan Uca Tamamlama
+# Aktif Görev
+
+## Aşama 02 — Çoklu Ajan ve Tersine Mühendislik Motoru
+
+**TLCSKY-11585 · 12.12.2026 · Kısmi kabul.** Onaylı kapsam, önceki UI kabulü `cdf6b96` üzerinde geliştirilmiştir. Envanter planı, paralel uzman yürütümü, çapraz sentez, bağımsız iddia doğrulaması ve yönetim görünürlüğü normal Derle akışına eklendi. MA01–MA04 ve MA06 yerel test kapsamıyla doğrulandı. MA05, gerçek GPU iş kuralı ve kaynaklar arası akış eşleşmediği için açık. Tam GPU ve mevcut SKY için plan hazır. Tam anlamsal koşum istek sınırına sığmıyor.
+
+1. Sabit snapshot ve statik ilişkilerden envanter ile iş planı üret.
+2. Model işlerini ortak bütçe ve mevcut worker checkpoint'leriyle yürüt.
+3. Uzman ve sentez iddialarını kanıtla, bağımsız incele ve izinli pakete yansıt.
+4. Normal derleme, yönetim ekranı, gerçek veri ve regresyon kontrollerini kaydet.
+
+Yayımlanabilir kanıt [Aşama 02 işletim kaydında](18_ISLETIM_VE_KABUL.md#aşama-02--çoklu-ajan-ve-tersine-mühendislik). Bu aşamanın kapanışında yeni geliştirme aşaması açılmaz.
+
+## Tarihsel görev — Cortex Bütünleşik Ürün Revizyonu ve Uçtan Uca Tamamlama
 
 **Durum:** ONAYLI — uygulama sürüyor
 **Referans:** `cortex-main(1).zip` (12.12.2026 tarihli mevcut ürün kaynakları), repo içindeki AI tasarım belgeleri, kullanıcının onayladığı dört ekranlı UI revizyonu.

@@ -7,6 +7,10 @@ from packages.knowledge.vectors import pack_vector
 BUILD_BATCH_SIZE = 5
 
 
+class EmbeddingDeferred(Exception):
+    """The approved build budget does not cover the complete vector index."""
+
+
 def _batches(chunks, batch_size, byte_limit, item_limit):
     batch, size = [], 0
     for identifier, title, body in chunks:

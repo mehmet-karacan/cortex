@@ -25,7 +25,7 @@ const eventStatuses: Record<string, string> = {
 }
 const terminal = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED'])
 const eventTypes = [...Object.keys(eventStatuses), 'progress', 'model_started', 'model_finished']
-const buildStages = ['snapshot', 'parse', 'resolve', 'analysis', 'synthesis', 'verification', 'index', 'vectorize', 'validate', 'package']
+const buildStages = ['snapshot', 'parse', 'resolve', 'discovery', 'analysis', 'synthesis', 'verification', 'index', 'vectorize', 'validate', 'package']
 
 function eventMessage(event: JobEvent) {
   if (event.model_alias && event.model_role)

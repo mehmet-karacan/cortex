@@ -1,5 +1,12 @@
 # Doğrulama Sonuçları
 
+## Aşama 02 koşumları — 12.12.2026
+
+- `python -m unittest discover` yönetim ortamında 112 test geçti ve 5 test atlandı. Plan determinismi, kapsam, iddia şeması, gerçek API ve worker entegrasyonu, dış girdiden araç yetkisi alınmaması ve örtüşen uzman çağrıları test edildi.
+- Ayrı runtime ortamında `python -m unittest tests.test_t01 tests.test_t10` 12 test geçti. Gerçek GPU adayında ayrı yerel MCP koşumu beş aracı ve aday özetin bağlı kanıtını okudu.
+- `npm --prefix ui run build` geçti. Edge'de yönetim regresyonu 9, yapılandırılmış analiz senaryosu 1 ve gerçek proje senaryoları 2 test geçti. GPU/SKY paket görünümü, gerçek yerel klasör ve kısmi tarama doğrulandı.
+- Gerçek projede yapısal ölçek ve canlı geçit denemeleri [Aşama 02 işletim kaydında](18_ISLETIM_VE_KABUL.md#aşama-02--çoklu-ajan-ve-tersine-mühendislik). Gerçek kalite kapısı MA05 açık.
+
 ## Sonuç
 
 Hazırlık sözleşmeleri, kaynak incelemesi ve taslak etkileşimleri için yapılan yerel kontroller başarılı. Ürün kodu ve kurum entegrasyonları henüz uygulanmadığından bunlar çalışan servis veya PROD uygunluğu kanıtı değildir.

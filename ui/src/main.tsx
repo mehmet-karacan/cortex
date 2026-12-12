@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { api, queryPath, type Listing } from './api'
 import { audit, DataGrid, formatDateTime, type Row } from './grid'
 import { JobProgress } from './job-progress'
+import { JobAnalysis } from './job-analysis'
 import { Overview } from './overview'
 import { KnowledgeGraph, proofLocation, type KnowledgeRelation, type KnowledgeNode } from './knowledge-graph'
 import { Semantic, fields, jobStages, sourceKinds } from './semantic'
@@ -271,19 +272,9 @@ function Screen({ page, project, navigate, component, kind, jobId }: { page: Pag
   const alert = list.error || jobOptions.error
   const usageEmpty = !selectedJob ? jobId || jobOptions.loading ? undefined : 'Bu projede derleme işi bulunamadı.'
     : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
-  const groups = new Map<string, { input: number; output: number }>()
-  if (page === 'usage') for (const row of rows) {
-    if (row.usage_status !== 'MEASURED' || typeof row.input_tokens !== 'number' || typeof row.output_tokens !== 'number') continue
-    const model = String(row.model_alias)
-    const totals = groups.get(model) ?? { input: 0, output: 0 }
-    groups.set(model, { input: totals.input + row.input_tokens, output: totals.output + row.output_tokens })
-  }
-  const maxTokens = Math.max(1, ...[...groups.values()].flatMap(group => [group.input, group.output]))
-  const knownCosts = rows.filter(row => typeof row.cost_nano_usd === 'number')
-  const knownCost = knownCosts.reduce((total, row) => total + Number(row.cost_nano_usd), 0) / 1e9
-  const tokens = [...groups.values()].reduce((total, group) => total + group.input + group.output, 0)
   const activeJob = trackedJob ?? (page === 'jobs' && !jobId
     ? list.data?.items.find(row => ['QUEUED', 'RUNNING'].includes(String(row.status))) : undefined)
+  const analysisJob = page === 'usage' ? selectedJob : page === 'jobs' && activeJob ? String(activeJob.id) : ''
   return <>
     <header className="page-title">
       <div><h1><Semantic field={isBuild ? 'jobs' : page} /></h1><p>{descriptions[page]}</p></div>
@@ -333,28 +324,12 @@ function Screen({ page, project, navigate, component, kind, jobId }: { page: Pag
       </section>}
     {activeJob && (page !== 'usage' || activeJob.id === selectedJob) &&
       <JobProgress key={`${activeJob.id}:${activeJob.last_event_id}`} job={activeJob} onSettled={reset} />}
+    {analysisJob && <JobAnalysis key={analysisJob} project={project} job={analysisJob} usageOnly={page === 'usage'} reload={reload} />}
     {page === 'jobs' && buildMetrics.data && <div className="overview-layout">
       <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Derleme Süreleri" />
       <BuildHistoryBars data={buildMetrics.data.items} field="cost_nano_usd" heading="Model Maliyeti" />
     </div>}
     {page === 'usage' && usageEmpty && <Alert type="info" title={usageEmpty} role="status" />}
-    {page === 'usage' && rows.length > 0 && <section className="overview-totals usage-totals" aria-label="Model Kullanımı Özeti">
-      <div><Semantic field="attempt_no" label="Gösterilen Denemeler" /><strong>{rows.length.toLocaleString('tr-TR')}</strong></div>
-      <div><Semantic field="input_tokens" label="Ölçülen Toplam Token" /><strong>{groups.size ? tokens.toLocaleString('tr-TR') : 'Bilinmiyor'}</strong></div>
-      <div><Semantic field="cost_nano_usd" label="Bildirilen Tutar (USD)" /><strong>{knownCosts.length
-        ? knownCost.toLocaleString('tr-TR', { maximumFractionDigits: 9 }) : 'Bilinmiyor'}</strong>
-        {knownCosts.length > 0 && knownCosts.length < rows.length && <small>Bazı denemelerin tutarı bilinmiyor.</small>}</div>
-    </section>}
-    {groups.size > 0 && <section className="overview-panel" aria-labelledby="token-chart">
-      <h2 id="token-chart">Model Tokenları</h2>
-      <p className="muted">Listelenen denemelerde bildirilen girdi ve çıktı tokenları</p>
-      <ul className="coverage-bars model-token-chart">{[...groups].map(([model, tokens]) => <li key={model}>
-        <strong>{model}</strong><span>Girdi · {tokens.input.toLocaleString('tr-TR')}</span>
-        <progress aria-label={`${model} girdi tokenı`} value={tokens.input} max={maxTokens} />
-        <span>Çıktı · {tokens.output.toLocaleString('tr-TR')}</span>
-        <progress aria-label={`${model} çıktı tokenı`} value={tokens.output} max={maxTokens} />
-      </li>)}</ul>
-    </section>}
     {page === 'usage' ? rows.length > 0 && <details className="overview-panel" onToggle={event => setTechnicalDetails(event.currentTarget.open)}>
       <summary>Teknik Deneme Ayrıntıları</summary>
       {technicalDetails && <DataGrid rows={rows} keys={titles.usage} label="Model Denemeleri" loading={list.loading} />}

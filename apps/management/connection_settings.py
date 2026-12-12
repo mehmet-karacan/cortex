@@ -164,8 +164,9 @@ def _litellm_configuration():
                 policy_status = "POLICY_REQUIRED"
         except ModelFault as error:
             policy_status = "ROLE_INVALID" if str(error) in {"BUILD_MODEL_ROLES_INVALID", "MODEL_BLOCKED"} else "POLICY_INVALID"
-    policy = {"maximum_nano_usd": None, "maximum_requests": None, "revision": None, "encoding": "float", **DEFAULT_ASSIGNMENTS}
-    for key in ("maximum_nano_usd", "maximum_requests"):
+    policy = {"maximum_nano_usd": None, "maximum_requests": None, "analysis_workers": 2,
+              "revision": None, "encoding": "float", **DEFAULT_ASSIGNMENTS}
+    for key in ("maximum_nano_usd", "maximum_requests", "analysis_workers"):
         actual = inputs[key]
         if actual and re.fullmatch(r"[0-9]{1,10}", actual):
             policy[key] = int(actual)
@@ -252,7 +253,7 @@ def _save_litellm(body):
             return _result("INPUT_INVALID")
         clean = {}
         for key, value in policy.items():
-            if key in {"maximum_nano_usd", "maximum_requests"}:
+            if key in {"maximum_nano_usd", "maximum_requests", "analysis_workers"}:
                 if type(value) is not int:
                     return _result("POLICY_INVALID")
                 clean[key] = str(value)

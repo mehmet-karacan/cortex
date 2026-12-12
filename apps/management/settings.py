@@ -21,6 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BUILD_FIELDS = {
     "maximum_nano_usd": "CORTEX_BUILD_MODEL_MAX_NANO_USD",
     "maximum_requests": "CORTEX_BUILD_MODEL_MAX_ATTEMPTS",
+    "analysis_workers": "CORTEX_BUILD_ANALYSIS_WORKERS",
     "revision": "CORTEX_BUILD_MODEL_REVISION",
     "encoding": "CORTEX_BUILD_EMBEDDING_ENCODING",
     "discovery": "CORTEX_BUILD_DISCOVERY_MODEL",

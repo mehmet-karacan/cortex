@@ -13,7 +13,7 @@ type Kind = { component_id: string; kind: string; count: number }
 type Technology = { component_id: string; language: string; parser: string; count: number }
 type Declaration = { component_id: string; technology: string; count: number }
 type Link = { origin: string; target: string; kind: string; verification_status: string; count: number }
-type Readiness = { candidate_summaries: number | null; vector_chunks: number | null; visible_chunks: number | null }
+type Readiness = { candidate_summaries: number | null; reviewed_claims: number | null; vector_chunks: number | null; visible_chunks: number | null }
 type OverviewData = { data_status: string; active_available: boolean; updated_at?: string; sources_changed?: boolean;
   source_scope?: 'full' | 'partial' | null; partial_available?: boolean; readiness?: Readiness;
   sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
@@ -206,7 +206,8 @@ function KnowledgeReadiness({ record, showJobs }: { record: OverviewData; showJo
     <div className="graph-heading"><h2>Bilgi Hazırlığı</h2><Button type="link" onClick={showJobs}>Derlemeleri Aç</Button></div>
     <dl>
       <div><dt><Semantic field="jobs" label="AI Analizi" /></dt><dd>{modelSummaries == null ? 'Bilinmiyor' : `${number.format(modelSummaries)} aday açıklama`}</dd></div>
-      <div><dt><Semantic field="verification_status" label="Bağımsız Doğrulama" /></dt><dd>Bilinmiyor</dd></div>
+      <div><dt><Semantic field="verification_status" label="Bağımsız Doğrulama" /></dt>
+        <dd>{readiness?.reviewed_claims == null ? 'Bilinmiyor' : `${number.format(readiness.reviewed_claims)} desteklenen iddia`}</dd></div>
       <div><dt><Semantic field="usage" label="Embedding İndeksi" /></dt><dd>{indexed == null || chunks == null ? 'Bilinmiyor'
         : `${number.format(indexed)} / ${number.format(chunks)} görünür bilgi parçası`}</dd></div>
     </dl>

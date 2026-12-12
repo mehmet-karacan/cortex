@@ -252,12 +252,15 @@ class Catalog:
         row = self._all(f"""
             SELECT count(*) AS visible_chunks,
                    sum(CASE WHEN c.verification_status='CANDIDATE' AND c.title='Aday açıklama' THEN 1 ELSE 0 END) AS candidate_summaries,
+                   count(DISTINCT CASE WHEN json_extract(e.properties_json,'$.analysis.review_decision')='SUPPORTED'
+                                       THEN e.id END) AS reviewed_claims,
                    sum(CASE WHEN EXISTS(SELECT 1 FROM chunk_vector v WHERE v.chunk_id=c.id) THEN 1 ELSE 0 END) AS vector_chunks
             FROM chunk c LEFT JOIN entity e ON c.entity_id=e.id LEFT JOIN source_file f ON e.source_file_id=f.id
             WHERE c.visibility_scope IN {ACL} AND
                   (c.entity_id IS NULL OR (e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}))
         """)[0]
         return dict(candidate_summaries=row["candidate_summaries"] or None,
+                    reviewed_claims=row["reviewed_claims"] or None,
                     vector_chunks=row["vector_chunks"] or None, visible_chunks=row["visible_chunks"])
 
     def browse(self, components=None, kinds=None, limit=30):

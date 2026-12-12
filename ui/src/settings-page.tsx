@@ -32,6 +32,7 @@ type LiteForm = Partial<Record<Role, string>> & {
   secret?: string
   budget?: number | null
   maximum_requests?: number | null
+  analysis_workers?: number | null
   revision?: string
   encoding?: 'float' | 'base64'
 }
@@ -167,7 +168,7 @@ function LiteSettings({ config, writable, refresh }: { config: LiteLLM; writable
     const payload: Record<string, unknown> = {}
     if (values.base_url?.trim() !== initial.base_url && !overrides.has('base_url')) payload.base_url = values.base_url?.trim()
     if (values.secret) payload.secret = values.secret
-    const modelFields = ['budget', 'maximum_requests', 'revision', 'encoding', ...roles.map(role => role.name)] as const
+    const modelFields = ['budget', 'maximum_requests', 'analysis_workers', 'revision', 'encoding', ...roles.map(role => role.name)] as const
     if (modelFields.some(key => values[key] !== initial[key])) {
       const policy: Record<string, unknown> = {}
       for (const key of modelFields) {
@@ -217,6 +218,10 @@ function LiteSettings({ config, writable, refresh }: { config: LiteLLM; writable
           <Form.Item name="maximum_requests" label="Derleme Başına İstek Sınırı"
             extra={overrides.has('maximum_requests') ? messages.PROCESS_OVERRIDE : undefined}>
             <InputNumber min={5} max={20_000} precision={0} disabled={!writable || overrides.has('maximum_requests')} />
+          </Form.Item>
+          <Form.Item name="analysis_workers" label="Eşzamanlı Uzman Sayısı"
+            extra={overrides.has('analysis_workers') ? messages.PROCESS_OVERRIDE : undefined}>
+            <InputNumber min={1} max={8} precision={0} disabled={!writable || overrides.has('analysis_workers')} />
           </Form.Item>
           <Form.Item name="revision" label="Model Sürümü" className="cortex-settings-full-field"
             extra={overrides.has('revision') ? messages.PROCESS_OVERRIDE : 'Geçitte kullanılan model dağıtımının sürüm etiketi.'}>

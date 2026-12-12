@@ -1,5 +1,11 @@
 # Karar Kaydı
 
+## Aşama 02 uygulama kararı — 12.12.2026
+
+Onaylı aşama, REA'nın kanıta bağlı sonuçlarını iddia ve doğrulama sözleşmesine taşıdı. Anthropic'in orkestratör ve işçi yaklaşımı mevcut SQLite görev, lease ve model muhasebesine uyarlandı. RepoAgent, CodeGraphContext ve Aider'daki sembol bağlamı, mevcut statik nesne ve ilişki grafiğinden seçilen sınırlı kanıt pencerelerine uygulandı. GraphRAG'in kademeli özet ilkesi, uzman iddialarını saklayan grup, bileşen ve kapsam sentezinde kullanıldı. Cartograph'taki yapısal keşif ayrımı, model erişimi olmadan da üretilebilen envanter planında uygulandı.
+
+Model alt birimleri paket DB'sine ayrı bilgi kayıtları olarak yazılır. Aday çıkarımın bağımsız model desteği ile statik doğrulanmış ilişkinin dayanağı ayrı alanlarda izlenir. İş sınırı aşılırsa FTS'li aday paket ve açık analiz kapsamı korunur. İşler arası incremental analiz ve sonraki embedding/MCP aşamaları bu çalışma kapsamında ilerletilmez.
+
 ## Kararların Dayanağı
 
 Kullanıcının kapsam kararı, incelenen kodun mevcut davranışı ve bu hazırlıkta seçilen tasarım farklı dayanaklardır. Aşağıdaki teknik seçimler geliştirmeyi başlatmak için belirlenmiştir; uygulandığı veya kurumca onaylandığı iddia edilmez. Mevcut örnek projeler üzerinde değişiklik yapılmamıştır.

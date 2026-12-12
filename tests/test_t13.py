@@ -18,7 +18,8 @@ from apps.management.models import LiteLLM
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
 from apps.management.worker import run_once
-from packages.contracts import read_manifest
+from packages.compiler.embedding import BUILD_BATCH_SIZE
+from packages.contracts import parse_json, read_manifest
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
 
@@ -42,23 +43,66 @@ def fixture(path, root, *, assets=None):
             return Principal("sentetik-kullanıcı", SCOPES | {"settings:manage"}, frozenset({"gpu", "sky", "sandbox"}))
         if token == "local-test-aggregate-restricted":
             return Principal("sentetik-kullanıcı", SCOPES - {"catalog:source.read"}, frozenset({"gpu"}))
+        if token == "local-test-job-only":
+            return Principal("sentetik-kullanıcı", frozenset({"job:read"}), frozenset({"gpu"}))
         return None
     return create_app(path, root, auth, origin=ORIGIN, assets=assets), gpu, sky
 
 
-def upload_source(client, gpu, ddl=b"CREATE TABLE GPU.DEMO (ID NUMBER);", *, filename="ddl.sql"):
+def upload_source(client, gpu, ddl=b"CREATE TABLE GPU.DEMO (ID NUMBER);", *, filename="ddl.sql",
+                  kind="ddl_export", component="db"):
     headers = {"origin": ORIGIN, "authorization": "Bearer local-test-gpu"}
-    imported = client.post("/api/v1/imports", data={"project_id": gpu, "kind": "ddl_export"}, files={
+    imported = client.post("/api/v1/imports", data={"project_id": gpu, "kind": kind}, files={
         "file": (filename, ddl, "text/plain")
     }, headers=headers)
     assert imported.status_code == 202, imported.text
     created = client.post("/api/v1/sources", json={
-        "project_id": gpu, "source_key": Path(filename).stem, "component_id": "db", "kind": "ddl_export",
+        "project_id": gpu, "source_key": Path(filename).stem, "component_id": component, "kind": kind,
         "subpath": ".", "auto_build": False, "required_for_publish": True,
         "input_handle": imported.json()["input_handle"],
     }, headers=headers)
     assert created.status_code == 201, created.text
     return created.json()
+
+
+def analysis_fixture_reply(request, on_call=None, mutate=None):
+    payload = parse_json(request.content)
+    if request.url.path.endswith("/embeddings"):
+        if on_call:
+            on_call("vectorize", payload["model"], payload)
+        vector = [1.0] + [0.0] * 1023
+        return httpx.Response(200, json={
+            "data": [{"index": index, "embedding": vector} for index in range(len(payload["input"]))],
+            "usage": {"prompt_tokens": 20},
+        })
+    instruction = payload["messages"][0]["content"]
+    inputs = parse_json(payload["messages"][1]["content"])
+    if "observations" in instruction:
+        role = "discovery"
+        result = {"observations": [{"source": row["key"], "role": "processing"} for row in inputs]}
+    elif "reviews" in instruction:
+        role = "verification"
+        result = {"reviews": [{"claim_id": claim["claim_id"], "decision": "SUPPORTED",
+                                "evidence_ids": [proof["id"] for proof in claim["evidence"]]}
+                               for claim in inputs["claims"]]}
+    else:
+        role = "synthesis" if "findings" in inputs else "analysis"
+        batch = inputs["batch"]
+        result = {"claims": [], "unresolved": []}
+        for unit in batch["units"]:
+            proof = unit["evidence_ids"][0]
+            result["claims"].append({
+                "unit_id": unit["id"], "anchor_id": unit["entities"][0], "kind": "summary",
+                "summary": "Bu birim kaynakta tanımlanır.", "detail": None, "target_id": None, "relation_kind": None,
+                "evidence": [{"id": proof, "source_hash": batch["evidence"][proof]["source_hash"]}],
+            })
+    if on_call:
+        on_call(role, payload["model"], inputs)
+    if mutate:
+        mutate(role, inputs, result)
+    return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+        "role": "assistant", "content": json.dumps(result, ensure_ascii=False),
+    }}], "usage": {"prompt_tokens": 30, "completion_tokens": 15}})
 
 
 class ManagementTests(unittest.TestCase):
@@ -114,12 +158,14 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual((summary["sources"][0]["inspected_count"], summary["sources"][0]["parsed_files"]), (1, 1))
         self.assertGreater(summary["readiness"]["visible_chunks"], 0)
         self.assertIsNone(summary["readiness"]["candidate_summaries"])
+        self.assertIsNone(summary["readiness"]["reviewed_claims"])
         self.assertIsNone(summary["readiness"]["vector_chunks"])
         self.assertEqual(self.client.get(overview_route, params={"project_id": self.sky}, headers=self.headers).status_code, 403)
         restricted_headers = {"authorization": "Bearer local-test-aggregate-restricted"}
         restricted = self.client.get(overview_route, params={"project_id": self.gpu}, headers=restricted_headers).json()
         self.assertEqual((restricted["sources"], restricted["kinds"], restricted["links"]), ([], [], []))
-        self.assertEqual(restricted["readiness"], dict(candidate_summaries=None, vector_chunks=None, visible_chunks=0))
+        self.assertEqual(restricted["readiness"],
+                         dict(candidate_summaries=None, reviewed_claims=None, vector_chunks=None, visible_chunks=0))
         rows = self.client.get("/api/v1/catalog", params={"project_id": self.gpu, "component": "db", "kind": "table"},
                                headers=self.headers).json()["items"]
         self.assertEqual([row["qualified_name"] for row in rows], ["GPU.DEMO"])
@@ -177,8 +223,6 @@ class ManagementTests(unittest.TestCase):
             activate.assert_not_called()
 
     def test_normal_derle_uses_one_profile_and_persists_budgeted_work(self):
-        from packages.contracts import parse_json
-
         columns = ",".join(f"C{index} NUMBER" for index in range(60))
         source = upload_source(self.client, self.gpu, f"CREATE TABLE GPU.DEMO({columns});".encode())
         build = self.client.post("/api/v1/jobs", headers=self.headers, json={
@@ -189,53 +233,55 @@ class ManagementTests(unittest.TestCase):
         calls = []
 
         def respond(request):
-            payload = parse_json(request.content)
-            calls.append(payload["model"])
-            if request.url.path.endswith("/embeddings"):
-                vector = [1.0] + [0.0] * 1023
-                return httpx.Response(200, json={"data": [{"index": i, "embedding": vector}
-                                                           for i in range(len(payload["input"]))], "usage": {"prompt_tokens": 20}})
-            evidence = parse_json(payload["messages"][1]["content"])["kanıt"]
-            verdict = "DESTEKLENIYOR" if "DESTEKLENIYOR" in payload["messages"][0]["content"] else "Örnek tablo."
-            return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({
-                "summary": verdict, "evidence_ids": [item["evidence_id"] for item in evidence],
-            })}}], "usage": {"prompt_tokens": 30, "completion_tokens": 15}})
+            return analysis_fixture_reply(request, lambda role, model, _inputs: calls.append((role, model)))
 
         profile = LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
                           transport=httpx.MockTransport(respond))
-        with patch.dict("os.environ", {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "20000000", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "24",
-                                      "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}), \
+        policy = {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "100000000", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "120",
+                  "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}
+        with patch.dict("os.environ", policy), \
                 patch("apps.management.pipeline.from_environment", return_value=profile) as connect:
             self.assertTrue(run_once(Queue(self.db), "fixture-worker", lambda lease, stop: worker_build(Queue(self.db), self.root, lease, stop)))
         connect.assert_called_once_with("management")
         self.assertGreater(len(calls), 12)
         usage = self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=self.headers, params={"limit": 100}).json()["items"]
         self.assertEqual(len(usage), len(calls))
-        self.assertEqual({row["task_role"] for row in usage}, {"analysis", "synthesis", "verification", "vectorize"})
+        self.assertEqual({row["task_role"] for row in usage}, {"discovery", "analysis", "synthesis", "verification", "vectorize"})
         self.assertTrue(all(row["usage_status"] == "MEASURED" and row["cost_nano_usd"] > 0 for row in usage))
         rows = self.client.get("/api/v1/packages", headers=self.headers, params={"project_id": self.gpu}).json()["items"]
         manifest, database = open_package(self.root / "packages" / rows[0]["package_id"], "gpu")
         with closing(database):
-            self.assertEqual(database.execute("SELECT count(*) FROM chunk_vector").fetchone()[0], 62)
-            self.assertEqual(database.execute("SELECT count(*) FROM chunk WHERE verification_status='CANDIDATE'").fetchone()[0], 1)
+            counts = {status: count for status, count in database.execute(
+                "SELECT verification_status,count(*) FROM chunk GROUP BY verification_status"
+            )}
+            vectors = database.execute("SELECT count(*) FROM chunk_vector").fetchone()[0]
+            self.assertEqual(counts["VERIFIED"], 61)
+            self.assertGreaterEqual(counts["CANDIDATE"], 2)
+            self.assertEqual(vectors, sum(counts.values()))
         self.assertTrue(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
         overview = self.client.get("/api/v1/catalog/overview", headers=self.headers,
                                    params={"project_id": self.gpu, "job_id": job}).json()
-        self.assertEqual(overview["readiness"], dict(candidate_summaries=1, vector_chunks=62, visible_chunks=62))
+        self.assertEqual(overview["readiness"]["vector_chunks"], vectors)
+        self.assertEqual(overview["readiness"]["visible_chunks"], vectors)
         cached = self.client.post("/api/v1/jobs", headers=self.headers, json={
             "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
         }).json()["id"]
         profile = LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
                           transport=httpx.MockTransport(respond))
-        with patch.dict("os.environ", {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "20000000", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "24",
-                                      "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}), \
+        with patch.dict("os.environ", policy), \
                 patch("apps.management.pipeline.from_environment", return_value=profile):
             queue = Queue(self.db)
             self.assertTrue(run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop)))
-        vector_events = [row for row in queue.replay(cached, {"gpu"}) if row["message_code"] == "VECTOR_CACHE_REUSED"]
-        self.assertEqual(len(vector_events), 13)
-        cached_usage = self.client.get(f"/api/v1/jobs/{cached}/model-calls", headers=self.headers).json()["items"]
-        self.assertEqual({row["task_role"] for row in cached_usage}, {"analysis", "synthesis", "verification"})
+        events, cursor = [], 0
+        while page := queue.replay(cached, {"gpu"}, cursor=cursor):
+            events.extend(page)
+            cursor = page[-1]["id"]
+        vector_events = [row for row in events if row["message_code"] == "VECTOR_CACHE_REUSED"]
+        self.assertGreaterEqual(len(vector_events), 13)
+        self.assertEqual(len(vector_events), (vectors + BUILD_BATCH_SIZE - 1) // BUILD_BATCH_SIZE)
+        cached_usage = self.client.get(f"/api/v1/jobs/{cached}/model-calls", headers=self.headers,
+                                       params={"limit": 100}).json()["items"]
+        self.assertEqual({row["task_role"] for row in cached_usage}, {"discovery", "analysis", "synthesis", "verification"})
 
     def test_source_changes_poll_once_and_keep_old_package_snapshot(self):
         first = upload_source(self.client, self.gpu)
@@ -399,6 +445,7 @@ def seed_real_browser(client, projects, project_root, odi_path, queue, workspace
 
 
 if __name__ == "__main__":
+    from contextlib import nullcontext
     import uvicorn
     with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as source_root:
         root = Path(directory)
@@ -420,6 +467,7 @@ if __name__ == "__main__":
         create_database(db, "management")
         application, gpu, sky = fixture(db, root, assets=Path("ui/dist"))
         queue, stop = Queue(db), Event()
+        analysis_fixture = os.getenv("CORTEX_UI_ANALYSIS_FIXTURE") == "1"
         with TestClient(application) as local:
             if project_root := os.getenv("CORTEX_UI_REAL_PROJECTS"):
                 odi_path = os.getenv("CORTEX_UI_REAL_ODI")
@@ -432,6 +480,8 @@ if __name__ == "__main__":
                     (local_folder / "sample.sql").write_bytes(content)
             else:
                 upload_source(local, gpu)
+                if analysis_fixture:
+                    upload_source(local, gpu, b"CREATE TABLE GPU.OPEN_ITEM (ID NUMBER);", filename="open.sql")
 
         @application.get("/__browser_test__/folder")
         def browser_test_folder(request: Request):
@@ -444,10 +494,24 @@ if __name__ == "__main__":
             while not stop.wait(0.25):
                 run_once(queue, "fixture-worker", lambda lease, cancelled: worker_build(queue, root, lease, cancelled))
 
-        thread = Thread(target=worker, daemon=True)
-        thread.start()
-        try:
-            uvicorn.run(application, host="127.0.0.1", port=BROWSER_PORT, access_log=False, proxy_headers=False)
-        finally:
-            stop.set()
-            thread.join()
+        def gateway(*_args):
+            def respond(request):
+                def mutate(role, inputs, result):
+                    if role == "analysis" and any(row["path"].endswith("open.sql")
+                                                  for row in inputs["batch"]["evidence"].values()):
+                        result["claims"][0]["evidence"][0]["id"] = "yabanci-kanıt"
+                return analysis_fixture_reply(request, mutate=mutate)
+            return LiteLLM(base="https://gateway.example.test", origin="https://gateway.example.test",
+                           key="fixture-only", transport=httpx.MockTransport(respond))
+
+        if analysis_fixture:
+            os.environ.update(CORTEX_BUILD_MODEL_MAX_NANO_USD="100000000", CORTEX_BUILD_MODEL_MAX_ATTEMPTS="16",
+                              CORTEX_BUILD_MODEL_REVISION="browser-fixture")
+        with patch("apps.management.pipeline.from_environment", gateway) if analysis_fixture else nullcontext():
+            thread = Thread(target=worker, daemon=True)
+            thread.start()
+            try:
+                uvicorn.run(application, host="127.0.0.1", port=BROWSER_PORT, access_log=False, proxy_headers=False)
+            finally:
+                stop.set()
+                thread.join()

@@ -188,3 +188,10 @@ Bu hazırlık paketinde bu API deneyleri çalıştırılmadı. Gerçek çalışt
 ## Query Profili
 
 `cortex-management` (`LITELLM_API_KEY`) derleme, doğrulama ve embedding içindir. `cortex-query` (`LITELLM_QUERY_API_KEY`) yönetim tarafındaki soru-cevap/benchmark istemcisine aittir. Her ikisi DeepSeek, Qwen ve Embedding-IT için ayrı, sınırlı smoke testinden geçer. Model çağrıları amaç (COMPILATION/QUERY_BENCHMARK), profil aliası ve çağrı denemesi bazında ayrılır. Gerçek anahtar değerleri saklanmaz. Query anahtarı PROD MCP içine gömülmez. Runtime semantik arama açılırsa yalnız ayrı embedding yetkisi değerlendirilir; varsayılan kapalı kalır. Geniş çağrı için uygulama hard bütçesi yoksa ilgili test/iş bloke kalır; bağımsız işler sürer.
+## Aşama 02 model işi davranışı
+
+Analiz planı, sabit snapshot üzerinde statik çözümlemeden sonra `analysis_plan` görevine yazılır. Checkpoint yalnız envanter ve sonuç sayımlarını, plan kimliğini ve içerik özetini tutar. İş birimi, kanıt kimliği ve bağımlılık dizini yönetim çalışma alanında kalır. Kaynak pencereleri izin ve hash doğrulamasından sonra istek anında hazırlanır. Ham model yanıtları, istemler ve reasoning metni kaydedilmez.
+
+`discovery`, `analysis`, `synthesis`, `verification` ve `vectorize` mevcut `task` ve `model_call` tablolarını kullanır. Yeni SQL şeması gerekmez. Uzman işçi sayısı Ayarlar'dan veya `CORTEX_BUILD_ANALYSIS_WORKERS` ile 1–8 arasında belirlenir. Varsayılan 2'dir. Lease, iptal, hash, ortak rezervasyon ve sonuç belirsizliği kontrolleri mevcut yönetim katmanında uygulanır. Uzman sonuçları plan sırasıyla birleştirilir ve bilgi paketi tek yazıcıyla güncellenir.
+
+İş raporu `GET /api/v1/jobs/{job_id}/analysis` üzerinden proje kapsamına bağlıdır. `job:read` iş durumuna, ek `usage:read` ölçümlere erişim verir. Kullanım tüm denemelerden hesaplanır. Sağlayıcının bildirmediği değerler boş kalır. Ertelenen uzman işleri için tahmini rezervasyon, gerçekleşen maliyetten ayrı tutulur. Birlikte tamamlanamayan vektör indeksi geri alınır ve metin araması kullanılabilir kalır.

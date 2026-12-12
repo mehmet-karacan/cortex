@@ -19,7 +19,7 @@ from apps.management.registry import transaction
 from apps.management.settings import MANAGED_NAMES, SECRET_NAMES, resolve, update_local_settings
 from apps.management.worker import run_once
 from packages.contracts.sqlite_schema import create_database
-from tests.test_t13 import ORIGIN, fixture, upload_source
+from tests.test_t13 import ORIGIN, analysis_fixture_reply, fixture, upload_source
 
 
 class ConnectionSettingsTests(unittest.TestCase):
@@ -187,16 +187,7 @@ class ConnectionSettingsTests(unittest.TestCase):
 
         def respond(request):
             self.assertEqual(request.headers["authorization"], "Bearer synthetic-build-token")
-            payload = json.loads(request.content)
-            models.append(payload["model"])
-            if request.url.path.endswith("/embeddings"):
-                return httpx.Response(200, json={"data": [{"index": i, "embedding": [1.0] + [0.0] * 1023}
-                    for i, _ in enumerate(payload["input"])], "usage": {"prompt_tokens": 40}})
-            proofs = json.loads(payload["messages"][1]["content"])["kanıt"]
-            answer = "DESTEKLENIYOR" if "DESTEKLENIYOR" in payload["messages"][0]["content"] else "Sentetik bulgu"
-            return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({
-                "summary": answer, "evidence_ids": [proof["evidence_id"] for proof in proofs],
-            })}}], "usage": {"prompt_tokens": 30, "completion_tokens": 5}})
+            return analysis_fixture_reply(request, lambda role, alias, _inputs: models.append((role, alias)))
 
         with patch("apps.management.pipeline.from_environment", side_effect=lambda profile: from_environment(
             profile, transport=httpx.MockTransport(respond))):
@@ -206,8 +197,9 @@ class ConnectionSettingsTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT status FROM job WHERE id=?", (job,)).fetchone()[0], "SUCCEEDED")
             checkpoint = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'", (job,)).fetchone()[0]
             self.assertEqual(json.loads(checkpoint), policy.as_settings())
-        self.assertEqual(models[:4], [QWEN, DEEPSEEK, QWEN, DEEPSEEK])
-        self.assertEqual(models[-1], EMBEDDING)
+        self.assertEqual(models[:4], [("discovery", QWEN), ("analysis", DEEPSEEK),
+                                     ("synthesis", QWEN), ("verification", DEEPSEEK)])
+        self.assertEqual(models[-1], ("vectorize", EMBEDDING))
         self.assertNotIn(b"synthetic-build-token", self.db.read_bytes())
 
 

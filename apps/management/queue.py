@@ -27,6 +27,8 @@ PROGRESS_MESSAGES = {
     "SNAPSHOT_READY": "Kaynakların sabit kopyası hazır.",
     "PARSE_STARTED": "Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.",
     "RESOLUTION_STARTED": "Proje kaynaklarındaki nesne bağlantıları çözümleniyor.",
+    "ANALYSIS_PLANNED": "Seçili kaynakların analiz iş paketleri hazır.",
+    "ANALYSIS_ACCOUNTED": "Analiz birimlerinin tamamlanan, açık ve engelli sonuçları kaydedildi.",
     "INDEX_STARTED": "Metin arama indeksi oluşturuluyor.",
     "VECTOR_INDEX_PLANNED": "İndekslenecek kanıt grupları belirlendi.",
     "VECTOR_CACHE_REUSED": "Aynı kanıt ve model sürümünün vektörleri yeniden kullanıldı.",

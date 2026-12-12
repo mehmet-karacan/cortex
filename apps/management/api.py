@@ -572,6 +572,43 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             return {"items": [as_row(row) for row in rows[:limit]],
                     "next_cursor": str(cursor+limit) if len(rows) > limit else None}
 
+    @app.get("/api/v1/jobs/{job_id}/analysis")
+    def job_analysis(request: Request, job_id: str, project_id: str | None = None):
+        user = authorized(request, "job:read")
+        with read_db() as db:
+            job = queue._select(db, job_id, user.projects)
+            if project_id is not None and job["project_id"] != project_id:
+                raise PermissionError("JOB_PROJECT_MISMATCH")
+            item = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-plan'",
+                              (job_id,)).fetchone()
+            tasks = db.execute(
+                "SELECT kind AS task_role,status,json_extract(checkpoint_json,'$.reason') AS reason,count(*) AS total "
+                "FROM task WHERE job_id=? AND kind IN ('discovery','analysis','synthesis','verification','vectorize') "
+                "GROUP BY kind,status,reason ORDER BY kind,status,reason", (job_id,),
+            ).fetchall()
+            workers = sum(row["total"] for row in tasks if row["task_role"] == "analysis" and row["status"] == "RUNNING")
+            report = json.loads(item[0]) if item else None
+            if report:
+                report.pop("index_sha256", None)
+            usage = None
+            if "usage:read" in user.scopes:
+                base = (
+                    "count(*) AS attempts,count(c.cost_nano_usd) AS cost_count,"
+                    "count(CASE WHEN c.usage_status='MEASURED' THEN 1 END) AS measured_count,"
+                    "count(CASE WHEN c.status='STARTED' THEN 1 END) AS active_attempts,"
+                    "count(CASE WHEN c.status='FAILED' THEN 1 END) AS failed_attempts,"
+                    "count(CASE WHEN c.attempt_no>1 THEN 1 END) AS retry_count,"
+                    "sum(c.input_tokens) AS input_tokens,sum(c.output_tokens) AS output_tokens,"
+                    "sum(c.cached_input_tokens) AS cached_input_tokens,sum(c.reasoning_tokens) AS reasoning_tokens,"
+                    "sum(c.cost_nano_usd) AS cost_nano_usd,sum(c.duration_ms) AS duration_ms "
+                    "FROM model_call c JOIN task t ON t.id=c.task_id WHERE t.job_id=?"
+                )
+                usage = {"totals": as_row(db.execute("SELECT " + base, (job_id,)).fetchone()),
+                         "roles": [as_row(row) for row in db.execute("SELECT t.kind AS task_role,c.model_alias," + base +
+                                   " GROUP BY t.kind,c.model_alias ORDER BY t.kind,c.model_alias", (job_id,))]}
+            return {"status": job["status"], "plan": report, "tasks": [as_row(row) for row in tasks],
+                    "active_workers": workers if job["status"] == "RUNNING" else 0, "usage": usage}
+
     @app.get("/api/v1/build-metrics")
     def build_metrics(request: Request, project_id: str):
         user = authorized(request, "job:read")
