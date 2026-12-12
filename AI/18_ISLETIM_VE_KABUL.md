@@ -154,7 +154,7 @@ SKY v6 incelemesinde iki formülün kaynakta görünmesine karşın dönüşüm 
 
 K04 kapsamında gerçek GPU/SKY paketleri ve gerçek yerel tablo DDL'si Edge'de sınandı. Ayrı, salt okunur Edge kontrolü gerçek SKY v6 adayında analizin kısmi durumunu, rol bazında kullanımı, kalan bütçeyi ve proje izolasyonunu doğruladı. 1.920 ve 320 pikselde ölçüm ve gezinme kontrol edildi. Arayüzün okuduğu 150 çağrı ve 0,317215745 USD, çalışma defteriyle eşleşti.
 
-v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Bu plan, harcama defterine yazılmış gerçek kullanım değildir. Tam koşumun açılması 29 vaka kalite kapısına bağlıdır.
+v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Kullanıcı süre nedeniyle toplam 28.993 başlangıç isteği öngörülen bu tam koşumu kapsamdan çıkardı. K03 `NOT_RUN` olarak kaydedildi. Dondurulmuş 29 vakanın canlı kalite kabulü sürüyor.
 
 ## G01–G13 kabul kaydı
 
