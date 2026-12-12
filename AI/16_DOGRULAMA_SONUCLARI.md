@@ -7,6 +7,7 @@
 - v4 ile önceki beş gerçek vakanın yeniden koşumu iki modelde de reasoning sınırına takıldı. v5 tanı ve odaklı kanıt testleri dahil 21 analiz testi geçti. Canlı kalite durumu [02C kabul kaydında](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu) izlenir.
 - v7 doğrulamasında `python -m unittest discover -s tests -q` ile yönetim ortamında 145 test geçti, 5 test atlandı. Ayrı runtime ortamında `python -m unittest tests.test_t01 tests.test_t10 -q` ile 12 test geçti. Dal kanıtı, UTF-8 konum doğrulaması, maskeleme, aynı satırdaki komşu koşul ve Java önbellek regresyonları geçti. UI build ve 10 genel ve kontrollü analiz Edge senaryosu geçti. Gerçek 29 vaka sonuçları işletim kaydında izlenir.
 - v8 SQL ifade aralığı, toplama dönüşümü, yinelenen ipucu ve doğrulama regresyonları geçti. Önceki v6 Java işi bütçe devamında aynı planı korudu. Yalnız ertelenen embedding çağrıları eklendi. Edge'de gerçek GPU/SKY paketleri ve gerçek yerel tablo DDL'si için 2 test geçti. Gerçek SKY model adayında API ölçümleri, kısmi analiz, mobil görünüm ve proje izolasyonu ek bir salt okunur Edge kontrolünde doğrulandı.
+- v9 Java testleri açık tür importunu tam ad ve kaynak konumuyla bağladı. Aynı adlı farklı hedef, gölgelenen ad, kullanılmayan import ve tekrar eden tam ad kontrolleri geçti. Dondurulmuş GPU kaynağıyla kontrollü worker, bağı doğru kanonik hedefe ve gerçek AST kullanımı kanıtına taşıdı. v6 işi aynı plan kimliğiyle yalnız ertelenen indekslemeyi sürdürdü.
 
 ## Aşama 02B koşumları — 12.12.2026
 

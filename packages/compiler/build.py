@@ -46,7 +46,7 @@ class SourceAnalysis:
     gaps: list
 
 
-def analyze(file, kind, *, java_condition_evidence=True):
+def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=True):
     suffix = Path(file.path).suffix.lower()
     filename = Path(file.path).name.casefold()
     if file.text is None:
@@ -56,7 +56,8 @@ def analyze(file, kind, *, java_condition_evidence=True):
     if Path(file.path).name == "dependencies.json":
         return oracle.analyze_dependencies(file.text)
     if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
-        return source_code.analyze_source(file.text, file.path, java_condition_evidence=java_condition_evidence)
+        return source_code.analyze_source(file.text, file.path, java_condition_evidence=java_condition_evidence,
+                                          java_import_evidence=java_import_evidence)
     if suffix == ".py":
         return adapters.python_source(file.text, file.path)
     if suffix in {".md", ".txt"}:
@@ -175,6 +176,8 @@ def _compile_source(database, project, source, analyze_file, cache):
             evidence = _proof(database, file_id, path, record.proof, source.scopes, "PARSER")
             index[record.key].append(record_id)
             index[("*", record.name)].append(record_id)
+            if result.parser == "tree-sitter-java-v1" and record.kind == "backend_class":
+                index[("java_class", record.name)].append(record_id)
             if result.parser.startswith("oracle-"):
                 for key in _oracle_symbols(record):
                     index[key].append(record_id)
@@ -224,26 +227,34 @@ def _oracle_symbols(record):
 def _resolve_project(database, analyses):
     symbols = defaultdict(list)
     endpoints = defaultdict(list)
+    java_classes = defaultdict(list)
     for analysis in analyses:
         source = analysis.source
         for key, entries in analysis.entities.items():
             bindings = [(record, source) for record in entries]
             if key[0] == "http_endpoint":
                 endpoints[key].extend(bindings)
+            elif key[0] == "java_class":
+                java_classes[key[1]].extend(bindings)
             if source.namespace:
                 symbols[source.namespace, key].extend(bindings)
     for analysis in analyses:
-        _resolve_source(database, analysis, symbols, endpoints)
+        _resolve_source(database, analysis, symbols, endpoints, java_classes)
 
 
-def _resolve_source(database, analysis, symbols, endpoints):
+def _resolve_source(database, analysis, symbols, endpoints, java_classes):
     source = analysis.source
     for file_id, path, link in analysis.pending:
         origins = [(record, source) for record in analysis.entities.get(link.origin, ())]
         targets = [(record, source) for record in analysis.entities.get(link.target, ())]
         oracle_target = link.target[0]
         oracle_reference = link.kind != "depends_on" and oracle_target.startswith("oracle_") and link.method == "REFERENCE"
-        if link.kind == "consumes_api":
+        if link.kind == "imports_type":
+            targets = java_classes.get(link.target[1], ())
+            if len(targets) != 1:
+                # Third-party types and duplicate in-project declarations do not establish a project edge.
+                continue
+        elif link.kind == "consumes_api":
             targets = endpoints.get(link.target, ())
         elif oracle_reference and source.namespace:
             targets = symbols.get((source.namespace, link.target), ())
@@ -252,7 +263,7 @@ def _resolve_source(database, analysis, symbols, endpoints):
         elif link.kind in {"depends_on", "reads", "writes"} and source.namespace and link.method == "REFERENCE":
             origins = symbols.get((source.namespace, link.origin), ())
             targets = symbols.get((source.namespace, link.target), ())
-        if oracle_reference and link.origin[0] != "oracle_column" and len(origins) > 1:
+        if len(origins) > 1 and (link.kind == "imports_type" or oracle_reference and link.origin[0] != "oracle_column"):
             origins = [(record, owner) for record, owner in origins if database.execute(
                 "SELECT 1 FROM entity WHERE id=? AND source_file_id=?", (record, file_id)).fetchone()]
         if oracle_target == "oracle_routine_spec" and not targets:
@@ -276,6 +287,8 @@ def _resolve_source(database, analysis, symbols, endpoints):
             continue
         relation_id = existing[0] if existing else identity(*relation_key)
         evidence = _proof(database, file_id, path, link.proof, source.scopes, link.method)
+        if link.kind == "imports_type":
+            database.execute("INSERT OR IGNORE INTO entity_evidence VALUES (?,?,'context')", (first, evidence))
         database.execute(
             "INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,?,?,'')",
             (relation_id, first, second, scope, link.kind,

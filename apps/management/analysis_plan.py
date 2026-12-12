@@ -559,8 +559,11 @@ class SourceContext:
             return {}, issue
         if not 1 <= start <= len(lines):
             return {}, "LINE_LOCATOR_UNAVAILABLE"
-        if proof["locator"].get("context_kind") == "java_condition":
-            return self._java_condition_window(proof, limit)
+        locator = proof["locator"]
+        if locator.get("context_kind") == "java_condition":
+            return self._java_context_window(proof, limit, companion="consequence")
+        if locator.get("context_kind") == "java_explicit_imports" and "use_start_byte" in locator:
+            return self._java_context_window(proof, limit, companion="use")
         if exact_sql and (statement := self._sql_statement_window(proof, breaks, limit)):
             return statement, None
         line = lines[start - 1]
@@ -596,7 +599,7 @@ class SourceContext:
             return snippet | {"code_status": "SOURCE_CODE_PARTIAL"} if truncated or last < end or first > start else snippet, None
         return {}, "SOURCE_CODE_LIMIT"
 
-    def _java_condition_window(self, proof, limit):
+    def _java_context_window(self, proof, limit, *, companion):
         locator = proof["locator"]
         item = self.files[proof["source"], proof["path"]]
         raw = item.text.encode("utf-8")
@@ -616,18 +619,18 @@ class SourceContext:
 
         try:
             code = sanitized(first, last)
-            branch_start, branch_end = locator.get("consequence_start_byte"), locator.get("consequence_end_byte")
+            context_start, context_end = locator.get(f"{companion}_start_byte"), locator.get(f"{companion}_end_byte")
+            context_line, context_last = locator.get(f"{companion}_line_start"), locator.get(f"{companion}_line_end")
             partial = False
-            if branch_start is not None or branch_end is not None:
-                if (type(branch_start) is not int or type(branch_end) is not int
-                    or not last <= branch_start < branch_end <= len(raw)
-                    or line_at(branch_start) != locator.get("consequence_line_start")
-                    or line_at(branch_end - 1) != locator.get("consequence_line_end")):
+            if context_start is not None or context_end is not None:
+                if (type(context_start) is not int or type(context_end) is not int
+                    or not last <= context_start < context_end <= len(raw)
+                    or line_at(context_start) != context_line or line_at(context_end - 1) != context_last):
                     return {}, "LINE_LOCATOR_UNAVAILABLE"
-                branch = sanitized(branch_start, branch_end)
-                if branch and _wire_value(code + "\n" + branch) <= limit:
-                    code += "\n" + branch
-                    end_line = locator["consequence_line_end"]
+                additional = sanitized(context_start, context_end)
+                if additional and _wire_value(code + "\n" + additional) <= limit:
+                    code += "\n" + additional
+                    end_line = context_last
                 else:
                     partial = True
         except UnicodeDecodeError:

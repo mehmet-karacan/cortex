@@ -15,15 +15,18 @@ from packages.contracts import parse_json
 PREVIOUS_PARSER_COMPILER = "cortex-structural-v8"
 CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"}
 JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
+JAVA_IMPORT_CACHE_REVISION = "java-type-import-v1"
 
 
 class ParserCache:
-    def __init__(self, database, directory: Path, project_id, dependencies_fingerprint, *, java_condition_evidence=True):
+    def __init__(self, database, directory: Path, project_id, dependencies_fingerprint, *,
+                 java_condition_evidence=True, java_import_evidence=True):
         self.database = database
         self.directory = directory
         self.project_id = project_id
         self.dependencies_fingerprint = dependencies_fingerprint
         self.java_condition_evidence = java_condition_evidence
+        self.java_import_evidence = java_import_evidence
         self.used = set()
         self.hits = 0
 
@@ -47,6 +50,8 @@ class ParserCache:
         compiler = COMPILER if suffix in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
         if suffix == ".java" and self.java_condition_evidence:
             compiler = f"{compiler}/{JAVA_CONDITION_CACHE_REVISION}"
+        if suffix == ".java" and self.java_import_evidence:
+            compiler = f"{compiler}/{JAVA_IMPORT_CACHE_REVISION}"
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))

@@ -245,6 +245,24 @@ class PlanTests(unittest.TestCase):
         forged = first | {"locator": first["locator"] | {"consequence_line_end": 5}}
         self.assertEqual(context._window(forged, 2048), ({}, "LINE_LOCATOR_UNAVAILABLE"))
 
+    def test_java_import_context_keeps_the_declaration_and_bound_type_use(self):
+        declaration = "import service.primary.Guard;"
+        use = "new Guard()"
+        java = source("backend", "java", {"Caller.java": (
+            "// Örnek\n" + declaration + " import other.File;\n"
+            "class Caller { Object build() { return " + use + "; } }\n"
+        )})
+        item, = java.files
+        raw = item.text.encode("utf-8")
+        first, used = raw.index(declaration.encode()), raw.index(use.encode())
+        locator = {"context_kind": "java_explicit_imports", "line_start": 2, "line_end": 2,
+                   "start_byte": first, "end_byte": first + len(declaration), "use_start_byte": used,
+                   "use_end_byte": used + len(use), "use_line_start": 3, "use_line_end": 3}
+        proof = {"source": java.key, "path": item.path, "source_hash": item.sha256, "locator": locator}
+        code, issue = SourceContext([java])._window(proof, 2048)
+        self.assertIsNone(issue)
+        self.assertEqual(code["code"], declaration + "\n" + use)
+
 
 if __name__ == "__main__":
     unittest.main()

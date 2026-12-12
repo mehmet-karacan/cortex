@@ -85,7 +85,7 @@ class Policy {
         source = Source("fixture", "document", "fixture", "revision", (java, document), ("catalog:read",))
 
         def previous(file, kind):
-            return analyze(file, kind, java_condition_evidence=False)
+            return analyze(file, kind, java_condition_evidence=False, java_import_evidence=False)
 
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -93,7 +93,8 @@ class Policy {
             create_database(dbpath, "management")
             with transaction(dbpath) as database:
                 project = new_project(database, "gpu", "GPU", "fixture", {"gpu"})
-            stale = ParserCache(dbpath, root / "cache", project, "fixture", java_condition_evidence=False)
+            stale = ParserCache(dbpath, root / "cache", project, "fixture",
+                                java_condition_evidence=False, java_import_evidence=False)
             for file in (java, document):
                 stale.analyze(source, file, previous)
             current = ParserCache(dbpath, root / "cache", project, "fixture")
@@ -103,17 +104,97 @@ class Policy {
             current.analyze(source, document, analyze)
             self.assertEqual(current.hits, 1)
 
-    def test_java_explicit_import_context_does_not_infer_relationship(self):
+    def test_java_import_feature_can_keep_legacy_context_without_relationship(self):
         result = analyze_source("""package demo;
 import static example.Functions.calc;
 import unrelated.*;
 import expected.space.Item;
 class Demo { Item item; }
-""", "Demo.java")
+""", "Demo.java", java_import_evidence=False)
         self.assertEqual(len(result.entities), 1)
         (context,) = result.entities[0].context_proofs
         self.assertEqual(context.locator, {"line_start": 4, "line_end": 4, "context_kind": "java_explicit_imports"})
         self.assertFalse(result.relations)
+
+    def test_java_type_use_binds_exact_namespace_and_preserves_proof_and_acl(self):
+        body = """// çığ
+package consumer;
+import expected . space.Item;
+import library.Missing;
+class Demo {
+  Item make(Missing input) { return new Item(); }
+}
+"""
+        raw = body.encode()
+        origin = Source("app", "document", "app", "app-revision",
+                        (inspect("Demo.java", raw, Limits()),), ("catalog:read",))
+        expected = Source("service", "document", "service", "service-revision",
+                          (inspect("Item.java", b"package expected.space; public class Item {}", Limits()),),
+                          ("catalog:service",))
+        other = Source("other", "document", "other", "other-revision",
+                       (inspect("Item.java", b"package other.space; public class Item {}", Limits()),),
+                       ("catalog:other",))
+        with TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+            manifest = build_package(package, "gpu", "java-used-import", (origin, expected, other))
+            _, db = open_package(package, "gpu")
+            with closing(db):
+                row, = db.execute(
+                    "SELECT o.qualified_name,t.qualified_name,r.kind,r.verification_status,r.derivation_method,"
+                    "p.required_scopes_json,e.locator_json,f.content_sha256,h.claim_kind "
+                    "FROM relation r JOIN entity o ON o.id=r.from_entity_id JOIN entity t ON t.id=r.to_entity_id "
+                    "JOIN visibility_policy p ON p.id=r.visibility_scope JOIN relation_evidence j ON j.relation_id=r.id "
+                    "JOIN evidence e ON e.id=j.evidence_id JOIN source_file f ON f.id=e.source_file_id "
+                    "JOIN entity_evidence h ON h.entity_id=o.id AND h.evidence_id=e.id WHERE r.kind<>'declares'"
+                ).fetchall()
+                public = Catalog(manifest, db, {"catalog:read"})
+                self.assertNotIn("imports_type", {link["kind"] for link in public.inventory()["links"]})
+        self.assertEqual(row[:5], ("consumer.Demo", "expected.space.Item", "imports_type", "VERIFIED", "PARSER"))
+        scopes, locator, fingerprint, evidence_kind = row[5:]
+        self.assertEqual(json.loads(scopes), ["catalog:read", "catalog:service"])
+        self.assertEqual(fingerprint, digest(raw))
+        self.assertEqual(evidence_kind, "context")
+        self.assertEqual(manifest["coverage"]["known_limitations"], [])
+        loc = json.loads(locator)
+        self.assertEqual(loc["context_kind"], "java_explicit_imports")
+        self.assertEqual(loc["use_kind"], "method_declaration")
+        self.assertEqual((loc["line_start"], loc["line_end"], loc["use_line_start"], loc["use_line_end"]), (3, 3, 6, 6))
+        self.assertEqual(raw[loc["start_byte"]:loc["end_byte"]], b"import expected . space.Item;")
+        self.assertEqual(raw[loc["use_start_byte"]:loc["use_end_byte"]], b"Item")
+
+    def test_java_type_import_leaves_unbound_or_shadowed_uses_without_edges(self):
+        cases = {
+            "Wildcard": "import expected.space.*; class Wildcard { Item value; }",
+            "Unused": "import expected.space.Item; class Unused { int Item; }",
+            "Generic": "import expected.space.Item; class Generic { <Item> Item make() { return null; } }",
+            "Nested": "import expected.space.Item; class Nested { class Item {} Item value; }",
+            "Inherited": "import expected.space.Item; class Inherited extends Parent { Item value; }",
+            "Static": "import static other.Outer.Item; class Static { Item value; }",
+            "Conflict": "import expected.space.Item; import other.space.Item; class Conflict { Item value; }",
+            "Qualified": "import expected.space.Item; class Qualified { other.space.Item value; }",
+            "Duplicate": "import expected.space.Item; class Duplicate { Item value; }",
+            "External": "import library.Missing; class External { Missing value; }",
+        }
+        for name, body in cases.items():
+            if name in {"Duplicate", "External"}:
+                continue
+            with self.subTest(name=name):
+                parsed = analyze_source(body, f"{name}.java")
+                self.assertEqual(parsed.gaps, [])
+                self.assertNotIn("imports_type", {link.kind for link in parsed.relations})
+        files = tuple(inspect(f"{name}.java", body.encode(), Limits()) for name, body in cases.items())
+        app = Source("app", "document", "app", "app-revision", files, ("catalog:read",))
+        java_class = b"package expected.space; public class Item {}"
+        duplicates = tuple(Source(key, "document", key, key, (inspect("Item.java", java_class, Limits()),),
+                                  ("catalog:read",)) for key in ("lib", "fork"))
+        with TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+            manifest = build_package(package, "gpu", "java-unused-import", (app, *duplicates))
+            _, db = open_package(package, "gpu")
+            with closing(db):
+                self.assertEqual(db.execute("SELECT count(*) FROM relation WHERE kind='imports_type'").fetchone(), (0,))
+                self.assertEqual(db.execute("SELECT DISTINCT parse_status FROM source_file").fetchall(), [("PARSED",)])
+        self.assertEqual(manifest["coverage"]["known_limitations"], [])
 
     def test_spring_mapping_and_overloaded_method(self):
         result = analyze_source(

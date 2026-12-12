@@ -8,7 +8,7 @@ export const countFormat = new Intl.NumberFormat('tr-TR')
 const relationLabels: Record<string, string> = {
   contains: 'İçerir', declares: 'Tanımlar', depends_on: 'Bağımlıdır', reads: 'Okur', writes: 'Yazar',
   routes_to: 'Yönlendirir', calls: 'Çağırır', maps: 'Eşler', consumes_api: 'API kullanır',
-  joins: 'Birleştirir', transforms: 'Dönüştürür', implements: 'Uygular',
+  joins: 'Birleştirir', transforms: 'Dönüştürür', implements: 'Uygular', imports_type: 'Türü içe aktarır',
   transforms_to: 'Dönüştürür', maps_to: 'Eşler', joins_column: 'Kolonu birleştirir',
   filters_column: 'Kolonla filtreler', reads_column: 'Kolonu okur', writes_column: 'Kolona yazar',
   reads_physical: 'Fiziksel kaynağı okur', writes_physical: 'Fiziksel kaynağa yazar',

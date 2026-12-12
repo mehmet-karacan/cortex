@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
-from apps.management.analysis_engine import ANALYSIS_VERSIONS, EXACT_VERSIONS, MODEL_SCOPES, AnalysisEngine, structural_plan
+from apps.management.analysis_engine import ANALYSIS_VERSIONS, EXACT_VERSIONS, MODEL_SCOPES, PROMPT, AnalysisEngine, structural_plan
 from apps.management.bitbucket import Bitbucket, branch_ref
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
@@ -557,10 +557,11 @@ def worker_build(queue, root, lease, cancelled):
         reuse_cache = state["idempotency_key"] == job_key(state["project_id"], state["source_snapshot_id"], config, "normal")
         partial_scope = False
     java_condition_evidence = not previous or previous[0] not in ANALYSIS_VERSIONS - EXACT_VERSIONS
+    java_import_evidence = not previous or previous[0] not in ANALYSIS_VERSIONS - {PROMPT}
     if reuse_cache:
         dependencies = file_digest(Path(__file__).with_name("requirements.txt"))
         cache = ParserCache(queue.path, root / "parser-cache", state["project_id"], dependencies,
-                            java_condition_evidence=java_condition_evidence)
+                            java_condition_evidence=java_condition_evidence, java_import_evidence=java_import_evidence)
     package = str(uuid4())
     destination = root / "packages" / package
     progress_codes = {"parse": "PARSE_STARTED", "resolve": "RESOLUTION_STARTED", "index": "INDEX_STARTED",
@@ -615,7 +616,8 @@ def worker_build(queue, root, lease, cancelled):
                 return result
             manifest = build_package(destination, project, state["source_snapshot_id"], sources, package_id=package,
                                      expected_sources=expected, cache=cache,
-                                     analyze_file=partial(analyze, java_condition_evidence=java_condition_evidence),
+                                     analyze_file=partial(analyze, java_condition_evidence=java_condition_evidence,
+                                                          java_import_evidence=java_import_evidence),
                                      on_stage=lambda stage: queue.progress(lease, stage, progress_codes[stage]),
                                      enrich=enrich,
                                      embedding=(models.embedding, models.encode) if models else None,

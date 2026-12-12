@@ -280,9 +280,10 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertEqual({after[key] for key in after.keys() - calls}, {"vectorize"})
 
     def test_v6_java_checkpoint_retains_plan_and_prior_model_calls(self):
-        source = self.source("Guard.java", b"class Guard { int check(int x) { if (x < 2) return 0; return 1; } }",
-                             component="service")
-        job = self.enqueue([source])
+        caller = self.source("Caller.java", b"import example.Guard; class Caller { Guard check(int x) "
+                             b"{ if (x < 2) return new Guard(); return null; } }", component="service")
+        target = self.source("Guard.java", b"package example; public class Guard {}", component="types")
+        job = self.enqueue([caller, target])
         admin = self.headers | {"authorization": "Bearer local-test-both"}
         route = f"/api/v1/jobs/{job}/analysis"
         initialize = AnalysisEngine.__init__
@@ -293,7 +294,7 @@ class AnalysisIntegrationTests(unittest.TestCase):
             engine.prompt_version = ADAPTIVE_PROMPT
 
         def legacy_analyzer(file, kind, **_kwargs):
-            return analyze(file, kind, java_condition_evidence=False)
+            return analyze(file, kind, java_condition_evidence=False, java_import_evidence=False)
 
         def defer_vectors(db, task, *args, **kwargs):
             if db.execute("SELECT kind FROM task WHERE id=?", (task,)).fetchone()[0] == "vectorize":

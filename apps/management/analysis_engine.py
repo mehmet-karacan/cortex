@@ -24,8 +24,10 @@ CALIBRATION_PROMPT = "cortex-evidence-roles-v4"
 FOCUSED_PROMPT = "cortex-evidence-roles-v5"
 ADAPTIVE_PROMPT = "cortex-evidence-roles-v6"
 BRANCH_PROMPT = "cortex-evidence-roles-v7"
-PROMPT = "cortex-evidence-roles-v8"
-EXACT_VERSIONS = {BRANCH_PROMPT, PROMPT}
+CLAUSE_PROMPT = "cortex-evidence-roles-v8"
+PROMPT = "cortex-evidence-roles-v9"
+CLAUSE_VERSIONS = {CLAUSE_PROMPT, PROMPT}
+EXACT_VERSIONS = CLAUSE_VERSIONS | {BRANCH_PROMPT}
 ADAPTIVE_VERSIONS = EXACT_VERSIONS | {ADAPTIVE_PROMPT}
 FOCUSED_VERSIONS = ADAPTIVE_VERSIONS | {FOCUSED_PROMPT}
 ANALYSIS_VERSIONS = FOCUSED_VERSIONS | {LEGACY_PROMPT, CALIBRATION_PROMPT}
@@ -160,7 +162,7 @@ def analysis_targets(batch, *, exact_context=False, prioritize=False):
             conditions = distinct_windows(conditions)
             transformations = distinct_windows(transformations)
             links.sort(key=lambda link: (link["kind"] in {"contains", "declares", "implements"},
-                                         link["kind"] not in {"reads", "writes", "calls", "matches_api_contract"}))
+                                         link["kind"] not in {"reads", "writes", "calls", "imports_type", "matches_api_contract"}))
         if conditions or transformations or links or branches or target_context:
             target = {"unit_id": unit["id"], "conditions": conditions[:4], "transformations": transformations[:4],
                       "links": links[:4]}
@@ -312,19 +314,20 @@ class AnalysisEngine:
         if self.prompt_version in FOCUSED_VERSIONS and role == "analysis":
             reasoning = {DEEPSEEK: 2700, QWEN: 2800}.get(alias, 1700)
             if self.prompt_version in EXACT_VERSIONS:
-                headroom = 1700 if self.prompt_version == PROMPT else 1050
-                return min(6144 if self.prompt_version == PROMPT else 5120, reasoning + headroom + 200 * items)
+                clause_profile = self.prompt_version in CLAUSE_VERSIONS
+                headroom = 1700 if clause_profile else 1050
+                return min(6144 if clause_profile else 5120, reasoning + headroom + 200 * items)
             return min(4096, reasoning + 250 + 200 * items)
         if self.prompt_version in FOCUSED_VERSIONS and role == "verification":
             reasoning = {DEEPSEEK: 1350, QWEN: 1550}.get(alias, 1000)
-            if self.prompt_version == PROMPT:
+            if self.prompt_version in CLAUSE_VERSIONS:
                 reasoning += 650
         if self.prompt_version in FOCUSED_VERSIONS and role == "synthesis":
             reasoning = max(1150, reasoning)
         return min(3072, reasoning + visible)
 
     def review_width(self):
-        return 4 if self.prompt_version == PROMPT else REVIEW_WIDTH
+        return 4 if self.prompt_version in CLAUSE_VERSIONS else REVIEW_WIDTH
 
     def spec(self, key, role, alias, instruction, payload, check, context_id, items=1):
         output = self.output_limit(role, items)
@@ -397,9 +400,10 @@ class AnalysisEngine:
 
     def claim_spec(self, batch, role, alias, *, source_role=None, findings=None, scope=None):
         exact_context = self.prompt_version in EXACT_VERSIONS
-        prioritize = self.prompt_version == PROMPT
+        prioritize = self.prompt_version in CLAUSE_VERSIONS
         preferred = {key for key, proof in batch["evidence"].items() if exact_context
-                     and proof["locator"].get("context_kind") in {"java_condition", "oracle_dynamic_sql"}}
+                     and (proof["locator"].get("context_kind") in {"java_condition", "oracle_dynamic_sql"}
+                          or "use_start_byte" in proof["locator"])}
         contract = ClaimContract(batch, self.snapshot, exact_context=exact_context, findings=findings or ())
         context = self.context.for_batch(batch, preferred_evidence=preferred, exact_sql=prioritize)
         payload = {"batch": contract.encode_batch(context)}
@@ -435,6 +439,9 @@ class AnalysisEngine:
             instruction += (" Hedef listesindeki somut hesap için transformation, kaynağı okuma veya çağırma için relation, "
                             "eşik ve filtre için business_rule kullan. Hesabın girdisini, işlemini ve varsa yuvarlamasını kısaca açıkla. "
                             "Doğrudan işlevsel bağı ve hesabı genel özetten önce yaz. Birinin kanıtı diğerinin yerine geçmez.")
+        if self.prompt_version == PROMPT and any(link["kind"] == "imports_type" for link in batch["links"]):
+            instruction += (" imports_type bağı açık içe aktarmayı ve belirtilen tür kullanımını anlatır. "
+                            "Bildirimin tam adını eşleşen hedefte koru ve çalışma zamanı çağrısı sonucu çıkarma.")
         items = len(batch["units"]) if role == "analysis" else len(findings)
         return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
                          contract.parse, batch["id"], items)
@@ -617,7 +624,7 @@ class AnalysisEngine:
         for saved in self.models.completed_outputs("verification", self.prompt_version):
             accumulate(saved)
         by_claim = ((claim, batch, source_context["evidence"]) for _, batch, result in entries
-                    for source_context in (self.context.for_batch(batch, exact_sql=self.prompt_version == PROMPT,
+                    for source_context in (self.context.for_batch(batch, exact_sql=self.prompt_version in CLAUSE_VERSIONS,
                                                                   preferred_evidence={
                         proof["id"] for claim in result["claims"] for proof in claim["evidence"]
                         if claim["claim_id"] not in reviewed}),)

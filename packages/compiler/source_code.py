@@ -17,8 +17,11 @@ ROUTE = re.compile(r"/[A-Za-z0-9_./{}:-]{0,399}")
 JAVA_CONDITION_LIMIT = 24
 JAVA_CONDITION_BYTES = 2048
 JAVA_CONSEQUENCE_BYTES = 768
-JAVA_LOCAL_SCOPES = frozenset({"class_body", "class_declaration", "lambda_expression", "enum_declaration", "record_declaration",
-                               "interface_declaration", "annotation_type_declaration"})
+JAVA_IMPORT_LIMIT = 24
+JAVA_IMPORT_BYTES = 1024
+JAVA_TYPE_DECLARATIONS = frozenset({"class_declaration", "enum_declaration", "record_declaration",
+                                    "interface_declaration", "annotation_type_declaration"})
+JAVA_LOCAL_SCOPES = JAVA_TYPE_DECLARATIONS | {"class_body", "lambda_expression"}
 JAVA_BRANCH_NODES = JAVA_LOCAL_SCOPES | {"if_statement", "switch_expression", "switch_statement", "ternary_expression"}
 JAVA_SIMPLE_STATEMENTS = frozenset({"return_statement", "throw_statement", "break_statement", "continue_statement",
                                     "expression_statement", "local_variable_declaration", "assert_statement"})
@@ -114,9 +117,57 @@ def java_conditions(method):
     return tuple(contexts)
 
 
-def analyze_java(root, result, *, condition_evidence=True):
+def java_import_name(node):
+    parts = []
+    while node.type == "scoped_identifier":
+        parts.append(text(node.child_by_field_name("name")))
+        node = node.child_by_field_name("scope")
+    return ".".join(reversed([*parts, text(node)]))
+
+
+def java_shadow_names(root):
+    names = set()
+    for node in nodes(root):
+        if node.type in JAVA_TYPE_DECLARATIONS:
+            names.add(text(node.child_by_field_name("name")))
+        elif node.type == "type_parameter":
+            names.add(text(next((child for child in node.named_children if child.type == "type_identifier"), None)))
+    return names
+
+
+def java_import_references(unit, origin, imports):
+    # A base type can introduce an inherited member type that hides an import.
+    if not imports or unit.child_by_field_name("superclass") or unit.child_by_field_name("interfaces"):
+        return
+    used = set()
+    for member in unit.child_by_field_name("body").named_children:
+        for use in nodes(member, boundaries=JAVA_LOCAL_SCOPES):
+            if use.type != "type_identifier" or use.parent.type == "scoped_type_identifier":
+                continue
+            label = text(use)
+            if label in used or label not in imports:
+                continue
+            used.add(label)
+            name, declaration = imports[label]
+            locator = {
+                "context_kind": "java_explicit_imports",
+                "start_byte": declaration.start_byte, "end_byte": declaration.end_byte,
+                "use_start_byte": use.start_byte, "use_end_byte": use.end_byte,
+                "use_line_start": use.start_point.row + 1, "use_line_end": use.end_point.row + 1,
+                "use_kind": use.parent.type,
+            }
+            entry = proof(declaration, "Kullanılan açık Java tür içe aktarımı")
+            yield Reference(origin, ("backend_class", name), "imports_type",
+                            replace(entry, locator=entry.locator | locator))
+            if len(used) == JAVA_IMPORT_LIMIT:
+                return
+
+
+def analyze_java(root, result, *, condition_evidence=True, java_import_evidence=True):
     imports = set()
     import_spans = []
+    explicit_types = defaultdict(dict)
+    static_names = set()
     namespace = ""
     for child in root.named_children:
         if child.type == "package_declaration":
@@ -130,8 +181,26 @@ def analyze_java(root, result, *, condition_evidence=True):
                     import_spans[-1] = import_spans[-1][0], last
                 elif len(import_spans) < 4 and last - first < 48:
                     import_spans.append((first, last))
+            if not java_import_evidence:
+                continue
+            shape = tuple(node.type for node in child.children if not node.is_extra)
+            if shape == ("import", "scoped_identifier", ";"):
+                qualified = next(node for node in child.named_children if node.type == "scoped_identifier")
+                name = java_import_name(qualified)
+                explicit_types[name.rsplit(".", 1)[-1]].setdefault(name, child)
+            elif shape == ("import", "static", "scoped_identifier", ";"):
+                qualified = next(node for node in child.named_children if node.type == "scoped_identifier")
+                static_names.add(text(qualified.child_by_field_name("name")))
     import_proofs = tuple(Proof({"line_start": first, "line_end": last, "context_kind": "java_explicit_imports"},
                                "Açık Java tür içe aktarımları") for first, last in import_spans)
+    imported_types = {}
+    if explicit_types:
+        shadowed = java_shadow_names(root) | static_names
+        for label, choices in explicit_types.items():
+            if label not in shadowed and len(choices) == 1:
+                name, declaration = next(iter(choices.items()))
+                if declaration.end_byte - declaration.start_byte <= JAVA_IMPORT_BYTES:
+                    imported_types[label] = name, declaration
     for unit in root.named_children:
         if unit.type != "class_declaration":
             continue
@@ -139,6 +208,7 @@ def analyze_java(root, result, *, condition_evidence=True):
         name = ".".join(filter(None, [namespace, label]))
         entity = Entity("backend_class", name, label, proof(unit, name), context_proofs=import_proofs)
         result.entities.append(entity)
+        result.relations.extend(java_import_references(unit, entity.key, imported_types))
         bases = annotation_mapping(unit, imports)
         base = "" if not bases else (bases[0][1] if len(bases) == 1 and bases[0][0] == "RequestMapping" else None)
         body = unit.child_by_field_name("body")
@@ -215,7 +285,7 @@ def analyze_web(root, result, source_path):
             result.entities[index] = replace(component, name=name, proof=replace(component.proof, locator=locator))
 
 
-def analyze_source(body, source_path, *, java_condition_evidence=True):
+def analyze_source(body, source_path, *, java_condition_evidence=True, java_import_evidence=True):
     suffix = source_path.rsplit(".", 1)[-1].lower()
     result = Analysis(f"tree-sitter-{suffix}-v1")
     if len(body) > 2_000_000:
@@ -225,7 +295,8 @@ def analyze_source(body, source_path, *, java_condition_evidence=True):
     if root.has_error:
         result.gaps.append("CODE_SYNTAX_UNRESOLVED")
     elif suffix == "java":
-        analyze_java(root, result, condition_evidence=java_condition_evidence)
+        analyze_java(root, result, condition_evidence=java_condition_evidence,
+                     java_import_evidence=java_import_evidence)
     else:
         analyze_web(root, result, source_path)
     return result
