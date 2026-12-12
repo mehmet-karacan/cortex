@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from packages.contracts import parse_json
-from packages.knowledge.vectors import EmbeddingProfile, hybrid_search
+from packages.knowledge.vectors import EmbeddingProfile, decode_embedding, hybrid_search
 
 
 class RejectRedirects(HTTPRedirectHandler):
@@ -64,7 +64,7 @@ def configured_hybrid():
             rows = parse_json(data)["data"]
             if len(rows) != 1 or rows[0]["index"] != 0:
                 raise ValueError
-            return profile.fingerprint, rows[0]["embedding"]
+            return profile.fingerprint, decode_embedding(rows[0]["embedding"], profile.dimensions)
         except (KeyError, TypeError, ValueError, RecursionError):
             raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
 

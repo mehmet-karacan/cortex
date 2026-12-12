@@ -131,12 +131,13 @@ def openapi(text):
     return result
 
 
-def docx_sections(text, path):
-    result = Analysis("docx-text-v1")
+def document_extract(text, path, *, pdf=False):
+    result = Analysis("pdf-text-v1" if pdf else "docx-text-v1")
     for index, value in parse_json(text):
         for start in range(0, len(value), 1800):
             excerpt = value[start:start+1800]
-            proof = Proof({"xml_path": f"/document/body//p[{index}]", "offset": start}, excerpt)
+            locator = {"pdf_page": index} if pdf else {"xml_path": f"/document/body//p[{index}]"}
+            proof = Proof(locator | {"offset": start}, excerpt)
             result.entities.append(Entity("document_section", f"{path}#{index}:{start}", excerpt[:80], proof))
     return result
 

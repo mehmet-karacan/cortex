@@ -40,6 +40,8 @@ def proof_item(row, max_chars):
     locator = json.loads(row["locator_json"])
     if "line_start" in locator:
         location = dict(kind="line", start_line=locator["line_start"], end_line=locator.get("line_end", locator["line_start"]))
+    elif "pdf_page" in locator:
+        location = dict(kind="page", page=locator["pdf_page"], section=None)
     elif "json_pointer" in locator:
         location = dict(kind="json_pointer", pointer=locator["json_pointer"])
     else:

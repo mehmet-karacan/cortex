@@ -12,12 +12,12 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 
-from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, read_catalog
+from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, package_difference, read_catalog
 from apps.management.build_models import BuildPolicy
 from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
-from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured
+from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured, model_price, model_registry
 from apps.management.pipeline import load_bitbucket, queue_build, source_revision
 from apps.management.publication import approve
 from apps.management.queue import Queue
@@ -493,25 +493,56 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             return {"items": [as_row(row) for row in rows[:limit]],
                     "next_cursor": str(cursor+limit) if len(rows) > limit else None}
 
+    @app.get("/api/v1/build-metrics")
+    def build_metrics(request: Request, project_id: str):
+        user = authorized(request, "job:read")
+        can_read_cost = "usage:read" in user.scopes
+        with read_db() as db:
+            verify_project(db, project_id, user.projects)
+            rows = db.execute(
+                "WITH recent AS (SELECT id,created_at FROM job WHERE project_id=? AND status='SUCCEEDED' "
+                "AND source_snapshot_id IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 8) "
+                "SELECT r.id,r.created_at,CAST(round((julianday((SELECT max(emitted_at) FROM job_event "
+                "WHERE job_id=r.id AND event_type='completed'))-julianday((SELECT min(emitted_at) FROM job_event "
+                "WHERE job_id=r.id AND event_type='started')))*86400000) AS INTEGER) AS duration_ms, "
+                "CASE WHEN ? AND count(c.id)>0 AND count(c.cost_nano_usd)=count(c.id) THEN sum(c.cost_nano_usd) END AS cost_nano_usd "
+                "FROM recent r LEFT JOIN task t ON t.job_id=r.id LEFT JOIN model_call c ON c.task_id=t.id "
+                "GROUP BY r.id,r.created_at ORDER BY r.created_at,r.id", (project_id, can_read_cost),
+            ).fetchall()
+            return {"items": [as_row(row) for row in rows], "next_cursor": None}
+
     @app.get("/api/v1/model-profiles")
-    def model_profiles(request: Request):
-        authorized(request, "usage:read")
+    def model_profiles(request: Request, project_id: str | None = None):
+        user = authorized(request, "usage:read")
         models = {DEEPSEEK: 1048576, QWEN: 262144, EMBEDDING: 8192, "GLM-5.3-Flash-IT": None}
         management = environment_configured("management")
         try:
-            configured_budget = BuildPolicy.environment() is not None
+            policy, custom = BuildPolicy.environment(), model_registry()
         except ModelFault:
-            configured_budget = False
+            policy, custom = None, {}
+        models.update({alias: record["input_limit"] for alias, record in custom.items()})
+        assignments = policy.assignments if policy else {}
+        usage = {}
+        if project_id:
+            with read_db() as db:
+                verify_project(db, project_id, user.projects)
+                usage = {row["model_alias"]: row["status"] for row in db.execute(
+                    "SELECT model_alias,status FROM (SELECT c.model_alias,c.status, row_number() OVER ("
+                    "PARTITION BY c.model_alias ORDER BY c.started_at DESC,c.id DESC) AS rank FROM model_call c "
+                    "JOIN task t ON t.id=c.task_id JOIN job j ON j.id=t.job_id WHERE j.project_id=?) WHERE rank=1", (project_id,)
+                )}
         rows = []
         for alias, declared in models.items():
-            prices = PRICE.get(alias, (150, 500, 30))
+            enabled = alias in PRICE or custom.get(alias, {}).get("enabled", False)
+            prices = model_price(alias) if enabled else (None, None, None)
+            roles = [role for role, assigned in assignments.items() if assigned == alias]
             rows.append(dict(model_alias=alias, operation="embedding" if alias == EMBEDDING else "completion",
-                             enabled=management and configured_budget and alias in PRICE,
-                             blocked=alias not in PRICE, declared_input_limit=declared,
-                             management_configured=management and alias in PRICE,
-                             verified_input_limit=None, test_status="NOT_RUN", input_nano_usd_per_token=prices[0],
+                             enabled=management and bool(roles), roles=roles,
+                             blocked=not enabled, declared_input_limit=declared,
+                             management_configured=management and enabled,
+                             verified_input_limit=None, test_status=usage.get(alias, "NOT_RUN"), input_nano_usd_per_token=prices[0],
                              output_nano_usd_per_token=prices[1], cache_nano_usd_per_token=prices[2],
-                             price_source="user_supplied_internal_config"))
+                             price_source="user_supplied_internal_config" if enabled else None))
         return {"items": rows, "next_cursor": None}
 
     def catalog_view(project_id, user, *, summary=False, **options):
@@ -563,11 +594,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         return catalog_view(project_id, user, query=query, component=component, kind=kind)
 
     @app.get("/api/v1/catalog/relations")
-    def catalog_relations(request: Request, project_id: str, entity_id: str):
+    def catalog_relations(request: Request, project_id: str, entity_id: str, direction: str = "both", depth: int = 1):
         user = authorized(request, "catalog:read")
-        if not re.fullmatch(r"[a-f0-9]{64}", entity_id):
+        if not re.fullmatch(r"[a-f0-9]{64}", entity_id) or direction not in {"outgoing", "incoming", "both"} or not 1 <= depth <= 3:
             raise ValueError("CATALOG_ENTITY_INVALID")
-        return catalog_view(project_id, user, entity=entity_id)
+        return catalog_view(project_id, user, entity=entity_id, direction=direction, depth=depth)
 
     @app.get("/api/v1/catalog/evidence")
     def catalog_evidence(request: Request, project_id: str, ids: str):
@@ -589,6 +620,27 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 raise PermissionError("PACKAGE_SCOPE_MISMATCH")
             verify_project(db, row["project_id"], user.projects)
             return list_item("packages", row)
+
+    @app.get("/api/v1/packages/{package_id}/difference")
+    def compare_package(request: Request, package_id: str):
+        user = authorized(request, "package:read")
+        if "catalog:read" not in user.scopes:
+            raise HTTPException(403, "SCOPE_REQUIRED")
+        records = "SELECT a.id,a.package_id,a.project_id,a.manifest_sha256,a.created_at FROM build_artifact a " \
+                  "JOIN job j ON j.id=a.job_id AND j.project_id=a.project_id WHERE j.status='SUCCEEDED' " \
+                  "AND a.status IN ('VALIDATED','APPROVED') "
+        with read_db() as db:
+            current = db.execute(records + "AND a.package_id=?", (package_id,)).fetchone()
+            if current is None:
+                raise PermissionError("PACKAGE_SCOPE_MISMATCH")
+            project = verify_project(db, current["project_id"], user.projects)["code"]
+            baseline = db.execute(records + "AND a.project_id=? AND (a.created_at,a.id)<(?,?) "
+                                            "ORDER BY a.created_at DESC,a.id DESC LIMIT 1",
+                                  (current["project_id"], current["created_at"], current["id"])).fetchone()
+        try:
+            return package_difference(workspace, project, current, baseline, user)
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, "CATALOG_UNAVAILABLE") from None
 
     @app.post("/api/v1/packages/{package_id}/approve")
     def approve_package(request: Request, package_id: str):

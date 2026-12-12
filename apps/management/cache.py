@@ -82,8 +82,8 @@ class ParserCache:
     def invalidate_missing(self):
         with transaction(self.database) as database:
             stale = database.execute(
-                "SELECT cache_key,safe_output_ref FROM artifact_cache WHERE project_id=? "
-                "AND cache_key NOT IN (SELECT value FROM json_each(?))", (self.project_id, json.dumps(sorted(self.used))),
+                "SELECT cache_key,safe_output_ref FROM artifact_cache WHERE project_id=? AND policy_version=? "
+                "AND cache_key NOT IN (SELECT value FROM json_each(?))", (self.project_id, POLICY, json.dumps(sorted(self.used))),
             ).fetchall()
             database.executemany("DELETE FROM artifact_cache WHERE cache_key=?", [(row[0],) for row in stale])
         for key, reference in stale:

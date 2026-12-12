@@ -2,9 +2,13 @@
 import json
 import logging
 import math
+import os
+import re
 import ssl
 import time
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -39,6 +43,46 @@ class Budget:
     output_tokens: int
     nano_usd: int
     attempts: int
+
+
+@lru_cache(maxsize=4)
+def _configured_models(location):
+    if location is None:
+        return {}
+    path = Path(location)
+    try:
+        if not path.is_absolute() or path.is_symlink() or path.stat().st_size > 32 * 1024:
+            raise ValueError
+        entries = parse_json(path.read_bytes())
+        if not isinstance(entries, dict) or len(entries) > 16:
+            raise ValueError
+        for alias, record in entries.items():
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,125}", alias) or alias in PRICE:
+                raise ValueError
+            if set(record) != {"enabled", "input_limit", "input_nano_usd", "output_nano_usd", "cache_nano_usd"}:
+                raise ValueError
+            values = [record[key] for key in ("input_nano_usd", "output_nano_usd", "cache_nano_usd")]
+            if (type(record["enabled"]) is not bool or type(record["input_limit"]) is not int
+                or not 8192 <= record["input_limit"] <= 2_000_000
+                or any(type(value) is not int or not 0 <= value <= 1_000_000_000 for value in values)
+                or values[0] < 1 or values[1] < 1 or values[2] > values[0]):
+                raise ValueError
+        return entries
+    except (ValueError, OSError, TypeError, AttributeError):
+        raise ModelFault("MODEL_PROFILE_CONFIG_INVALID") from None
+
+
+def model_registry():
+    return _configured_models(os.getenv("CORTEX_MODEL_PROFILE_PATH"))
+
+
+def model_price(alias):
+    if alias in PRICE:
+        return PRICE[alias]
+    definition = model_registry().get(alias)
+    if not definition or not definition["enabled"]:
+        raise ModelFault("MODEL_BLOCKED")
+    return tuple(definition[key] for key in ("input_nano_usd", "output_nano_usd", "cache_nano_usd"))
 
 
 def _optional(secret):
@@ -87,8 +131,9 @@ class LiteLLM:
         self._http.close()
 
     def call(self, alias, operation, payload):
-        if alias not in PRICE or operation not in {"completion", "embedding"} or (alias == EMBEDDING) != (operation == "embedding"):
+        if operation not in {"completion", "embedding"} or (alias == EMBEDDING) != (operation == "embedding"):
             raise ModelFault("MODEL_BLOCKED")
+        model_price(alias)
         endpoint = "/embeddings" if operation == "embedding" else "/chat/completions"
         deadline = time.monotonic() + 30
         try:
@@ -140,7 +185,7 @@ def usage_metrics(body, alias):
         return None, None, None, None, "INCONSISTENT", None, "UNKNOWN"
     if input_tokens is None or output is None:
         return *served, "PARTIAL", None, "UNKNOWN"
-    base_price, output_price, cache_price = PRICE[alias]
+    base_price, output_price, cache_price = model_price(alias)
     charge = input_tokens * base_price + (cached or 0) * (cache_price - base_price) + output * output_price
     return *served, "MEASURED", charge, "CALCULATED"
 
@@ -162,14 +207,14 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
         "FROM model_call c JOIN task t ON t.id=c.task_id JOIN model_price_snapshot p ON p.id=c.price_snapshot_id "
         "WHERE t.job_id=?", (budget.input_tokens, budget.output_tokens, lease.job),
     ).fetchone()
-    input_price, output_price, _cache_price = PRICE[alias]
+    input_price, output_price, cache_price = model_price(alias)
     reservation = budget.input_tokens * input_price + budget.output_tokens * output_price
     if (not 1 <= budget.attempts <= 20_000 or wire_bytes > budget.input_tokens or cost + reservation > budget.nano_usd
         or attempt > 3 or consumed >= budget.attempts):
         raise ModelFault("BUDGET_EXCEEDED")
     call, price, stamp = str(uuid4()), str(uuid4()), now()
     db.execute("INSERT INTO model_price_snapshot VALUES (?,?,'USD',?,?,?,'user_supplied_internal_config',?)",
-               (price, alias, *PRICE[alias], stamp))
+               (price, alias, input_price, output_price, cache_price, stamp))
     db.execute(
         "INSERT INTO model_call (id,task_id,price_snapshot_id,retry_of,attempt_no,model_alias,deployment_fingerprint,"
         "operation,status,usage_status,usage_adapter_version,cost_status,started_at) "
@@ -181,8 +226,7 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
 
 
 def measured_call(queue, lease, task, client, alias, operation, data, fingerprint, budget, check=None):
-    if alias not in PRICE:
-        raise ModelFault("MODEL_BLOCKED")
+    model_price(alias)
     if operation == "completion" and not 1 <= data.get("max_tokens", 0) <= budget.output_tokens:
         raise ModelFault("BUDGET_EXCEEDED")
     # UTF-8 yük sınırı muhafazakâr tahmindir. Kullanım alanlarına yalnız sağlayıcı token sayısı yazılır.

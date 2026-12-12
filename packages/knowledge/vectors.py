@@ -1,5 +1,7 @@
 """Aynı vektör uzayına bağlı normalize float32-le değerler."""
 import json
+import base64
+import binascii
 import math
 import struct
 import time
@@ -44,6 +46,17 @@ def unpack_vector(blob, dimensions):
     if not math.isclose(math.hypot(*values), 1.0, abs_tol=1e-5):
         raise ValueError("VECTOR_NORM_INVALID")
     return values
+
+
+def decode_embedding(value, dimensions):
+    if isinstance(value, str):
+        if len(value) != 4 * ((dimensions * 4 + 2) // 3):
+            raise ValueError("VECTOR_DIMENSION_OR_VALUE")
+        try:
+            value = struct.unpack(f"<{dimensions}f", base64.b64decode(value, validate=True))
+        except (struct.error, binascii.Error, ValueError):
+            raise ValueError("VECTOR_DIMENSION_OR_VALUE") from None
+    return normalized(value, dimensions)
 
 
 def hybrid_search(catalog, profile, encode_query, query, kinds, components, limit, offset=0, *, on_fallback=None):

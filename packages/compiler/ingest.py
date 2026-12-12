@@ -2,8 +2,11 @@
 import hashlib
 import io
 import json
+import os
 import re
 import stat
+import subprocess
+import sys
 import unicodedata
 import zipfile
 from dataclasses import dataclass
@@ -43,7 +46,7 @@ EXCLUDED_DIRS = {
     "logs", "secrets", "credentials",
 }
 ALLOWED = {".sql", ".ddl", ".pks", ".pkb", ".xml", ".jrxml", ".java", ".ts", ".tsx", ".js", ".jsx",
-           ".json", ".md", ".txt", ".csv", ".py", ".docx", ".csproj"}
+           ".json", ".md", ".txt", ".csv", ".py", ".docx", ".csproj", ".pdf"}
 MANIFEST_NAMES = {"pyproject.toml", "go.mod", "build.gradle", "build.gradle.kts"}
 RESERVED = re.compile(r"(?i:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?")
 
@@ -126,6 +129,10 @@ def inspect(path, data, limits, *, kind=None):
         text = _docx_text(data, limits)
         if text is None:
             return SourceFile(path, original_digest, None, "SECRET_EXCLUDED")
+    elif suffix == ".pdf":
+        text, status = _pdf_text(data)
+        if status:
+            return SourceFile(path, original_digest, None, status)
     elif suffix in {".xml", ".jrxml", ".csproj"}:
         text = sanitized_xml(data, limits)
     else:
@@ -172,6 +179,27 @@ def _docx_text(data, limits):
     except (ValueError, OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError,
             ElementTree.ParseError, DefusedXmlException):
         raise ValueError("DOCX_REJECTED") from None
+
+
+def _pdf_text(data):
+    if len(data) > 8 * 1024 * 1024:
+        raise ValueError("PDF_RESOURCE_LIMIT")
+    environment = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
+    try:
+        process = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("pdf_text.py"))], input=data,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment,
+                                 timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=True)
+        if len(process.stdout) > 4 * 1024 * 1024:
+            raise ValueError("PDF_TEXT_LIMIT")
+        text = process.stdout.decode()
+        pages = json.loads(text)
+        if not pages:
+            return None, "PDF_TEXT_UNAVAILABLE"
+        if any(SIGNATURE.search(page_text) for _, page_text in pages):
+            return None, "SECRET_EXCLUDED"
+        return text, None
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("PDF_REJECTED") from None
 
 
 def import_archive(stream, limits=Limits(), *, kind=None):

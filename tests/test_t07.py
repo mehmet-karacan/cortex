@@ -116,3 +116,27 @@ class CodeTests(unittest.TestCase):
         self.assertEqual([row.proof.excerpt for row in analysis.entities], ["Başlangıç", "Tablo kanıtı"])
         self.assertEqual(analysis.entities[1].proof.locator["xml_path"], "/document/body//p[2]")
         self.assertNotIn("never.example.test", inspected.text)
+
+    def test_pdf_import_seals_page_locator(self):
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=300, height=200)
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+        content = DecodedStreamObject()
+        content.set_data(b"BT /F1 14 Tf 40 80 Td (Read-only PDF evidence) Tj ET")
+        page[NameObject("/Contents")] = writer._add_object(content)
+        stream = BytesIO()
+        writer.write(stream)
+        inspected = inspect("report.pdf", stream.getvalue(), Limits())
+        output = analyze(inspected, "document")
+        self.assertEqual([(row.proof.locator["pdf_page"], row.proof.excerpt) for row in output.entities],
+                         [(1, "Read-only PDF evidence")])
+        blank = PdfWriter()
+        blank.add_blank_page(width=300, height=200)
+        empty = BytesIO()
+        blank.write(empty)
+        self.assertEqual(inspect("scan.pdf", empty.getvalue(), Limits()).status, "PDF_TEXT_UNAVAILABLE")

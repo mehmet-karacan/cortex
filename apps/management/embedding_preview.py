@@ -15,7 +15,7 @@ from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json
 from packages.knowledge import open_package
 from packages.knowledge.catalog import Catalog
-from packages.knowledge.vectors import EmbeddingProfile, hybrid_search, normalized, unpack_vector
+from packages.knowledge.vectors import EmbeddingProfile, decode_embedding, hybrid_search, unpack_vector
 
 
 PREVIEW_TASK = "embedding-preview"
@@ -74,7 +74,7 @@ def vectors_from_response(body, expected_count):
         result = body["data"]
         if not isinstance(result, list) or len(result) != expected_count:
             raise ValueError
-        by_index = {item["index"]: normalized(item["embedding"], DIMENSIONS) for item in result
+        by_index = {item["index"]: decode_embedding(item["embedding"], DIMENSIONS) for item in result
                     if type(item["index"]) is int}
         if set(by_index) != set(range(expected_count)):
             raise ValueError

@@ -28,6 +28,7 @@ export const fields: Record<string, Meaning> = {
   source_snapshot_id: meaning('Snapshot', Box, 'violet', 'center'), error_code: meaning('Hata Kodu', CircleAlert, 'danger'),
   model_alias: meaning('Model', Activity, 'teal'), attempt_no: meaning('Deneme', ArrowDownUp, 'violet', 'right'),
   task_role: meaning('Görev Rolü', ListTree, 'violet'),
+  roles: meaning('Derleme Rolleri', ListTree, 'violet'),
   input_tokens: meaning('Girdi Tokenı', Hash, 'info', 'right'), output_tokens: meaning('Çıktı Tokenı', Hash, 'info', 'right'),
   cached_input_tokens: meaning('Önbellek Tokenı', Hash, 'info', 'right'),
   reasoning_tokens: meaning('Muhakeme Tokenı', Hash, 'info', 'right'),

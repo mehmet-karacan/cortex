@@ -1,0 +1,640 @@
+{
+  "built_at": "2026-12-12T16:16:21.176006+00:00",
+  "scope": "real-local-readonly-snapshots",
+  "models": true,
+  "projects": {
+    "gpu": {
+      "compiler": "cortex-structural-v5",
+      "counts": {
+        "entity": 52361,
+        "relation": 54389,
+        "evidence": 68795,
+        "source_file": 5773
+      },
+      "exact": {
+        "db": 8,
+        "backend": 8,
+        "frontend": 8
+      },
+      "coverage": {
+        "blocking_issue_count": 5,
+        "expected_source_keys": [
+          "backend",
+          "db",
+          "frontend",
+          "odi",
+          "partner-backend",
+          "partner-ui"
+        ],
+        "known_limitations": [
+          "ADAPTER_UNAVAILABLE",
+          "CODE_SYNTAX_UNRESOLVED",
+          "DEPENDENCY_SCHEMA_UNSUPPORTED",
+          "DEPENDENCY_TARGET_UNRESOLVED",
+          "JAVA_SIGNATURE_UNRESOLVED",
+          "ODI_EXPRESSION_LINEAGE_UNRESOLVED",
+          "ODI_REFERENCES_UNRESOLVED",
+          "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+          "ORACLE_DB_LINK_UNRESOLVED",
+          "ORACLE_DYNAMIC_SQL_UNRESOLVED",
+          "ORACLE_NAMESPACE_UNRESOLVED",
+          "ORACLE_ROUTINE_BODY_SCOPE_PARTIAL",
+          "ORACLE_SQL_LINEAGE_UNRESOLVED",
+          "ORACLE_STATEMENT_UNSUPPORTED",
+          "ORACLE_SYNTAX_UNSUPPORTED",
+          "REFERENCE_UNRESOLVED",
+          "SECRET_EXCLUDED",
+          "SPRING_ROUTE_UNRESOLVED",
+          "WEB_DYNAMIC_HTTP_UNRESOLVED"
+        ],
+        "policy_id": "required-sources-v1",
+        "unresolved_count": 11576
+      },
+      "embedding": true,
+      "status": "SUCCEEDED",
+      "sources": {
+        "db": {
+          "git_revision": "da9b8ac06ebece1769e99a2ba39a21d3290d154b",
+          "selected": 3700,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "6e321013cd72e0cc15d101c9cf9355b54250e7260429bd2888b8894bb7b1dc8f"
+        },
+        "backend": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 1216,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "b0ef999851279fa9f129670dd24bf21e5e5068fe3cba7ae1445111b89e095629"
+        },
+        "frontend": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 711,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "b94af90913836a50e0d54d90013a8f38807289e80b09e6309a0d11f02286a7ab"
+        },
+        "partner-backend": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 7,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "0701a731551d954b11ec26658d1d8982a4c176690dd7ebefcbf036ba54d2519b"
+        },
+        "partner-ui": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 138,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "8689738ca93b9ebd79bbe29b52523ebe76ca9871d9598ddc9987abd1edd1ee48"
+        },
+        "odi": {
+          "archive_sha256": "b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e"
+        }
+      },
+      "usage": {
+        "calls": 1644,
+        "input_tokens": 1934664,
+        "output_tokens": 3937,
+        "cost_nano_usd": 29099755,
+        "unknown_cost_calls": 0
+      },
+      "package_manifest_sha256": "f4da18315a6a52985ae35b3b5cf7e501e5d24647ace61e27a6c6e2fc1c0179b0",
+      "build_seconds": 289.493,
+      "mcp_wire_tools": 5,
+      "index": {
+        "vectors": 52362,
+        "chunks": 52362,
+        "dimensions": 1024,
+        "candidate_summaries": 1,
+        "knowledge_bytes": 452374528
+      },
+      "retrieval": {
+        "project": "gpu",
+        "questions": 24,
+        "corpus": "automatically-derived-natural-language-labels",
+        "model": "Embedding-IT",
+        "profile_anchor_similarity": 1.0,
+        "lexical": {
+          "recall_at_10": 0.0,
+          "mrr_at_10": 0.0,
+          "local_p95_ms": 28.71
+        },
+        "hybrid": {
+          "recall_at_10": 1.0,
+          "mrr_at_10": 0.9236,
+          "local_p95_ms": 2005.952
+        },
+        "fallback_codes": {},
+        "usage": {
+          "query_calls": 24,
+          "input_tokens": 489,
+          "cost_nano_usd": 4890
+        },
+        "process_memory_before": {
+          "working_set_bytes": 50581504,
+          "peak_working_set_bytes": 52658176
+        },
+        "process_memory_after": {
+          "working_set_bytes": 66215936,
+          "peak_working_set_bytes": 69955584
+        }
+      },
+      "query_comparison": {
+        "initial": {
+          "project": "gpu",
+          "criterion": "proof-ids-only-no-expert-judgment",
+          "cases": {
+            "column_change": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 4,
+                "input_tokens": 377,
+                "output_tokens": 814,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1089900
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 4,
+                "input_tokens": 431,
+                "output_tokens": 705,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2368675
+              }
+            },
+            "dependencies": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 216,
+                "output_tokens": 429,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 579600
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 215,
+                "output_tokens": 617,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2004075
+              }
+            },
+            "odi_lineage": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 3,
+                "input_tokens": 325,
+                "output_tokens": 921,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1202700
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 3,
+                "input_tokens": 377,
+                "output_tokens": 983,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 3207525
+              }
+            },
+            "business_rule": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 268,
+                "output_tokens": 575,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 770400
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 260,
+                "output_tokens": 641,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2097600
+              }
+            },
+            "synthetic_insert": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 376,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1341600
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 429,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 3356725
+              }
+            },
+            "regression": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 4,
+                "input_tokens": 368,
+                "output_tokens": 927,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1222800
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "ENRICHMENT_PROOF_REJECTED",
+                "input_tokens": 419,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 3352475
+              }
+            }
+          }
+        },
+        "bounded_followup": {
+          "project": "gpu",
+          "criterion": "proof-ids-only-no-expert-judgment",
+          "cases": {
+            "column_change": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 382,
+                "output_tokens": 535,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 756600
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 4,
+                "input_tokens": 437,
+                "output_tokens": 1227,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 3989425
+              }
+            },
+            "dependencies": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 221,
+                "output_tokens": 334,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 467100
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 221,
+                "output_tokens": 660,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2139925
+              }
+            },
+            "odi_lineage": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 3,
+                "input_tokens": 330,
+                "output_tokens": 971,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1264200
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 383,
+                "output_tokens": 1536,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 4924375
+              }
+            },
+            "business_rule": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 273,
+                "output_tokens": 380,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 537900
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 266,
+                "output_tokens": 828,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2679850
+              }
+            },
+            "synthetic_insert": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 4,
+                "input_tokens": 381,
+                "output_tokens": 602,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 836700
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "ENRICHMENT_PROOF_REJECTED",
+                "input_tokens": 435,
+                "output_tokens": 529,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1824775
+              }
+            },
+            "regression": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 4,
+                "input_tokens": 373,
+                "output_tokens": 753,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1015500
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 425,
+                "output_tokens": 1536,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 4942225
+              }
+            }
+          }
+        }
+      }
+    },
+    "sky": {
+      "compiler": "cortex-structural-v5",
+      "counts": {
+        "entity": 45519,
+        "relation": 42602,
+        "evidence": 45793,
+        "source_file": 8104
+      },
+      "exact": {
+        "db": 8,
+        "backend": 8,
+        "frontend": 8
+      },
+      "coverage": {
+        "blocking_issue_count": 3,
+        "expected_source_keys": [
+          "backend",
+          "db",
+          "frontend"
+        ],
+        "known_limitations": [
+          "ADAPTER_UNAVAILABLE",
+          "DEPENDENCY_SCHEMA_UNSUPPORTED",
+          "DEPENDENCY_TARGET_UNRESOLVED",
+          "JAVA_SIGNATURE_UNRESOLVED",
+          "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+          "ORACLE_DYNAMIC_SQL_UNRESOLVED",
+          "ORACLE_NAMESPACE_UNRESOLVED",
+          "ORACLE_ROUTINE_BODY_SCOPE_PARTIAL",
+          "ORACLE_SQL_LINEAGE_UNRESOLVED",
+          "ORACLE_STATEMENT_UNSUPPORTED",
+          "ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED",
+          "ORACLE_SYNTAX_UNSUPPORTED",
+          "REFERENCE_UNRESOLVED",
+          "SECRET_EXCLUDED",
+          "SPRING_ROUTE_UNRESOLVED",
+          "WEB_DYNAMIC_HTTP_UNRESOLVED"
+        ],
+        "policy_id": "required-sources-v1",
+        "unresolved_count": 24997
+      },
+      "embedding": true,
+      "status": "SUCCEEDED",
+      "sources": {
+        "db": {
+          "git_revision": "9891bd89ea2ea780103e6fcb56a3f29f00e40232",
+          "selected": 6372,
+          "excluded_name_collisions": 26,
+          "archive_sha256": "245433d5fa5a71e84d31572e3a6b7ccc6193dd084c75bb78b2de87633c9376ad"
+        },
+        "backend": {
+          "git_revision": "1ab7f2304a90869bea4c28cdaec6756f98a9b8c8",
+          "selected": 1496,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "e7d5e3ded4343813df3d53c2dc13bcf8b81bf9a4398b81974a9332c015a11f02"
+        },
+        "frontend": {
+          "git_revision": "3b47d079f686168b194302aa3595440b5fa8ac72",
+          "selected": 262,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "92260d5784df1a3ccfc4ce3a25328254be177add8b7e2322d1f2e641c5f1f41f"
+        }
+      },
+      "usage": {
+        "calls": 1430,
+        "input_tokens": 1725350,
+        "output_tokens": 4114,
+        "cost_nano_usd": 27867930,
+        "unknown_cost_calls": 0
+      },
+      "package_manifest_sha256": "0498ac1c467b9d03ef5aa48d7d866cc28bb412f5d4da3d5f4112ee5bc21fa457",
+      "build_seconds": 267.948,
+      "mcp_wire_tools": 5,
+      "index": {
+        "vectors": 45520,
+        "chunks": 45520,
+        "dimensions": 1024,
+        "candidate_summaries": 1,
+        "knowledge_bytes": 381530112
+      },
+      "retrieval": {
+        "project": "sky",
+        "questions": 24,
+        "corpus": "automatically-derived-natural-language-labels",
+        "model": "Embedding-IT",
+        "profile_anchor_similarity": 1.0,
+        "lexical": {
+          "recall_at_10": 0.0,
+          "mrr_at_10": 0.0,
+          "local_p95_ms": 26.15
+        },
+        "hybrid": {
+          "recall_at_10": 0.9583,
+          "mrr_at_10": 0.8333,
+          "local_p95_ms": 1481.214
+        },
+        "fallback_codes": {},
+        "usage": {
+          "query_calls": 24,
+          "input_tokens": 461,
+          "cost_nano_usd": 4610
+        },
+        "process_memory_before": {
+          "working_set_bytes": 50978816,
+          "peak_working_set_bytes": 52940800
+        },
+        "process_memory_after": {
+          "working_set_bytes": 65294336,
+          "peak_working_set_bytes": 68894720
+        }
+      },
+      "query_comparison": {
+        "initial": {
+          "project": "sky",
+          "criterion": "proof-ids-only-no-expert-judgment",
+          "cases": {
+            "column_change": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 5,
+                "input_tokens": 451,
+                "output_tokens": 815,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1113300
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 527,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 3398375
+              }
+            },
+            "dependencies": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 221,
+                "output_tokens": 311,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 439500
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 211,
+                "output_tokens": 431,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1425775
+              }
+            },
+            "odi_lineage": {
+              "status": "BLOCKED_EVIDENCE"
+            },
+            "business_rule": {
+              "status": "BLOCKED_EVIDENCE"
+            },
+            "synthetic_insert": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 450,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1363800
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "COMPLETION_SHAPE_INVALID",
+                "input_tokens": 525,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 3397525
+              }
+            },
+            "regression": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "ENRICHMENT_PROOF_REJECTED",
+                "input_tokens": 442,
+                "output_tokens": 1024,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1361400
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 5,
+                "input_tokens": 515,
+                "output_tokens": 850,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2853875
+              }
+            }
+          }
+        },
+        "bounded_followup": {
+          "project": "sky",
+          "criterion": "proof-ids-only-no-expert-judgment",
+          "cases": {
+            "column_change": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 5,
+                "input_tokens": 456,
+                "output_tokens": 586,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 840000
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 533,
+                "output_tokens": 752,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2557725
+              }
+            },
+            "dependencies": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 226,
+                "output_tokens": 315,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 445800
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 1,
+                "input_tokens": 217,
+                "output_tokens": 510,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1673225
+              }
+            },
+            "odi_lineage": {
+              "status": "BLOCKED_EVIDENCE"
+            },
+            "business_rule": {
+              "status": "BLOCKED_EVIDENCE"
+            },
+            "synthetic_insert": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "ENRICHMENT_PROOF_REJECTED",
+                "input_tokens": 455,
+                "output_tokens": 1071,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1421700
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "ENRICHMENT_PROOF_REJECTED",
+                "input_tokens": 531,
+                "output_tokens": 504,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1788075
+              }
+            },
+            "regression": {
+              "deepseek-ai/DeepSeek-V4.1-Flash-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 5,
+                "input_tokens": 447,
+                "output_tokens": 868,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 1175700
+              },
+              "Qwen3.8-27B-IT": {
+                "status": "CITED_PERMITTED_EVIDENCE",
+                "cited_proof_count": 5,
+                "input_tokens": 521,
+                "output_tokens": 874,
+                "usage_status": "MEASURED",
+                "cost_nano_usd": 2930825
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

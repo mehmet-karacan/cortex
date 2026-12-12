@@ -1338,6 +1338,18 @@
         }
       }
     },
+    "/api/v1/build-metrics": {
+      "get": {
+        "operationId": "buildMetrics",
+        "summary": "Son tamamlanan derlemelerin ölçülen süreleri ve hesaplanan model maliyeti",
+        "x-required-permission": "job:read",
+        "parameters": [{ "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "En çok sekiz tamamlanan iş. Model maliyeti usage:read yetkisi ve tam maliyet kanıtı varsa gösterilir." },
+          "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/api/v1/catalog/overview": {
       "get": {
         "operationId": "catalogOverview",
@@ -1375,11 +1387,26 @@
         "x-required-permission": "catalog:read",
         "parameters": [
           { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } },
-          { "in": "query", "name": "entity_id", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }
+          { "in": "query", "name": "entity_id", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
+          { "in": "query", "name": "direction", "schema": { "enum": ["incoming", "outgoing", "both"], "default": "both" } },
+          { "in": "query", "name": "depth", "schema": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 } }
         ],
         "responses": {
           "200": { "description": "Görünür yönlü ilişkiler ve sonuçların kesilip kesilmediği" },
           "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/packages/{package_id}/difference": {
+      "get": {
+        "operationId": "compareToPreviousPackage",
+        "summary": "Önceki başarılı paketle yetkili nesne farkı",
+        "x-required-permission": "package:read",
+        "parameters": [{ "in": "path", "name": "package_id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Karşılaştırma durumu ve eklenen, değişen, kaldırılan nesne adetleri" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
         }
       }
     },

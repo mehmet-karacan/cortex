@@ -15,6 +15,8 @@ type JobEvent = {
   file_count?: number
   model_alias?: string
   model_role?: string
+  batch_completed?: number
+  batch_total?: number
 }
 
 const eventStatuses: Record<string, string> = {
@@ -80,6 +82,10 @@ export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => voi
       <strong>{jobStages[stage] ?? stage}</strong>
       <span>{notice || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
     </p>
+    {latest?.batch_total && latest.batch_completed !== undefined ? <div className="coverage-bars">
+      <progress max={latest.batch_total} value={latest.batch_completed} aria-label="Embedding grup ilerlemesi" />
+      <span>{latest.batch_completed.toLocaleString('tr-TR')} / {latest.batch_total.toLocaleString('tr-TR')} grup</span>
+    </div> : null}
     {stage !== 'embedding' && <ol className="build-steps" aria-label="Derleme aşamaları">
       {buildStages.map(step => <li key={step} aria-current={step === stage ? 'step' : undefined}>
         <Semantic field={step === stage ? status : visited.includes(step) ? 'SUCCEEDED' : 'NOT_RUN'} status label={jobStages[step]} />

@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from packages.compiler import adapters, oracle, odi, source_code
-from packages.compiler.embedding import BUILD_BATCH_SIZE, index_vectors
+from packages.compiler.embedding import index_vectors
 from packages.compiler.ingest import MANIFEST_NAMES, SIGNATURE, digest, inventory_hash, relative_path
 from packages.compiler.model import Analysis, canonical, identity
 from packages.contracts import manifest_validator
@@ -63,8 +63,8 @@ def analyze(file, kind):
         return adapters.text_sections(file.text, file.path, suffix == ".md")
     if suffix == ".jrxml":
         return adapters.jrxml(file.text, file.path)
-    if suffix == ".docx":
-        return adapters.docx_sections(file.text, file.path)
+    if suffix in {".docx", ".pdf"}:
+        return adapters.document_extract(file.text, file.path, pdf=suffix == ".pdf")
     if filename in MANIFEST_NAMES or filename in {"package.json", "pom.xml"} or suffix == ".csproj":
         return adapters.technology_manifest(file.text, file.path)
     if filename in {"openapi.json", "swagger.json"}:
@@ -265,7 +265,7 @@ def _coverage(database, analysis):
 
 
 def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache, on_stage,
-              enrich=None, embedding=None):
+              enrich=None, embedding=None, embedding_options=None):
     analyses, limits, blocked = [], [], 0
     on_stage("parse")
     for source in sorted(sources, key=lambda entry: entry.key):
@@ -296,7 +296,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
     vectors = None
     if embedding is not None:
-        vectors = index_vectors(database, *embedding, **({"batch_size": BUILD_BATCH_SIZE, "bound_proof": True} if enrich else {}))
+        vectors = index_vectors(database, *embedding, **(embedding_options or {}))
     on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)
@@ -323,7 +323,8 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
 
 
 def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
-                  package_id=None, built_at=None, embedding=None, enrich=None, cache=None, on_stage=None):
+                  package_id=None, built_at=None, embedding=None, embedding_options=None, enrich=None, cache=None, on_stage=None,
+                  sbom=None):
     keys = {source.key for source in sources}
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", project) or not keys or len(sources) != len(keys):
         raise ValueError("BUILD_INPUT_INVALID")
@@ -341,9 +342,13 @@ def build_package(destination, project, snapshot, sources, *, expected_sources=N
         with closing(sqlite3.connect(path)) as database, database:
             database.execute("PRAGMA foreign_keys=ON")
             manifest = _manifest(database, project, package_id or str(uuid4()), snapshot, sources, expected,
-                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None), enrich, embedding)
+                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None), enrich, embedding, embedding_options)
         manifest["artifacts"] = {"knowledge": dict(path=path.name, sha256=file_digest(path), bytes=path.stat().st_size),
                                  "sbom": None}
+        if sbom:
+            document = canonical(sbom).encode()
+            (stage / "sbom.json").write_bytes(document)
+            manifest["artifacts"]["sbom"] = dict(path="sbom.json", sha256=digest(document), bytes=len(document))
         if not manifest_validator().is_valid(manifest):
             raise ValueError("BUILT_MANIFEST_INVALID")
         (stage / "manifest.json").write_text(canonical(manifest), encoding="utf-8")

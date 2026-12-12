@@ -28,6 +28,8 @@ PROGRESS_MESSAGES = {
     "PARSE_STARTED": "Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.",
     "RESOLUTION_STARTED": "Proje kaynaklarındaki nesne bağlantıları çözümleniyor.",
     "INDEX_STARTED": "Metin arama indeksi oluşturuluyor.",
+    "VECTOR_INDEX_PLANNED": "İndekslenecek kanıt grupları belirlendi.",
+    "VECTOR_CACHE_REUSED": "Aynı kanıt ve model sürümünün vektörleri yeniden kullanıldı.",
     "VALIDATION_STARTED": "Paket bütünlüğü ve kanıt bağlantıları doğrulanıyor.",
     "PACKAGE_READY": "Aday bilgi paketi kaydedildi.",
     "EMBEDDING_INDEX_STARTED": "Sentetik ODI kanıtları Embedding-IT ile vektöre çevriliyor.",

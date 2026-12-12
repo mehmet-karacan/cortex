@@ -121,6 +121,18 @@ class Catalog:
                                ORDER BY e.id LIMIT 8""", chunk=rows[0]["id"])
         return (rows[0]["body"], [row[0] for row in proofs]) if proofs else (None, [])
 
+    def entity_versions(self):
+        return self.database.execute(f"""
+            SELECT e.id,e.display_name,e.properties_json,e.verification_status,
+                   (SELECT group_concat(content_hash,';') FROM (
+                        SELECT c.content_hash FROM chunk c WHERE c.entity_id=e.id AND c.visibility_scope IN {ACL}
+                        ORDER BY c.chunk_key
+                   )) AS evidence_content
+            FROM entity e JOIN source_file f ON f.id=e.source_file_id
+            WHERE e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            ORDER BY e.id
+        """, self.parameters)
+
     def relation_evidence(self, relation):
         return self._all(f"""SELECT l.evidence_id FROM relation_evidence l JOIN evidence e ON e.id=l.evidence_id
                              WHERE l.relation_id=:identifier AND e.visibility_scope IN {ACL}

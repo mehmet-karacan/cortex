@@ -35,20 +35,27 @@ Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizy
 
 Gerçek kaynakların yerel Git commit arşivlerinden alındığı yapısal koşum GPU için 34,136, SKY için 28,366 saniye sürdü. GPU’ya 11g Smart Export dahil edildi. Paketler ayrı kaldı ve izole MCP ortamında aday olarak okundu. Paket kapsamı nedeniyle yayın onayı verilmedi. [Sabit kaynak özetleri ve sonuçlar](../dogrulama/urun/revizyon-pilot-2026-12-12.json)
 
+| Proje | Gerçek vektör | Model çağrısı | Hesaplanan USD | Model destekli derleme | Hibrit Recall@10 | Hibrit p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU | 52.362 | 1.644 | 0,029099755 | 289,493 sn | 24/24 | 2.005,952 ms |
+| SKY | 45.520 | 1.430 | 0,027867930 | 267,948 sn | 23/24 | 1.481,214 ms |
+
+Her iki tam koşum normal Yönetim API ve worker üzerinden 1.024 boyutlu gerçek embedding ile tamamlandı. Ayrı Query profili, proje başına paket nesnelerinden otomatik etiketlenen 24 doğal dil sorgusunu çalıştırdı. Bu sorularda yalnız sözcüksel Recall@10 her iki projede de 0/24 çıktı. Yerel p95 sorgu embedding ağ süresini dışarıda bırakır. Tam model paketleri GPU için 452.374.528, SKY için 381.530.112 bayt büyüklüğündedir. Retrieval sürecinin tepe çalışma belleği GPU için 69.955.584, SKY için 68.894.720 bayttı. Her iki adayda beş MCP aracı yeniden çalıştı. [Model koşumu, kaynak özetleri ve ölçümler](../dogrulama/urun/revizyon-model-2026-12-12.json)
+
 | Kapı | Sonuç | Doğrulanan ve açık kalan kapsam |
 |---|---|---|
-| A01 | Kısmi | Normal API ve Edge akışında gerçek uzman, sentez, doğrulama ve embedding çalıştı. Gerçek DDL örnekleri de tamamlandı. Tam proje model koşumu açık. |
-| A02 | Kısmi | Gerçek GPU ve SKY yapısal paketleri üretildi. Oracle paketleri ve statik DML aday ilişkileri, 11g topoloji ve 12c mapping/connector desteklendi. Fiziksel ODI lineage, kapsamlı PL/SQL, PDF ve SKY ODI kanıtı açık. |
-| A03 | Küçük gerçek koşum geçti | GPU ve SKY DDL örneklerinin her birinde beş Yönetim çağrısı ve beş vektör tamamlandı. GPU’da 1.764/1.636 giriş/çıkış tokenı ve 0,004285620 USD, SKY’da 1.782/1.107 token ve 0,003159485 USD hesaplandı. |
-| A04 | Kısmi | 5.200 adet 1.024 boyutlu vektörle sıralama, ACL, sabit sayfalama ve profil uyuşmazlığı test edildi. Gerçek proje vektör indeksi ve uzman etiketli Recall@10 açık. |
-| A05 | Kısmi | Her gerçek aday paketinde beş MCP HTTP aracı çalıştı. Ayrı embedding bağlantısı varsayılan olarak kapalı ve origin denetimi test edildi. Bağımsız model soru-cevap kıyaslaması açık. |
-| A06 | Kısmi | Dosya yenileme, ad değişikliği, kaynak kaldırma, sabit snapshot geçmişi ve değişiklik başına tek otomatik iş test edildi. Bitbucket dal değişimi kurum profiliyle bekliyor. Model çıktılarının işler arası yeniden kullanımı açık. |
+| A01 | Gerçek akış geçti | Normal API ve Edge, ayrı uzman, sentez, doğrulama ve embedding adımlarını çalıştırdı. Tam GPU ve SKY projeleri aday bilgi paketi üretti. |
+| A02 | Kısmi | Gerçek GPU ve SKY paketleri üretildi. Oracle paketleri ve statik DML aday ilişkileri, 11g topoloji, 12c mapping/connector ve sayfa konumlu PDF/DOCX metni desteklendi. Fiziksel ODI lineage, kapsamlı PL/SQL ve SKY ODI kanıtı açık. |
+| A03 | Tam gerçek koşum geçti | GPU ve SKY modelleri yalnız Yönetim bağlantısı üzerinden çalıştı. Sağlayıcı iki koşumda da token bildirdi ve her çağrının maliyeti tanımlı fiyatla hesaplandı. |
+| A04 | Kısmi | 5.200 sentetik vektörde sıralama, ACL ve sabit sayfalama test edildi. İki gerçek paket de 4.882 sınırını aştı ve doğal dil ölçümü tamamlandı. Alan uzmanının etiketlediği Recall@10 ölçümü açık. |
+| A05 | Kısmi | Her gerçek aday paketinde beş MCP HTTP aracı çalıştı. Ayrı runtime embedding origin denetimi test edildi. Bağımsız Query kıyaslaması izinli kanıt kimliği kontrolünde GPU’da 9/12 ve SKY’da 6/8 sonuç verdi. SKY’ın ODI lineage ve hesaplama vakaları için yeterli kanıt bulunamadı. Alan uzmanı yanıt doğrulaması açık. |
+| A06 | Kısmi | Dosya yenileme, ad değişikliği, kaynak kaldırma, sabit snapshot geçmişi ve değişiklik başına tek otomatik iş test edildi. Değişmeyen 13 vektör grubu aynı proje ve model sürümünde ücretli çağrı olmadan yeniden kullanıldı. Kurum Bitbucket dal değişimi ve açıklama sonuçlarının işler arası yeniden kullanımı açık. |
 | A07 | Yerel kontroller geçti | Lease ve kesinti testleri, devam ve iptal, bütçe sınırı, güvenli yeniden deneme, model aşamaları ve kullanım defteri. Gerçek worker kesintisinde tam proje model işi çalıştırılmadı. |
-| A08 | Kısmi | Dört ana ekran, tek proje seçici, yetkili proje ekleme/düzenleme, kaynak yönetimi, canlı derleme, model kullanımı, kaynak kanıtı ve 320–1920 piksel Edge kontrolü geçti. Paket farkı grafiği ve ayrıntılı lineage etkileşimi açık. |
+| A08 | Yerel kontroller geçti | Dört ana ekran, tek proje seçici, yetkili proje ekleme/düzenleme, kaynak yönetimi, canlı derleme, model kullanımı, kaynak kanıtı ve 320–1920 piksel Edge kontrolü geçti. Paket farkı, geçmiş süre/maliyet ve yön/derinlik filtreleri eklendi. Kurum tarayıcı matrisi açık. |
 | A09 | Kısmi | Yetki ve kaynak izolasyonu, hash, paket bütünlüğü, TLS/origin sınırları ve mevcut yerel negatif kontroller geçti. Kurum güvenlik matrisinin kapsamı açık. |
-| A10 | Kısmi | Ayrı Python ortamları, pip check, TypeScript/Vite, Edge ve yerel imzalı sentetik yayın kapısı geçti. Docker, kurum CI, SSO ve kurum yayın makbuzu doğrulanmadı. |
-| A11 | Kısmi | Normal build yalnız Yönetim anahtarı kullandı. 17 çağrı mock geçitte, beş çağrı ayrı küçük gerçek örneklerde tamamlandı. Yönetim fiyatı bildirilen tokenla hesaplandı. Tam proje bütçesi ve Bitbucket kurum profili açık. |
-| A12 | Kısmi | Paket verisinden mimari bağlantılar, dağılım, kapsam ve filtreli keşif çıktı. Ayrı Python/FastAPI fixture’ı ve ayrıştırıcısı olmayan Go örneği çalıştı. Kaynak ve model grafiği kontrollerinin tamamı açık. |
+| A10 | Kısmi | Ayrı Python ortamları, pip check, TypeScript/Vite, Edge ve yerel imzalı sentetik yayın kapısı geçti. Sabit sürümleri doğrulanan Yönetim ortamının CycloneDX kaydı üretilip paket bütünlüğüne bağlandı. Docker, kurum CI, SSO ve kurum yayın makbuzu doğrulanmadı. |
+| A11 | Kısmi | Tam projelerde 12 çağrı sınırını aşan kontrollü Yönetim kullanımı ve ölçüm doğrulandı. Query profili bağımsız ölçümde kaldı. Base64 grup boyutu ve byte üst sınırı ayrı uygulanır. Kurum Bitbucket profili açık. |
+| A12 | Yerel kontroller geçti | Paket verisinden mimari bağlantılar, dağılım, kapsam ve filtreli keşif çıktı. Python/FastAPI fixture’ı ve ayrıştırıcısı olmayan Go örneği çalıştı. Model tokenı, vektör grup ilerlemesi, paket farkı ve ilişkiler yetkili kayıtları kullanır. Gerçek proje grafiklerinin görsel ölçek değerlendirmesi açık. |
 
 Gerçek proje pilotunu yerel checkout’lar ve izole runtime ile tekrarlayın.
 
@@ -59,6 +66,10 @@ Gerçek proje pilotunu yerel checkout’lar ve izole runtime ile tekrarlayın.
 Kaynak yoklaması `CORTEX_SOURCE_POLL_SECONDS` ile worker sürecinde açılır. `0` kapalıdır. Etkin aralık 15–86.400 saniyedir. Otomatik derleme seçili olduğu sırada yerel dosya revizyonu veya izinli Git dalının işaret ettiği commit değiştiğinde proje için idempotent iş açılır. `DELETE /api/v1/sources/{source_id}` kaynak tanımını devreden çıkarır. Önceki snapshot kayıtları kanıt amaçlı tutulur.
 
 Runtime semantik erişimi için ayrı `CORTEX_RUNTIME_EMBEDDING_*` bağlantısı kullanılır. `CORTEX_RUNTIME_EMBEDDING_ENABLED=1` ile açılır. `BASE_URL`, `ALLOWED_ORIGIN`, `API_KEY` ve `FINGERPRINT` kurulumda sağlanır. `FINGERPRINT` etkin paketteki embedding model revizyonuyla ve aynı gerçek dağıtımla eşleşmelidir. Kurum CA gerekiyorsa `CORTEX_RUNTIME_EMBEDDING_CA_FILE` kullanılır. Bağlantı yokken exact, FTS ve graf erişimi çalışır.
+
+Tam model pilotu için Yönetim worker bütçesini ve `CORTEX_BUILD_EMBEDDING_ENCODING=base64` ayarını verip aynı komuta `--models` ekleyin. İzinli model ataması `CORTEX_BUILD_DISCOVERY_MODEL`, `CORTEX_BUILD_SPECIALIST_MODEL`, `CORTEX_BUILD_SYNTHESIS_MODEL` ve `CORTEX_BUILD_VERIFICATION_MODEL` ile yapılır. Ek completion alias’ları için `CORTEX_MODEL_PROFILE_PATH` kurulumun doğrulanmış JSON profilini işaret eder. Her alias `enabled`, `input_limit`, `input_nano_usd`, `output_nano_usd`, `cache_nano_usd` alanlarını taşır. Sentez ve doğrulama farklı alias’lar kullanır. Test edilen Base64 biçimi aynı vektör uzayında daha büyük güvenli gruplar sağlamıştır.
+
+PDF ayrıştırıcısı metin katmanını sayfa konumuyla kaydeder. Görüntü tabanlı dosyalarda metin bulunamazsa bu durum kaynağa yazılır. Kütüphane yalnız Yönetim bağımlılıklarında bulunur. [pypdf okuma sınırları](https://pypdf.readthedocs.io/en/stable/user/security.html)
 
 ## Yeniden çalıştırma
 

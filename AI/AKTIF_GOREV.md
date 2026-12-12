@@ -12,6 +12,7 @@
 - Arayüz adımı `96e0650` ile `origin/main` üzerinde doğrulandı. Proje genelinde ikinci sembol çözümleme geçişi, kapsam birleşimi, statik HTTP aday ilişkileri ve Python/FastAPI, JRXML, metin, Markdown ve JSON API adaptörleri eklendi. Gerçek pilotlar ve ayrıntılı Oracle/ODI lineage kabulü açık.
 - Derleyici adımı `53f5935` ile `origin/main` üzerinde doğrulandı. Normal Derle akışında tek Yönetim profili ile kalıcı uzman, sentez, bağımsız doğrulama ve Embedding-IT işleri hazır. Sentetik bir DDL girdisiyle gerçek API ve Edge denemeleri geçti. Gerçek proje ölçeği ve uzman değerlendirmesi açık.
 - Yönetim model adımı `7974eed`, karma arama ve izole runtime adımı `6381237` ile `origin/main` üzerinde doğrulandı. Yeni GPU/SKY yapısal pilotları, gerçek DDL model örnekleri, ODI 12c, kaynak güncelliği ve kalan kabul kapıları [işletim kaydında](18_ISLETIM_VE_KABUL.md#bütünleşik-revizyon--12122026).
+- Kaynak güncelliği ve gerçek yapısal pilot adımı `faaa6fa` ile `origin/main` üzerinde doğrulandı. Tam GPU/SKY model koşumları 52.362 ve 45.520 gerçek vektör üretti. Bağımsız otomatik etiketli ölçüm ve çözülmemiş kabul kapıları işletim kaydına eklendi. Uzman kalite kabulü, bazı ayrıştırma kapsamları ve kurum entegrasyonları açık.
 
 ## 1. Başlangıç ve çalışma yetkisi
 

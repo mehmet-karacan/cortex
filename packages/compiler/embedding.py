@@ -1,3 +1,5 @@
+import json
+
 from packages.compiler.model import identity
 from packages.knowledge.vectors import pack_vector
 
@@ -5,18 +7,36 @@ from packages.knowledge.vectors import pack_vector
 BUILD_BATCH_SIZE = 5
 
 
-def index_vectors(database, profile, encode_batch, *, batch_size=16, bound_proof=False):
+def _batches(chunks, batch_size, byte_limit, item_limit):
+    batch, size = [], 0
+    for identifier, title, body in chunks:
+        entry = f"{title}\n{body}"
+        if byte_limit is not None:
+            entry = entry.encode()[:item_limit].decode(errors="ignore")
+        if len(entry.encode()) > item_limit:
+            raise ValueError("EMBEDDING_INPUT_BUDGET")
+        cost = len(json.dumps(entry, ensure_ascii=False).encode()) + 2
+        if batch and (len(batch) >= batch_size or byte_limit is not None and size + cost > byte_limit):
+            yield batch
+            batch, size = [], 0
+        batch.append((identifier, entry))
+        size += cost
+    if batch:
+        yield batch
+
+
+def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None):
     identifier = identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
     database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
                      (identifier, "Embedding-IT", profile.fingerprint, profile.dimensions,
                       profile.tokenizer, profile.max_tokens))
-    chunks = database.execute("SELECT id,title,body FROM chunk ORDER BY id")
-    while rows := chunks.fetchmany(batch_size):
-        inputs = [f"{title}\n{body}" for _, title, body in rows]
-        if bound_proof:
-            inputs = [entry.encode()[:profile.max_tokens].decode(errors="ignore") for entry in inputs]
-        if any(len(entry.encode()) > profile.max_tokens for entry in inputs):
-            raise ValueError("EMBEDDING_INPUT_BUDGET")
+    select_chunks = "SELECT id,title,body FROM chunk ORDER BY id"
+    if on_plan is not None:
+        scheduled = sum(1 for _ in _batches(database.execute(select_chunks), batch_size, byte_limit, profile.max_tokens))
+        on_plan(scheduled)
+    chunks = database.execute(select_chunks)
+    for rows in _batches(chunks, batch_size, byte_limit, profile.max_tokens):
+        inputs = [entry for _, entry in rows]
         observed_fingerprint, embeddings = encode_batch(inputs)
         if observed_fingerprint != profile.fingerprint or len(embeddings) != len(rows):
             raise ValueError("EMBEDDING_IDENTITY_MISMATCH")

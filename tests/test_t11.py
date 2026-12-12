@@ -1,9 +1,14 @@
 import httpx
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from apps.management.models import (
     DEEPSEEK, EMBEDDING, LiteLLM, ModelFault, candidate_explanation, embedding_dimensions, usage_metrics,
 )
+from apps.management.build_models import BuildPolicy
 
 
 class ModelTests(unittest.TestCase):
@@ -41,3 +46,23 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(embedding_dimensions({"data": [{"embedding": [1.0, 3]}]}), 2)
         with self.assertRaises(ModelFault):
             embedding_dimensions({"data": [{"embedding": [float("nan")]}]})
+
+    def test_role_assignment_uses_enabled_priced_alias_and_separate_verifier(self):
+        allowed = "fixture/explicit-model"
+        denied = "fixture/disabled-model"
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "models.json"
+            definition = dict(enabled=True, input_limit=8192, input_nano_usd=100, output_nano_usd=200, cache_nano_usd=50)
+            path.write_text(json.dumps({allowed: definition, denied: definition | {"enabled": False}}), encoding="utf-8")
+            settings = {"CORTEX_MODEL_PROFILE_PATH": str(path), "CORTEX_BUILD_MODEL_MAX_NANO_USD": "20000000",
+                        "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "24", "CORTEX_BUILD_MODEL_REVISION": "fixture",
+                        "CORTEX_BUILD_SYNTHESIS_MODEL": allowed}
+            with patch.dict("os.environ", settings, clear=True):
+                self.assertEqual(BuildPolicy.environment().assignments["Sentez"], allowed)
+                self.assertEqual(usage_metrics({"usage": {"prompt_tokens": 10, "completion_tokens": 5}}, allowed)[5], 2000)
+            with patch.dict("os.environ", settings | {"CORTEX_BUILD_VERIFICATION_MODEL": allowed}, clear=True):
+                with self.assertRaisesRegex(ModelFault, "BUILD_MODEL_ROLES_INVALID"):
+                    BuildPolicy.environment()
+            with patch.dict("os.environ", settings | {"CORTEX_BUILD_SYNTHESIS_MODEL": denied}, clear=True):
+                with self.assertRaisesRegex(ModelFault, "MODEL_BLOCKED"):
+                    BuildPolicy.environment()

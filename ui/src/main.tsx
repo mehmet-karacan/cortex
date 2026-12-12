@@ -15,6 +15,7 @@ const pages = ['overview', 'sources', 'jobs', 'usage', 'packages', 'catalog', 's
 const menu = ['overview', 'sources', 'jobs', 'catalog'] as const
 const buildTabs = ['jobs', 'usage', 'packages'] as const
 type Page = typeof pages[number]
+type PackageDifference = { available: boolean; baseline_at?: string; added?: number; updated?: number; removed?: number }
 const descriptions: Record<Page, string> = {
   overview: 'Paketin proje hakkında sunduğu nesneler, bağlantılar ve kaynak kapsamı.',
   sources: 'Seçili projeye dosya yükleyin veya Bitbucket deposu ekleyin.',
@@ -38,13 +39,14 @@ const endpoints: Record<Exclude<Page, 'usage'>, string> = {
   overview: '/jobs', sources: '/sources', jobs: '/jobs', packages: '/packages',
   catalog: '/catalog', settings: '/connections',
 }
-const profiles = ['model_alias', 'operation', 'management_configured', 'enabled', 'blocked',
+const profiles = ['model_alias', 'roles', 'operation', 'management_configured', 'enabled', 'blocked',
   'test_status', 'declared_input_limit', 'verified_input_limit']
 
 function useList(route: string | undefined, refresh: number) {
   const [data, setData] = useState<Listing>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(Boolean(route))
+  const paginationRequest = useRef<AbortController | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     setError('')
@@ -54,15 +56,20 @@ function useList(route: string | undefined, refresh: number) {
       .then(value => { if (!controller.signal.aborted) setData(value) })
       .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    return () => { controller.abort(); paginationRequest.current?.abort() }
   }, [route, refresh])
   const more = async () => {
     if (!data?.next_cursor || !route) return
+    paginationRequest.current?.abort()
+    const controller = new AbortController()
+    paginationRequest.current = controller
     setLoading(true)
     try {
-      const additional = await api<Listing>(route + (route.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(data.next_cursor))
-      setData(previous => ({ ...additional, items: [...previous?.items ?? [], ...additional.items] }))
-    } catch (reason) { setError((reason as Error).message) } finally { setLoading(false) }
+      const additional = await api<Listing>(route + (route.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(data.next_cursor),
+        { signal: controller.signal })
+      if (!controller.signal.aborted) setData(previous => ({ ...additional, items: [...previous?.items ?? [], ...additional.items] }))
+    } catch (reason) { if (!controller.signal.aborted) setError((reason as Error).message) }
+    finally { if (!controller.signal.aborted) setLoading(false) }
   }
   return { data, error, loading, more }
 }
@@ -154,7 +161,7 @@ function ActionDialog({ page, project, onClose, refresh, edit, onJobStarted }: {
           <Form.Item name="default_branch" label="Dal (isteğe bağlı)"><Input placeholder="Deponun varsayılan dalı" /></Form.Item>
           <Form.Item name="subpath" label="Depodaki klasör (isteğe bağlı)"><Input placeholder="Tüm depo" /></Form.Item>
         </> : <label className="upload"><Upload size={17} />Kaynak Dosyası
-          <input type="file" accept=".zip,.sql,.ddl,.xml,.jrxml,.txt,.md,.json,.py,.docx" onChange={event => setFile(event.target.files?.[0])} />
+          <input type="file" accept=".zip,.sql,.ddl,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf" onChange={event => setFile(event.target.files?.[0])} />
         </label>}
         {edit && kind !== 'git' && !file && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
         <Form.Item name="auto_build" valuePropName="checked"><Checkbox>Kaynak değiştiğinde derle</Checkbox></Form.Item>
@@ -189,6 +196,24 @@ function ProjectDialog({ record, close, saved }: { record?: Row; close: () => vo
       </Form.Item>
     </Form>
   </Modal>
+}
+
+function BuildHistoryBars({ data, field, heading }: { data: Row[]; field: 'duration_ms' | 'cost_nano_usd'; heading: string }) {
+  const points = data.flatMap(row => typeof row[field] === 'number' && row[field] >= 0
+    ? [{ id: String(row.id), date: String(row.created_at), value: row[field] }] : [])
+  if (points.length < 2) return null
+  const max = Math.max(...points.map(point => point.value), 1)
+  const seconds = field === 'duration_ms'
+  const number = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: seconds ? 2 : 9 })
+  return <section className="overview-panel" aria-label={heading}>
+    <h2>{heading}</h2>
+    <p className="muted">{seconds ? 'Başlangıçtan tamamlanmaya kadar geçen saniye' : 'Bildirilen kullanımdan hesaplanan USD'}</p>
+    <ul className="coverage-bars">{points.map(point => <li key={point.id}>
+      <div><time dateTime={point.date}>{formatDateTime(point.date)}</time>
+        <b>{number.format(point.value / (seconds ? 1000 : 1e9))}</b></div>
+      <progress value={point.value} max={max} aria-label={`${heading} · ${formatDateTime(point.date)}`} />
+    </li>)}</ul>
+  </section>
 }
 
 function ActivationDialog({ record, project, onClose, onDone }: {
@@ -243,8 +268,22 @@ function Screen({ page, project, navigate, component, kind, manageProject }: { p
   const [proofs, setProofs] = useState<Row[]>([])
   const [relations, setRelations] = useState<Row[]>()
   const [relationsPartial, setRelationsPartial] = useState(false)
+  const [relationEntity, setRelationEntity] = useState('')
+  const [direction, setDirection] = useState('both')
+  const [depth, setDepth] = useState('1')
+  const [difference, setDifference] = useState<PackageDifference>()
   const [proofController, setProofController] = useState<AbortController | null>(null)
   useEffect(() => () => { proofController?.abort() }, [proofController])
+  useEffect(() => {
+    if (!relationEntity) return
+    const controller = new AbortController()
+    setRelations(undefined)
+    api<Listing & { partial: boolean }>(queryPath('/catalog/relations', { project_id: project, entity_id: relationEntity, direction, depth }),
+      { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) { setRelations(result.items); setRelationsPartial(result.partial) } })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setActionError(reason.message) })
+    return () => controller.abort()
+  }, [project, relationEntity, direction, depth])
   const jobOptions = useList(page === 'usage' ? queryPath('/jobs', { project_id: project, limit: '100' }) : undefined, reload)
   const usageJobs = jobOptions.data?.items.toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at))) ?? []
   const selectedJob = selectedJobId || String(usageJobs[0]?.id ?? '')
@@ -255,7 +294,8 @@ function Screen({ page, project, navigate, component, kind, manageProject }: { p
       project_id: project, limit: '100', ...(page === 'catalog' ? { query, component, kind } : {}),
     })
   const list = useList(path, reload)
-  const profileList = useList(page === 'settings' ? '/model-profiles' : undefined, reload)
+  const buildMetrics = useList(page === 'jobs' ? queryPath('/build-metrics', { project_id: project }) : undefined, reload)
+  const profileList = useList(page === 'settings' ? queryPath('/model-profiles', { project_id: project }) : undefined, reload)
   const rows = list.data?.items.filter(row => page === 'catalog' || !query || titles[page].some(
     field => String(row[field] ?? '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
   )) ?? []
@@ -289,13 +329,17 @@ function Screen({ page, project, navigate, component, kind, manageProject }: { p
   function openRecord(row: Row) {
     setActionError('')
     setCheckResult('')
-    if (page === 'catalog') {
+    if (page === 'catalog' || page === 'packages') {
       const controller = new AbortController()
       setProofController(controller)
       const options = { signal: controller.signal }
       const report = (reason: Error) => { if (!controller.signal.aborted) setActionError(reason.message) }
-      api<Listing & { partial: boolean }>(queryPath('/catalog/relations', { project_id: project, entity_id: String(row.entity_id) }), options)
-        .then(result => { if (!controller.signal.aborted) { setRelations(result.items); setRelationsPartial(result.partial) } }).catch(report)
+      if (page === 'packages') {
+        api<PackageDifference>('/packages/' + encodeURIComponent(String(row.package_id)) + '/difference', options)
+          .then(result => { if (!controller.signal.aborted) setDifference(result) }).catch(report)
+        return
+      }
+      setRelationEntity(String(row.entity_id))
       if (Array.isArray(row.evidence_ids) && row.evidence_ids.length)
         api<Listing>(queryPath('/catalog/evidence', { project_id: project, ids: row.evidence_ids.join(',') }), options)
           .then(result => { if (!controller.signal.aborted) setProofs(result.items) }).catch(report)
@@ -334,6 +378,7 @@ function Screen({ page, project, navigate, component, kind, manageProject }: { p
     groups.set(model, { input: totals.input + row.input_tokens, output: totals.output + row.output_tokens })
   }
   const maxTokens = Math.max(1, ...[...groups.values()].flatMap(group => [group.input, group.output]))
+  const activeJob = trackedJob ?? (page === 'jobs' ? list.data?.items.find(row => ['QUEUED', 'RUNNING'].includes(String(row.status))) : undefined)
   return <>
     <header className="page-title">
       <div><h1><Semantic field={isBuild ? 'jobs' : page} /></h1><p>{descriptions[page]}</p></div>
@@ -377,8 +422,12 @@ function Screen({ page, project, navigate, component, kind, manageProject }: { p
       </div>
       {previewError && <Alert type="error" title={previewError} role="alert" />}
     </section>}
-    {trackedJob && (page !== 'usage' || trackedJob.id === selectedJob) &&
-      <JobProgress key={`${trackedJob.id}:${trackedJob.last_event_id}`} job={trackedJob} onSettled={reset} />}
+    {activeJob && (page !== 'usage' || activeJob.id === selectedJob) &&
+      <JobProgress key={`${activeJob.id}:${activeJob.last_event_id}`} job={activeJob} onSettled={reset} />}
+    {page === 'jobs' && buildMetrics.data && <div className="overview-layout">
+      <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Derleme Süreleri" />
+      <BuildHistoryBars data={buildMetrics.data.items} field="cost_nano_usd" heading="Model Maliyeti" />
+    </div>}
     {((page === 'usage' && previewSelected) || (page === 'settings' && selectedJob)) &&
       <EmbeddingPreview key={selectedJob} job={selectedJob} revision={reload} />}
     {groups.size > 0 && <section className="overview-panel" aria-labelledby="token-chart">
@@ -396,21 +445,42 @@ function Screen({ page, project, navigate, component, kind, manageProject }: { p
         ? [...new Set([...titles[page], ...audit])] : titles[page]}
       loading={list.loading || (page === 'usage' && jobOptions.loading)}
       emptyText={page === 'usage' ? usageEmpty : undefined} onOpen={openRecord}
-      onClose={() => { setProofController(null); setProofs([]); setRelations(undefined); setRelationsPartial(false); setActionError('') }}
+      onClose={() => { setProofController(null); setProofs([]); setRelations(undefined); setRelationsPartial(false);
+        setRelationEntity(''); setDirection('both'); setDepth('1'); setDifference(undefined); setActionError('') }}
       detailContent={row => <>
         {actionError && <Alert title={actionError} type="error" role="alert" />}
         {checkResult && <Alert title={checkResult} type="info" role="status" />}
         {typeof row.candidate_summary === 'string' && <Alert title="Aday Model Açıklaması"
           description={row.candidate_summary} type="info" />}
-        {relations && <section aria-label="Doğrudan ilişkiler"><h3>Doğrudan İlişkiler</h3>
-          {relations.length ? <ul className="overview-links">{relations.map(row => <li key={String(row.id)}>
+        {difference && <section aria-label="Paket Farkı"><h3>Paket Farkı</h3>
+          {difference.available ? <>
+            {difference.baseline_at && <p className="muted">Önceki başarılı paket · {formatDateTime(difference.baseline_at)}</p>}
+            <ul className="coverage-bars">{(['added', 'updated', 'removed'] as const).map(key => {
+              const amount = difference[key] ?? 0
+              return <li key={key}><Semantic field={key} label={key === 'added' ? 'Eklenen' : key === 'updated' ? 'Güncellenen' : 'Kaldırılan'} />
+                <progress aria-label={`${key === 'added' ? 'Eklenen' : key === 'updated' ? 'Güncellenen' : 'Kaldırılan'} nesne sayısı`}
+                  value={amount} max={Math.max(1, difference.added ?? 0, difference.updated ?? 0, difference.removed ?? 0)} />
+                <small>{amount.toLocaleString('tr-TR')} nesne</small>
+              </li>
+            })}</ul>
+          </> : <p className="muted">Karşılaştırılacak önceki paket yok.</p>}
+        </section>}
+        {relationEntity && <section aria-label={depth === '1' ? 'Doğrudan ilişkiler' : 'Dolaylı ilişkiler'}>
+          <h3>{depth === '1' ? 'Doğrudan İlişkiler' : 'İlişki ve Lineage'}</h3>
+          <Space wrap><Select aria-label="İlişki Yönü" value={direction} onChange={setDirection} options={[
+            { value: 'both', label: 'Her İki Yön' }, { value: 'incoming', label: 'Gelen' }, { value: 'outgoing', label: 'Giden' },
+          ]} /><Select aria-label="İlişki Derinliği" value={depth} onChange={setDepth} options={['1', '2', '3'].map(value => ({
+            value, label: `${value} Adım`,
+          }))} /></Space>
+          {relations === undefined ? <Spin /> : relations.length ? <ul className="overview-links">{relations.map(row => <li key={String(row.id)}>
             <span>{String(row.origin)}</span><ArrowRight size={16} aria-label="hedefine" /><span>{String(row.target)}</span>
             <span>{relationLabel(String(row.kind))}</span><Semantic field={String(row.verification_status)} status />
-          </li>)}</ul> : <p className="muted">Görünür doğrudan ilişki yok.</p>}
+          </li>)}</ul> : <p className="muted">Bu seçimde görünür ilişki yok.</p>}
           {relationsPartial && <p className="muted">İlk 25 bağlantı gösteriliyor.</p>}
         </section>}
         {proofs.map(row => <div className="proof" key={String(row.evidence_id)}>
-          <Semantic field="evidence" /><p>{String(row.relative_path)}</p><code>{String(row.excerpt)}</code>
+          <Semantic field="evidence" /><p>{String(row.relative_path)}{typeof row.pdf_page === 'number' ? ` · Sayfa ${row.pdf_page}` : ''}</p>
+          <code>{String(row.excerpt)}</code>
         </div>)}
       </>}
       actions={(row, close) => page === 'jobs' ? jobActions(row, close) :

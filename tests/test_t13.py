@@ -97,6 +97,7 @@ class ManagementTests(unittest.TestCase):
         package = packages["items"][0]
         m = read_manifest(self.root / "packages" / package["package_id"] / "manifest.json")
         self.assertFalse(m["compatibility"]["activation_allowed"])
+        self.assertEqual(m["artifacts"]["sbom"]["path"], "sbom.json")
         overview_route = "/api/v1/catalog/overview"
         summary = self.client.get(overview_route, params={"project_id": self.gpu}, headers=self.headers).json()
         self.assertEqual((summary["data_status"], summary["active_available"]), ("candidate", False))
@@ -167,6 +168,20 @@ class ManagementTests(unittest.TestCase):
             self.assertEqual(database.execute("SELECT count(*) FROM chunk_vector").fetchone()[0], 62)
             self.assertEqual(database.execute("SELECT count(*) FROM chunk WHERE verification_status='CANDIDATE'").fetchone()[0], 1)
         self.assertTrue(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
+        cached = self.client.post("/api/v1/jobs", headers=self.headers, json={
+            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
+        }).json()["id"]
+        profile = LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
+                          transport=httpx.MockTransport(respond))
+        with patch.dict("os.environ", {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "20000000", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "24",
+                                      "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}), \
+                patch("apps.management.pipeline.from_environment", return_value=profile):
+            queue = Queue(self.db)
+            self.assertTrue(run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop)))
+        vector_events = [row for row in queue.replay(cached, {"gpu"}) if row["message_code"] == "VECTOR_CACHE_REUSED"]
+        self.assertEqual(len(vector_events), 13)
+        cached_usage = self.client.get(f"/api/v1/jobs/{cached}/model-calls", headers=self.headers).json()["items"]
+        self.assertEqual({row["task_role"] for row in cached_usage}, {"analysis", "synthesis", "verification"})
 
     def test_source_changes_poll_once_and_keep_old_package_snapshot(self):
         first = upload_source(self.client, self.gpu)
@@ -202,6 +217,14 @@ class ManagementTests(unittest.TestCase):
         answer = self.client.get("/api/v1/catalog", headers=self.headers, params={"project_id": self.gpu}).json()
         self.assertEqual({row["qualified_name"] for row in answer["items"]}, {"GPU.REPLACED", "GPU.REPLACED.ID"})
         self.assertFalse(answer["sources_changed"])
+        packages = self.client.get("/api/v1/packages", headers=self.headers, params={"project_id": self.gpu}).json()["items"]
+        latest = max(packages, key=lambda row: row["created_at"])
+        diff = self.client.get(f"/api/v1/packages/{latest['package_id']}/difference", headers=self.headers).json()
+        self.assertTrue(diff["available"])
+        self.assertEqual((diff["added"], diff["updated"], diff["removed"]), (2, 0, 2))
+        trend = self.client.get("/api/v1/build-metrics", headers=self.headers, params={"project_id": self.gpu}).json()["items"]
+        self.assertEqual(len(trend), 2)
+        self.assertTrue(all(row["duration_ms"] >= 0 and row["cost_nano_usd"] is None for row in trend))
         removed = self.client.delete(route, headers=self.headers | {"If-Match": "3"}, params={"project_id": self.gpu})
         self.assertEqual(removed.status_code, 200, removed.text)
         self.assertEqual(self.client.get("/api/v1/sources", headers=self.headers,

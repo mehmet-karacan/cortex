@@ -1,11 +1,12 @@
 """Yönetimin yetkili aday ve etkin paket görünümleri."""
 
 import sqlite3
-from contextlib import closing
+from contextlib import ExitStack, closing
 
 from packages.knowledge import file_digest, open_package
 from packages.knowledge.catalog import Catalog
 from packages.knowledge.current import IDENTIFIER
+from packages.contracts import parse_json
 
 
 def candidate_catalog(workspace, project, record):
@@ -26,7 +27,7 @@ def candidate_catalog(workspace, project, record):
 
 
 def read_catalog(package, user, state, *, query=None, identifiers=None, component=None, kind=None, summary=False,
-                 entity=None):
+                 entity=None, direction="both", depth=1):
     with closing(package[1]):
         catalog = Catalog(*package, user.scopes)
         with catalog.time_limit():
@@ -34,7 +35,7 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
             if summary:
                 return overview | catalog.inventory()
             if entity is not None:
-                graph = catalog.relations(entity, "both", 1, ("VERIFIED", "CANDIDATE"), None, 25)
+                graph = catalog.relations(entity, direction, depth, ("VERIFIED", "CANDIDATE"), None, 25)
                 if graph is None:
                     return dict(items=[], partial=False)
                 nodes, links, _depth, partial = graph
@@ -44,7 +45,8 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                                         verification_status=row["verification_status"]) for row in links], partial=partial)
             if identifiers is not None:
                 rows = catalog.evidence(identifiers)
-                records = [dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000])
+                records = [dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000],
+                                pdf_page=parse_json(row["locator_json"]).get("pdf_page"))
                            for row in rows]
             else:
                 kinds = [kind] if kind else None
@@ -58,6 +60,33 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                                         qualified_name=row["qualified_name"], verification_status=row["verification_status"],
                                         evidence_ids=list(dict.fromkeys([*evidence, *summary_proofs]))[:8], candidate_summary=summary))
             return overview | dict(items=records, next_cursor=None, available=True)
+
+
+def package_difference(workspace, project, current, baseline, user):
+    if baseline is None:
+        return {"available": False}
+    with ExitStack() as stack:
+        def visible(record):
+            manifest, context = candidate_catalog(workspace, project, record)
+            database = stack.enter_context(closing(context))
+            catalog = Catalog(manifest, database, user.scopes)
+            stack.enter_context(catalog.time_limit(8))
+            return stack.enter_context(closing(catalog.entity_versions()))
+
+        old, new = visible(baseline), visible(current)
+        before, after = next(old, None), next(new, None)
+        counts = {"added": 0, "updated": 0, "removed": 0}
+        while before is not None or after is not None:
+            if after is None or before is not None and before[0] < after[0]:
+                counts["removed"] += 1
+                before = next(old, None)
+            elif before is None or after[0] < before[0]:
+                counts["added"] += 1
+                after = next(new, None)
+            else:
+                counts["updated"] += int(tuple(before) != tuple(after))
+                before, after = next(old, None), next(new, None)
+        return {"available": True, "baseline_at": baseline["created_at"], **counts}
 
 
 PACKAGE_ERRORS = (ValueError, OSError, sqlite3.Error)

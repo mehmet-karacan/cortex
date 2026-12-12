@@ -4,7 +4,7 @@ import argparse
 import json
 import subprocess
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -16,7 +16,9 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi.testclient import TestClient
 
 from apps.management.pipeline import worker_build
+from apps.management.build_models import BuildPolicy
 from apps.management.queue import Queue
+from apps.management.registry import transaction
 from apps.management.worker import run_once
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
@@ -80,8 +82,10 @@ def verify_catalog(path, project):
                     coverage=manifest["coverage"], embedding=manifest["provenance"]["model_profile"]["embedding"]["enabled"])
 
 
-def run(projects, odi, runtime):
-    results = dict(built_at=datetime.now(UTC).isoformat(), scope="real-local-readonly-snapshots", projects={})
+def run(projects, odi, runtime, use_models=False):
+    if use_models and BuildPolicy.environment() is None:
+        raise ValueError("BUILD_MODEL_POLICY_REQUIRED")
+    results = dict(built_at=datetime.now(UTC).isoformat(), scope="real-local-readonly-snapshots", models=use_models, projects={})
     headers = {"origin": ORIGIN, "authorization": "Bearer local-test-both"}
     with TemporaryDirectory(prefix="cortex-revision-pilot-") as temporary:
         workspace = Path(temporary)
@@ -116,9 +120,30 @@ def run(projects, odi, runtime):
                                       json=dict(project_id=project, source_ids=ids, build_mode="full"))
                 assert created.status_code == 202, (code, created.status_code)
                 queue = Queue(database)
-                with patch("apps.management.pipeline.BuildPolicy.environment", return_value=None):
-                    run_once(queue, "revision-pilot", lambda lease, stop: worker_build(queue, workspace, lease, stop))
+                job = created.json()["id"]
+                if use_models:
+                    print(code, "building_with_management_models", flush=True)
+                configuration = nullcontext() if use_models else patch("apps.management.pipeline.BuildPolicy.environment", return_value=None)
+                try:
+                    with configuration:
+                        run_once(queue, "revision-pilot", lambda lease, stop: worker_build(queue, workspace, lease, stop))
+                except ValueError:
+                    if not use_models:
+                        raise
                 seconds = perf_counter() - started
+                usage = {}
+                if use_models:
+                    with transaction(database) as db:
+                        usage = dict(db.execute("SELECT count(*) AS calls,sum(c.input_tokens) AS input_tokens,"
+                                                "sum(c.output_tokens) AS output_tokens,sum(c.cost_nano_usd) AS cost_nano_usd,"
+                                                "sum(c.cost_nano_usd IS NULL) AS unknown_cost_calls FROM model_call c "
+                                                "JOIN task t ON t.id=c.task_id WHERE t.job_id=?", (job,)).fetchone())
+                status = client.get(f"/api/v1/jobs/{job}", headers=headers).json()
+                if status["status"] != "SUCCEEDED":
+                    results["projects"][code] = dict(status=status["status"], error_code=status["error_code"], sources=sources,
+                                                       usage=usage, build_seconds=round(seconds, 3), mcp_wire_tools=None)
+                    print(code, status["status"], status["error_code"], usage, flush=True)
+                    continue
                 response = client.get("/api/v1/packages", headers=headers, params={"project_id": project}).json()
                 artifact = response["items"][0]
                 package = artifact["package_id"]
@@ -126,7 +151,8 @@ def run(projects, odi, runtime):
                 if runtime:
                     subprocess.run([str(runtime), "-m", "tests.pilot_wire", str(workspace), package, code],
                                    check=True, capture_output=True, timeout=45)
-                results["projects"][code] = summary | dict(sources=sources, package_manifest_sha256=artifact["manifest_sha256"],
+                results["projects"][code] = summary | dict(status=status["status"], sources=sources, usage=usage,
+                                                           package_manifest_sha256=artifact["manifest_sha256"],
                                                            build_seconds=round(seconds, 3), mcp_wire_tools=5 if runtime else None)
                 print(code, summary["counts"], summary["exact"], flush=True)
     return results
@@ -137,7 +163,8 @@ if __name__ == "__main__":
     parser.add_argument("project_root", type=Path)
     parser.add_argument("odi_11g", type=Path)
     parser.add_argument("--runtime-python", type=Path)
+    parser.add_argument("--models", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    result = run(args.project_root, args.odi_11g, args.runtime_python)
+    result = run(args.project_root, args.odi_11g, args.runtime_python, args.models)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

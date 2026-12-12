@@ -14,6 +14,7 @@ from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_prev
 from apps.management.models import ModelFault, from_environment
 from apps.management.queue import _event, job_key
 from apps.management.registry import ACTIVE_SOURCE, now, transaction, verify_project
+from apps.management.sbom import installed_sbom
 from apps.management.settings import resolve
 from apps.management.snapshots import freeze
 from packages.compiler.build import Source, build_package
@@ -328,12 +329,14 @@ def worker_build(queue, root, lease, cancelled):
                               (lease.job,)).fetchone():
                     raise ModelFault("BUILD_MODEL_POLICY_CHANGED")
         with gateway as client:
-            models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], _save_object) if policy else None
+            models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
+                                 _save_object, reuse_cache=reuse_cache) if policy else None
             manifest = build_package(destination, project, state["source_snapshot_id"], sources, package_id=package,
                                      expected_sources=set(plan["expected"]) | {source.key for source in sources}, cache=cache,
                                      on_stage=lambda stage: queue.progress(lease, stage, progress_codes[stage]),
                                      enrich=models.enrich if models else None,
-                                     embedding=(models.embedding, models.encode) if models else None)
+                                     embedding=(models.embedding, models.encode) if models else None,
+                                     embedding_options=models.embedding_options if models else None, sbom=installed_sbom())
     except ModelFault as error:
         with transaction(queue.path) as db:
             queue._owned(db, lease, queue._time())
@@ -358,6 +361,8 @@ def worker_build(queue, root, lease, cancelled):
                     canonical({"sha256": manifest_hash}), timestamp, timestamp))
         db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL,updated_by=?,updated_at=? WHERE id=?",
                    (lease.owner, timestamp, lease.job))
+        if models:
+            models.drop_old_vector_keys(db)
         _event(db, lease.job, "progress", timestamp, task, code="PACKAGE_READY")
     if cache and manifest["coverage"]["blocking_issue_count"] == 0:
         cache.invalidate_missing()
