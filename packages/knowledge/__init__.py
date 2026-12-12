@@ -35,7 +35,7 @@ def open_package(directory, project):
     if manifest_path.is_symlink() or not manifest_path.is_file():
         raise ValueError("PACKAGE_MISSING")
     manifest = read_manifest(manifest_path)
-    if project not in {"gpu", "sky"} or manifest["project_id"] != project:
+    if manifest["project_id"] != project:
         raise ValueError("PACKAGE_PROJECT_MISMATCH")
     artifacts = manifest["artifacts"]
     path = _verify_artifact(directory, artifacts["knowledge"])

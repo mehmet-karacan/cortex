@@ -2,6 +2,9 @@ from packages.compiler.model import identity
 from packages.knowledge.vectors import pack_vector
 
 
+BUILD_BATCH_SIZE = 5
+
+
 def index_vectors(database, profile, encode_batch, *, batch_size=16, bound_proof=False):
     identifier = identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
     database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",

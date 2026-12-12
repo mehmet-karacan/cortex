@@ -43,7 +43,7 @@ class OdiTests(unittest.TestCase):
         self.assertFalse(result.entities)
 
     def test_newer_export_header_rejects_overlapping_11g_objects(self):
-        row = object_xml("SnpTable", ITable=1, TableName="SharedName")
+        row = object_xml("SnpPop", IPop=1, PopName="LegacyOnly")
         for header in ('RepositoryVersion="05.02.02.09" OdiVersion="12.2.1"',
                        'RepositoryVersion="05.02.02.09"', 'OdiVersion="12.2.1"'):
             with self.subTest(header=header):
@@ -60,3 +60,27 @@ class OdiTests(unittest.TestCase):
                f'OdiVersion="11.1.1.9.0 - 27/04/2015"/>{row}</SunopsisExport>')
         result = analyze_odi(sanitize_odi(xml.encode()))
         self.assertEqual([entity.name for entity in result.entities], ["SnpTable.1"])
+
+    def test_12c_connectors_require_common_owner_and_strip_literals(self):
+        rows = [
+            '<Admin RepositoryVersion="05.02.02.09" OdiVersion="12.2.1"/>',
+            object_xml("SnpMapping", IMapping=10, Name="Flow"),
+            object_xml("SnpMapComp", IMapComp=20, IOwnerMapping=10, Name="Source"),
+            object_xml("SnpMapComp", IMapComp=21, IOwnerMapping=10, Name="Destination"),
+            object_xml("SnpMapCp", IMapCp=30, IOwnerMapComp=20),
+            object_xml("SnpMapCp", IMapCp=31, IOwnerMapComp=21),
+            object_xml("SnpMapConn", IMapConn=40, IOwnerMapping=10, IStartMapCp=30, IEndMapCp=31),
+            object_xml("SnpMapConn", IMapConn=41, IOwnerMapping=11, IStartMapCp=30, IEndMapCp=31),
+            object_xml("SnpMapAttr", IMapAttr=50, IOwnerMapCp=31, Name="KEY"),
+            object_xml("SnpMapExpr", IMapExpr=60, IOwnerMapAttr=50, Txt="NVL(SOURCE.KEY, 'hidden-literal')"),
+        ]
+        raw = ("<SunopsisExport>" + "".join(rows) + "</SunopsisExport>").encode()
+        sanitized = sanitize_odi(raw)
+        self.assertNotIn("hidden-literal", sanitized)
+        result = analyze_odi(sanitized)
+        self.assertEqual(result.parser, "odi-12c-v2")
+        self.assertEqual(len([link for link in result.relations if link.origin == ("odi_connector_port", "SnpMapCp.30")]), 1)
+        self.assertIn("ODI_REFERENCES_UNRESOLVED", result.gaps)
+        expression = next(entity.proof.excerpt for entity in result.entities if entity.kind == "odi_expression")
+        self.assertIn("SOURCE.KEY", expression)
+        self.assertIn("?", expression)

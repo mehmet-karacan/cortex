@@ -10,7 +10,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from apps.management.api import Principal, create_app
-from apps.management.pipeline import worker_build
+from apps.management.pipeline import poll_sources, worker_build
 from apps.management.models import LiteLLM
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
@@ -35,7 +35,7 @@ def fixture(path, root, *, assets=None):
         if token == "local-test-gpu":
             return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu"}))
         if token == "local-test-both":
-            return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu", "sky"}))
+            return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu", "sky", "sandbox"}))
         if token == "local-test-aggregate-restricted":
             return Principal("sentetik-kullanıcı", SCOPES - {"catalog:source.read"}, frozenset({"gpu"}))
         return None
@@ -87,7 +87,7 @@ class ManagementTests(unittest.TestCase):
         self.assertNotIn("event: queued", event.text)
         rows = queue.replay(job, {"gpu"})
         self.assertEqual([entry["message_code"] for entry in rows if entry["event_type"] == "progress"], [
-            "SOURCE_STARTED", "SOURCE_READY", "SNAPSHOT_READY", "PARSE_STARTED", "INDEX_STARTED",
+            "SOURCE_STARTED", "SOURCE_READY", "SNAPSHOT_READY", "PARSE_STARTED", "RESOLUTION_STARTED", "INDEX_STARTED",
             "VALIDATION_STARTED", "PACKAGE_READY",
         ])
         self.assertEqual(rows[3]["file_count"], 1)
@@ -167,6 +167,47 @@ class ManagementTests(unittest.TestCase):
             self.assertEqual(database.execute("SELECT count(*) FROM chunk_vector").fetchone()[0], 62)
             self.assertEqual(database.execute("SELECT count(*) FROM chunk WHERE verification_status='CANDIDATE'").fetchone()[0], 1)
         self.assertTrue(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
+
+    def test_source_changes_poll_once_and_keep_old_package_snapshot(self):
+        first = upload_source(self.client, self.gpu)
+        initial = {"project_id": self.gpu, "kind": "ddl_export", "subpath": ".", "auto_build": True,
+                   "required_for_publish": True, "input_handle": first["input_handle"]}
+        route = f"/api/v1/sources/{first['id']}"
+        headers = self.headers | {"If-Match": "1"}
+        edit = self.client.put(route, headers=headers, json=initial)
+        self.assertEqual(edit.status_code, 200, edit.text)
+        queue = Queue(self.db)
+        jobs = lambda: self.client.get("/api/v1/jobs", headers=self.headers, params={"project_id": self.gpu}).json()["items"]
+        for _ in range(2):
+            poll_sources(queue, self.root)
+        self.assertEqual(len(jobs()), 1)
+        run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
+        poll_sources(Queue(self.db), self.root)
+        self.assertEqual(len(jobs()), 1)
+        response = self.client.post("/api/v1/imports", headers=self.headers,
+                                    data={"project_id": self.gpu, "kind": "ddl_export"},
+                                    files={"file": ("renamed.sql", b"CREATE TABLE GPU.REPLACED(ID NUMBER);", "text/plain")})
+        self.assertEqual(response.status_code, 202)
+        changed = self.client.put(route, headers=self.headers | {"If-Match": "2"},
+                                  json=initial | {"input_handle": response.json()["input_handle"]})
+        self.assertEqual(changed.status_code, 200)
+        checked = self.client.get(route + "/check", headers=self.headers, params={"project_id": self.gpu})
+        self.assertEqual(checked.json()["status"], "CHANGED")
+        self.assertTrue(self.client.get("/api/v1/catalog/overview", headers=self.headers,
+                                        params={"project_id": self.gpu}).json()["sources_changed"])
+        for _ in range(2):
+            poll_sources(Queue(self.db), self.root)
+        self.assertEqual(len(jobs()), 2)
+        run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
+        answer = self.client.get("/api/v1/catalog", headers=self.headers, params={"project_id": self.gpu}).json()
+        self.assertEqual({row["qualified_name"] for row in answer["items"]}, {"GPU.REPLACED", "GPU.REPLACED.ID"})
+        self.assertFalse(answer["sources_changed"])
+        removed = self.client.delete(route, headers=self.headers | {"If-Match": "3"}, params={"project_id": self.gpu})
+        self.assertEqual(removed.status_code, 200, removed.text)
+        self.assertEqual(self.client.get("/api/v1/sources", headers=self.headers,
+                                         params={"project_id": self.gpu}).json()["items"], [])
+        with transaction(self.db) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM source_snapshot_item").fetchone()[0], 2)
 
     def test_source_name_and_internal_identifiers_are_derived(self):
         def receipt(filename):

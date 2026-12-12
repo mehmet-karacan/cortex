@@ -2,6 +2,8 @@
 
 import ast
 import re
+import tomllib
+from pathlib import Path
 
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
@@ -126,4 +128,54 @@ def openapi(text):
             result.entities.append(Entity("endpoint", address, address,
                                           Proof({"json_pointer": f"/paths/{pointer}/{verb}"}, address),
                                           {"http_method": verb.upper(), "route": path}))
+    return result
+
+
+def docx_sections(text, path):
+    result = Analysis("docx-text-v1")
+    for index, value in parse_json(text):
+        for start in range(0, len(value), 1800):
+            excerpt = value[start:start+1800]
+            proof = Proof({"xml_path": f"/document/body//p[{index}]", "offset": start}, excerpt)
+            result.entities.append(Entity("document_section", f"{path}#{index}:{start}", excerpt[:80], proof))
+    return result
+
+
+def technology_manifest(text, path):
+    name = Path(path).name.casefold()
+    result = Analysis("technology-manifest-v1")
+    technologies = []
+    try:
+        if name == "pyproject.toml":
+            data = tomllib.loads(text)
+            if "project" in data or "build-system" in data or "tool" in data:
+                technologies.append("Python")
+            for requirement in data.get("project", {}).get("dependencies", []):
+                if re.match(r"(?i)^fastapi(?:\b|\[)", requirement):
+                    technologies.append("FastAPI")
+        elif name == "package.json":
+            data = parse_json(text)
+            for dependency, label in {"react": "React", "next": "Next.js", "express": "Express", "vue": "Vue",
+                                      "@angular/core": "Angular", "typescript": "TypeScript"}.items():
+                if any(dependency in data.get(group, {}) for group in ("dependencies", "devDependencies")):
+                    technologies.append(label)
+            if "name" in data or "dependencies" in data or "devDependencies" in data:
+                technologies.append("npm")
+        elif name == "go.mod" and re.search(r"(?m)^module\s+\S+", text):
+            technologies.append("Go")
+        elif name in {"build.gradle", "build.gradle.kts"}:
+            technologies.append("Gradle")
+        elif name == "pom.xml" or name.endswith(".csproj"):
+            root = ElementTree.fromstring(text, forbid_dtd=True, forbid_entities=True, forbid_external=True)
+            if root.tag.rsplit("}", 1)[-1].lower() == "project":
+                technologies.append("Maven" if name == "pom.xml" else ".NET")
+    except (ValueError, TypeError, AttributeError, ElementTree.ParseError, DefusedXmlException):
+        return Analysis(result.parser, gaps=["TECHNOLOGY_MANIFEST_INVALID"])
+    for technology in sorted(set(technologies)):
+        item = Entity("technology_manifest", f"{path}#{technology}", technology,
+                      Proof({"line_start": 1, "line_end": text.count("\n")+1}, f"{name} · {technology}"),
+                      {"technology": technology}, "CANDIDATE")
+        result.entities.append(item)
+    if not result.entities:
+        result.gaps.append("TECHNOLOGY_MANIFEST_UNRESOLVED")
     return result

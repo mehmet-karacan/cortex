@@ -1,7 +1,8 @@
 """Snapshot'tan yerel ve etkin olmayan paket üretir."""
 import os
+import sqlite3
 import tempfile
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
@@ -12,7 +13,7 @@ from apps.management.cache import ParserCache
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.models import ModelFault, from_environment
 from apps.management.queue import _event, job_key
-from apps.management.registry import now, transaction, verify_project
+from apps.management.registry import ACTIVE_SOURCE, now, transaction, verify_project
 from apps.management.settings import resolve
 from apps.management.snapshots import freeze
 from packages.compiler.build import Source, build_package
@@ -77,14 +78,14 @@ def _acquire(root, row, profile):
     return row["upload_checksum"], files
 
 
-def queue_build(queue, principal, project, source_ids, mode, request_key=None):
+def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes):
     with transaction(queue.path) as db:
-        verify_project(db, project, principal.projects)
+        verify_project(db, project, project_codes)
         if not 1 <= len(source_ids) <= 512:
             raise ValueError("BUILD_SOURCE_LIMIT")
         sources = []
         for identifier in sorted(source_ids):
-            row = db.execute("SELECT id,resource_version,kind FROM source_config WHERE id=? AND project_id=?",
+            row = db.execute(f"SELECT id,resource_version,kind FROM source_config s WHERE id=? AND project_id=? AND {ACTIVE_SOURCE}",
                              (identifier, project)).fetchone()
             if row is None:
                 raise PermissionError("SOURCE_PROJECT_MISMATCH")
@@ -107,7 +108,7 @@ def queue_build(queue, principal, project, source_ids, mode, request_key=None):
         db.execute(
             "INSERT INTO job (id,project_id,idempotency_key,status,stage,created_by,created_at,updated_by,updated_at) "
             "VALUES (?,?,?,'QUEUED','snapshot',?,?,?,?)",
-            (job, project, identity(fingerprint, job), principal.subject, stamp, principal.subject, stamp),
+            (job, project, identity(fingerprint, job), actor, stamp, actor, stamp),
         )
         db.execute(
             "INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
@@ -132,7 +133,7 @@ def _acquire_snapshot(queue, root, lease, stopped):
             row = db.execute(
                 "SELECT s.*,r.content_sha256 AS upload_checksum FROM source_config s "
                 "LEFT JOIN import_receipt r ON s.input_handle=r.id AND r.status='VALIDATED' AND r.project_id=s.project_id "
-                "WHERE s.id=? AND s.project_id=?", (source_id, project),
+                f"WHERE s.id=? AND s.project_id=? AND {ACTIVE_SOURCE}", (source_id, project),
             ).fetchone()
             if row is None:
                 raise ValueError("SOURCE_PROJECT_MISMATCH")
@@ -171,7 +172,8 @@ def _acquire_snapshot(queue, root, lease, stopped):
                 raise ValueError("SOURCE_CHANGED")
         source_index = identity([(key, rc[0], inventory_hash(rc[1])) for key, rc in sorted(acquisitions.items())])
         plan = {"source_index": source_index, "fingerprint": fingerprint, "expected": selection["expected"],
-                "required": {row["id"]: bool(row["required_for_publish"]) for row in records}}
+                "required": {row["id"]: bool(row["required_for_publish"]) for row in records},
+                "versions": {row["id"]: row["resource_version"] for row in records}}
         namespaces = {row["id"]: namespace for row in records
                       if (namespace := parse_json(row["config_json"]).get("binding_namespace"))}
         if namespaces:
@@ -188,6 +190,58 @@ def _acquire_snapshot(queue, root, lease, stopped):
         db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,finished_at=? WHERE id=?",
                    (snapshot, stamp, intake["id"]))
         _event(db, lease.job, "progress", stamp, intake["id"], code="SNAPSHOT_READY")
+
+
+def source_revision(row, profile=None):
+    if row["kind"] == "git":
+        if profile is None:
+            raise ValueError("CONNECTION_PROJECT_MISMATCH")
+        with load_bitbucket(profile) as source:
+            return source.pin(row["repository_ref"], row["default_branch"])
+    if row["upload_checksum"] is None:
+        raise ValueError("SOURCE_IMPORT_UNAVAILABLE")
+    return row["upload_checksum"]
+
+
+def poll_sources(queue, workspace):
+    """Parolaları saklamadan gözlenen değişiklikleri proje başına bir işe dönüştürür."""
+    with closing(sqlite3.connect(queue.path)) as db:
+        db.row_factory = sqlite3.Row
+        projects = db.execute(f"SELECT DISTINCT p.id,p.code FROM project p JOIN source_config s ON s.project_id=p.id "
+                              f"WHERE s.auto_build=1 AND {ACTIVE_SOURCE} ORDER BY p.code").fetchall()
+        for project, code in projects:
+            rows = db.execute("SELECT s.*,r.content_sha256 AS upload_checksum FROM source_config s "
+                              "LEFT JOIN import_receipt r ON s.input_handle=r.id AND r.project_id=s.project_id AND r.status='VALIDATED' "
+                              f"WHERE s.project_id=? AND {ACTIVE_SOURCE} ORDER BY s.id", (project,)).fetchall()
+            previous = db.execute("SELECT ss.id,ss.config_sha256 FROM source_snapshot ss JOIN job j ON j.source_snapshot_id=ss.id "
+                                  "WHERE ss.project_id=? AND j.status='SUCCEEDED' ORDER BY ss.created_at DESC,ss.id DESC LIMIT 1",
+                                  (project,)).fetchone()
+            old_revisions = dict(db.execute("SELECT source_config_id,revision FROM source_snapshot_item WHERE source_snapshot_id=?",
+                                            (previous[0],))) if previous else {}
+            old_versions = {}
+            if previous:
+                checksum = previous[1]
+                if len(checksum) != 64 or any(char not in "0123456789abcdef" for char in checksum):
+                    continue
+                plan = parse_json((workspace / "snapshot-policies" / f"{checksum}.json").read_bytes())
+                if identity(plan) != checksum:
+                    continue
+                old_versions = plan.get("versions", {})
+            observed = {}
+            for row in rows:
+                profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
+                                     (row["connection_profile_id"], project)).fetchone() if row["kind"] == "git" else None
+                try:
+                    observed[row["id"]] = source_revision(row, profile)
+                except (ValueError, OSError):
+                    break
+            if not rows or len(observed) != len(rows):
+                continue
+            versions = {row["id"]: row["resource_version"] for row in rows}
+            if old_revisions != observed or old_versions and versions != old_versions:
+                key = identity("auto-build", project, previous[0] if previous else None, observed, versions)
+                queue_build(queue, project, list(observed), "reuse_validated_cache", key,
+                            actor="cortex-source-poll", project_codes={code})
 
 
 def worker_build(queue, root, lease, cancelled):
@@ -258,7 +312,8 @@ def worker_build(queue, root, lease, cancelled):
         cache = ParserCache(queue.path, root / "parser-cache", state["project_id"], dependencies)
     package = str(uuid4())
     destination = root / "packages" / package
-    progress_codes = {"parse": "PARSE_STARTED", "index": "INDEX_STARTED", "validate": "VALIDATION_STARTED"}
+    progress_codes = {"parse": "PARSE_STARTED", "resolve": "RESOLUTION_STARTED", "index": "INDEX_STARTED",
+                      "validate": "VALIDATION_STARTED"}
     try:
         policy = BuildPolicy.environment()
         if policy:

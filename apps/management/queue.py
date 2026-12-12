@@ -26,6 +26,7 @@ PROGRESS_MESSAGES = {
     "SOURCE_READY": "Kaynak dosyaları envantere alındı.",
     "SNAPSHOT_READY": "Kaynakların sabit kopyası hazır.",
     "PARSE_STARTED": "Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.",
+    "RESOLUTION_STARTED": "Proje kaynaklarındaki nesne bağlantıları çözümleniyor.",
     "INDEX_STARTED": "Metin arama indeksi oluşturuluyor.",
     "VALIDATION_STARTED": "Paket bütünlüğü ve kanıt bağlantıları doğrulanıyor.",
     "PACKAGE_READY": "Aday bilgi paketi kaydedildi.",

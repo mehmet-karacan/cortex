@@ -1,11 +1,14 @@
-"""ODI 11g nesneleri ve export'ta açıkça belirtilen ilişkiler."""
+"""ODI export sürümüne göre nesneler ve açık native ilişkiler."""
 import io
+import logging
 import re
 import xml.etree.ElementTree as XML
 from collections import Counter
 
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
+from sqlglot import exp, parse_one
+from sqlglot.errors import SqlglotError
 
 from packages.compiler.ingest import SIGNATURE
 from packages.compiler.model import Analysis, Entity, Proof, Reference
@@ -19,7 +22,7 @@ SPECS = {
     "SnpStep": (("IPackage", "IStep"), "odi_step", "StepName"),
     "SnpScen": (("ScenNo",), "odi_scenario", "ScenName"),
     "SnpScenStep": (("ScenNo", "Nno"), "odi_step", "StepName"),
-    "SnpScenTask": (("ScenNo", "Nno", "ScenTaskNo"), None, None),
+    "SnpScenTask": (("ScenNo", "Nno", "ScenTaskNo"), "odi_task", "TaskName1"),
     "SnpVar": (("IVar",), "odi_variable", "VarName"),
     "SnpDataSet": (("IDataSet",), None, None),
     "SnpSourceTab": (("ISourceTab",), None, None),
@@ -28,10 +31,33 @@ SPECS = {
     "SnpTxtHeader": (("ITxt",), None, None),
     "SnpJoin": (("IJoin",), None, None),
     "SnpJoinCol": (("IJoin", "Pos"), None, None),
+    "SnpTrt": (("ITrt",), "odi_procedure", "TrtName"),
+    "SnpLineTrt": (("ITrt", "OrdTrt"), "odi_procedure_step", "SqlName"),
+    "SnpContext": (("IContext",), "odi_context", "ContextName"),
+    "SnpLschema": (("ILschema",), "odi_logical_schema", "LschemaName"),
+    "SnpPschema": (("IPschema",), "odi_physical_schema", "SchemaName"),
+    "SnpPschemaCont": (("IContext", "ILschema"), "odi_schema_binding", None),
+    "SnpConnect": (("IConnect",), "odi_connection", "ConName"),
+    "SnpAgent": (("IAgent",), "odi_agent", "AgentName"),
+    "SnpLagent": (("ILagent",), "odi_logical_agent", "LagentName"),
+    "SnpAllocAgent": (("IContext", "ILagent"), "odi_agent_binding", None),
 }
+SPECS_12 = SPECS | {
+    "SnpMapping": (("IMapping",), "odi_mapping", "Name"),
+    "SnpMapComp": (("IMapComp",), "odi_mapping_component", "Name"),
+    "SnpMapCp": (("IMapCp",), "odi_connector_port", "Name"),
+    "SnpMapConn": (("IMapConn",), "odi_connector", "Name"),
+    "SnpMapAttr": (("IMapAttr",), "odi_mapping_attribute", "Name"),
+    "SnpMapExpr": (("IMapExpr",), "odi_expression", None),
+}
+LEGACY_ONLY = {"SnpPop", "SnpSourceTab", "SnpDataSet", "SnpPopCol", "SnpPopMapping"}
 NUMBERS = {"ITable", "IDataSet", "IPop", "IPackage", "ScenNo", "OkNextStep", "KoNextStep",
-           "ICol", "IPopCol", "ISourceTab", "ITxtMap", "ITableFk", "ITablePk", "IColFk", "IColPk"}
+           "ICol", "IPopCol", "ISourceTab", "ITxtMap", "ITableFk", "ITablePk", "IColFk", "IColPk",
+           "IConnect", "IContext", "ILschema", "IPschema", "IAgent", "ILagent", "ITrt", "DefITxt", "ColITxt",
+           "IOwnerMapping", "IOwnerMapComp", "IOwnerMapCp", "IStartMapCp", "IEndMapCp", "IOwnerMapAttr"}
 NUMERIC = re.compile(r"[0-9]{1,18}")
+TEXT_FIELDS = {"SnpTxtHeader": "Txt", "SnpMapExpr": "Txt"}
+logging.getLogger("sqlglot").disabled = True
 
 
 class UnsupportedOdiVersion(ValueError):
@@ -39,9 +65,35 @@ class UnsupportedOdiVersion(ValueError):
         super().__init__("ODI_VERSION_UNSUPPORTED")
 
 
+def _profile(node):
+    version, repository = node.get("OdiVersion"), node.get("RepositoryVersion")
+    if (version is None or version.startswith("11.")) and (repository is None or repository.startswith("04.")):
+        return "11g", SPECS
+    if version and repository and re.fullmatch(r"12\.2\.1(?:\.[0-9]+)*", version) and repository.startswith("05.02."):
+        return "12c", SPECS_12
+    raise UnsupportedOdiVersion()
+
+
+def _safe_expression(text):
+    if not 1 <= len(text) <= 2000 or not re.fullmatch(r"[A-Za-z0-9_.$#\s,+*/%<>=!?()'\"|:-]+", text):
+        return None
+    if SIGNATURE.search(text) or any(token in text for token in ("--", "/*", "://", "@", "<%")):
+        return None
+    try:
+        parsed = parse_one(text, read="oracle")
+        if isinstance(parsed, (exp.Command, exp.DDL, exp.Transaction)):
+            return None
+        safe = parsed.transform(lambda node: exp.Placeholder() if isinstance(node, exp.Literal) else node)
+        normalized = safe.sql(dialect="oracle")
+        return normalized if len(normalized) <= 2000 and not SIGNATURE.search(normalized) else None
+    except (SqlglotError, RecursionError, TypeError, ValueError, AttributeError):
+        return None
+
+
 def _collect(source):
     rows, duplicate, stack = {}, set(), []
     count = 0
+    profile, specs = "11g", SPECS
     for event, node in ElementTree.iterparse(
         source, events=("start", "end"), forbid_dtd=True, forbid_entities=True, forbid_external=True,
     ):
@@ -50,24 +102,27 @@ def _collect(source):
             if count > 3_000_000 or len(stack) > 48:
                 raise ValueError("ODI_RESOURCE_LIMIT")
             if node.tag == "Admin" and len(stack) == 1:
-                odi_version = node.get("OdiVersion")
-                repository_version = node.get("RepositoryVersion")
-                if (odi_version is not None and not odi_version.startswith("11.")) or (
-                    repository_version is not None and not repository_version.startswith("04.")
-                ):
+                declared, cfg = _profile(node)
+                if rows and declared != profile:
                     raise UnsupportedOdiVersion()
+                profile, specs = declared, cfg
             stack.append(node)
             continue
         stack.pop()
         if node.tag != "Object":
             continue
         kind = node.get("class", "").rsplit(".", 1)[-1]
-        if kind in SPECS:
-            keys, role, label_field = SPECS[kind]
+        if profile == "12c" and kind in LEGACY_ONLY:
+            raise UnsupportedOdiVersion()
+        if kind in specs:
+            keys, _role, label_field = specs[kind]
             fields = {}
             selected = set(keys) | NUMBERS | ({label_field} if label_field else set())
+            text_field = TEXT_FIELDS.get(kind)
             for field in node.findall("Field"):
                 name = field.get("name")
+                if name == text_field and (safe := _safe_expression((field.text or "").strip())):
+                    fields[name] = safe
                 if name in selected:
                     text = (field.text or "").strip()
                     if NUMERIC.fullmatch(text):
@@ -85,14 +140,14 @@ def _collect(source):
         node.clear()
     for key in duplicate:
         rows.pop(key)
-    return rows, len(duplicate)
+    return profile, rows, len(duplicate)
 
 
 def analyze_stream(source):
     result = Analysis("odi-11g-v1")
     counters = Counter()
     try:
-        records, duplicates = _collect(source)
+        profile, records, duplicates = _collect(source)
     except UnsupportedOdiVersion as exc:
         result.gaps.append(str(exc))
         return result, counters
@@ -102,6 +157,8 @@ def analyze_stream(source):
     if duplicates:
         result.gaps.append("ODI_DUPLICATE_IDENTITIES")
     entities = {}
+    specs = SPECS_12 if profile == "12c" else SPECS
+    result.parser = f"odi-{profile}-v2"
 
     def proof(key, excerpt, field=None):
         locator = {"xml_class": key[0], "native_key": list(key[1:])}
@@ -110,22 +167,23 @@ def analyze_stream(source):
         return Proof(locator, excerpt)
 
     for key, fields in records.items():
-        kind, label_field = SPECS[key[0]][1:]
+        kind, label_field = specs[key[0]][1:]
         if not kind:
             continue
         name = ".".join(key)
         display = fields.get(label_field) or name
-        entity = Entity(kind, name, display, proof(key, f"{name} {display}"))
+        snippet = fields.get("Txt") if key[0] == "SnpMapExpr" else None
+        entity = Entity(kind, name, display, proof(key, snippet or f"{name} {display}", "Txt" if snippet else None))
         entities[key] = entity
         result.entities.append(entity)
 
-    def link(reference, origin, target, relation, field):
+    def link(reference, origin, target, relation, field, source_excerpt=None):
         if origin not in entities or target not in entities:
             counters["unresolved"] += 1
             return
         first, second = entities[origin], entities[target]
         result.relations.append(Reference(
-            first.key, second.key, relation, proof(reference, f"{first.name} → {second.name}", field)
+            first.key, second.key, relation, proof(reference, source_excerpt or f"{first.name} → {second.name}", field)
         ))
         counters[field] += 1
 
@@ -145,6 +203,43 @@ def analyze_stream(source):
                 target = fields.get(field)
                 if target not in {None, "0"}:
                     link(key, key, (kind, key[1], target), "routes_to", f"{kind}.{field}")
+        elif kind == "SnpScenTask":
+            link(key, ("SnpScenStep", *key[1:3]), key, "contains", "Parent")
+        elif kind == "SnpLineTrt":
+            link(key, ("SnpTrt", key[1]), key, "contains", "ITrt")
+            for text_field in ("DefITxt", "ColITxt"):
+                text_key = ("SnpTxtHeader", fields.get(text_field))
+                if expression := records.get(text_key, {}).get("Txt"):
+                    step = entities[key]
+                    identifier = ("odi_expression", f"{step.name}.{text_field}")
+                    detail = Entity(*identifier, text_field, proof(text_key, expression, "Txt"))
+                    result.entities.append(detail)
+                    result.relations.append(Reference(step.key, detail.key, "contains", proof(key, expression, text_field)))
+        elif kind in {"SnpPschemaCont", "SnpAllocAgent"}:
+            schema = kind == "SnpPschemaCont"
+            logical, physical = ("SnpLschema", "SnpPschema") if schema else ("SnpLagent", "SnpAgent")
+            link(key, ("SnpContext", key[1]), key, "contains", "IContext")
+            link(key, (logical, key[2]), key, "maps_to", "Logical")
+            link(key, key, (physical, fields.get("IPschema" if schema else "IAgent")), "maps_to", "Physical")
+        elif kind == "SnpPschema":
+            link(key, key, ("SnpConnect", fields.get("IConnect")), "depends_on", "IConnect")
+        elif profile == "12c" and kind == "SnpMapComp":
+            link(key, ("SnpMapping", fields.get("IOwnerMapping")), key, "contains", "IOwnerMapping")
+        elif profile == "12c" and kind == "SnpMapCp":
+            link(key, ("SnpMapComp", fields.get("IOwnerMapComp")), key, "contains", "IOwnerMapComp")
+        elif profile == "12c" and kind == "SnpMapAttr":
+            link(key, ("SnpMapCp", fields.get("IOwnerMapCp")), key, "contains", "IOwnerMapCp")
+        elif profile == "12c" and kind == "SnpMapExpr" and fields.get("IOwnerMapAttr") not in {None, "0"}:
+            link(key, ("SnpMapAttr", fields["IOwnerMapAttr"]), key, "maps_to", "IOwnerMapAttr")
+        elif profile == "12c" and kind == "SnpMapConn":
+            owner = fields.get("IOwnerMapping")
+            start, end = (("SnpMapCp", fields.get(field)) for field in ("IStartMapCp", "IEndMapCp"))
+            parents = [records.get(("SnpMapComp", records.get(port, {}).get("IOwnerMapComp")), {}) for port in (start, end)]
+            if owner and all(parent.get("IOwnerMapping") == owner for parent in parents):
+                link(key, start, end, "maps_to", "IStartMapCp/IEndMapCp")
+                link(key, ("SnpMapping", owner), key, "contains", "IOwnerMapping")
+            else:
+                counters["unresolved"] += 1
         elif kind == "SnpPopMapping":
             target = records.get(("SnpPopCol", fields.get("IPopCol")), {})
             dataset = records.get(("SnpDataSet", fields.get("IDataSet")), {})
@@ -155,7 +250,8 @@ def analyze_stream(source):
                 and interface.get("ITable") == column.get("ITable")
                 and ("SnpTxtHeader", fields.get("ITxtMap")) in records
             ):
-                link(key, ("SnpPop", target.get("IPop")), ("SnpCol", target.get("ICol")), "maps_to", "ITxtMap")
+                expression = records[("SnpTxtHeader", fields["ITxtMap"])].get("Txt")
+                link(key, ("SnpPop", target.get("IPop")), ("SnpCol", target.get("ICol")), "maps_to", "ITxtMap", expression)
             elif fields.get("ITxtMap") not in {None, "0"}:
                 counters["unresolved"] += 1
         elif kind == "SnpJoin":
@@ -174,6 +270,8 @@ def analyze_stream(source):
         result.gaps.append("ODI_REFERENCES_UNRESOLVED")
     if any(key[0] == "SnpPopMapping" for key in records):
         result.gaps.append("ODI_EXPRESSION_LINEAGE_UNRESOLVED")
+    if profile == "12c":
+        result.gaps.append("ODI_12C_PHYSICAL_LINEAGE_UNRESOLVED")
     return result, counters
 
 
@@ -184,7 +282,7 @@ def analyze_odi(text):
 def sanitize_odi(data):
     """Ham export'tan yalnız kayıtlı yapısal alanları saklar."""
     try:
-        rows, duplicates = _collect(io.BytesIO(data))
+        profile, rows, duplicates = _collect(io.BytesIO(data))
         if not rows or duplicates:
             raise ValueError
     except UnsupportedOdiVersion:
@@ -192,6 +290,8 @@ def sanitize_odi(data):
     except (ElementTree.ParseError, DefusedXmlException, LookupError, ValueError):
         raise ValueError("ODI_PARSE_REJECTED") from None
     document = XML.Element("SunopsisExport")
+    if profile == "12c":
+        XML.SubElement(document, "Admin", {"OdiVersion": "12.2.1", "RepositoryVersion": "05.02.02.09"})
     for record, fields in sorted(rows.items()):
         element = XML.SubElement(document, "Object", {"class": record[0]})
         for name, value in sorted(fields.items()):

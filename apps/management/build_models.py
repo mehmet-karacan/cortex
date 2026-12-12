@@ -10,6 +10,7 @@ from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, Budget, ModelFault
 from apps.management.queue import _event
 from apps.management.registry import transaction
 from packages.compiler.build import _scope
+from packages.compiler.embedding import BUILD_BATCH_SIZE
 from packages.compiler.ingest import SIGNATURE, digest
 from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json
@@ -33,8 +34,8 @@ class BuildPolicy:
         if total is None and attempts is None and revision is None:
             return None
         if (not total or not attempts or not revision or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", revision)
-            or not re.fullmatch(r"[0-9]{1,10}", total) or not re.fullmatch(r"[0-9]{1,4}", attempts)
-            or not 1 <= int(total) <= 1_000_000_000 or not 5 <= int(attempts) <= 4096):
+            or not re.fullmatch(r"[0-9]{1,10}", total) or not re.fullmatch(r"[0-9]{1,5}", attempts)
+            or not 1 <= int(total) <= 1_000_000_000 or not 5 <= int(attempts) <= 20_000):
             raise ModelFault("BUILD_MODEL_POLICY_INVALID")
         return cls(Budget(8192, 1536, int(total), int(attempts)), revision)
 
@@ -145,6 +146,10 @@ class BuildModels:
             (f"kaynak-{index}", proofs, QWEN if index % 2 == 0 else DEEPSEEK)
             for index, (_parser, proofs) in enumerate(eligible[:4])
         ]
+        chunks = database.execute("SELECT count(*) FROM chunk").fetchone()[0]
+        expected_attempts = len(variants) + 2 + (chunks + BUILD_BATCH_SIZE) // BUILD_BATCH_SIZE
+        if expected_attempts > self.policy.budget.attempts:
+            raise ModelFault("BUILD_MODEL_ATTEMPT_PLAN_EXCEEDED")
         candidates = []
         for key, proofs, alias in variants:
             candidate = self._completion("analysis-" + key, "analysis", alias, proofs)

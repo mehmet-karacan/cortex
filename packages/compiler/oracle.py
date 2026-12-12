@@ -47,6 +47,192 @@ def _proof(node, excerpt):
     return Proof({"line_start": line, "line_end": line, "column_end": node.meta["col"]}, excerpt)
 
 
+def _plsql_identifier(token):
+    return token.token_type == TokenType.IDENTIFIER or (
+        token.token_type not in {TokenType.STRING, TokenType.NUMBER, TokenType.RAW_STRING}
+        and SAFE_IDENTIFIER.fullmatch(token.text) is not None
+        and token.text.upper() not in {"AS", "IS", "BEGIN", "END", "CREATE", "PACKAGE", "FUNCTION", "PROCEDURE"}
+    )
+
+
+def _native_name(tokens, start):
+    position, parts = start, []
+    while position < len(tokens) and _plsql_identifier(tokens[position]):
+        token = tokens[position]
+        parts.append(normalized(token.text, token.token_type == TokenType.IDENTIFIER))
+        position += 1
+        if position >= len(tokens) or tokens[position].token_type != TokenType.DOT:
+            return ".".join(parts), position
+        position += 1
+    return None, position
+
+
+def _routine_parameters(tokens, position):
+    if position >= len(tokens) or tokens[position].token_type != TokenType.L_PAREN:
+        return [], position
+    position += 1
+    groups, current, depth = [], [], 1
+    while position < len(tokens):
+        token = tokens[position]
+        position += 1
+        if token.token_type == TokenType.L_PAREN:
+            depth += 1
+        elif token.token_type == TokenType.R_PAREN:
+            depth -= 1
+        if depth == 0 or token.token_type == TokenType.COMMA and depth == 1:
+            if current:
+                groups.append(current)
+            current = []
+        else:
+            current.append(token)
+        if depth == 0:
+            break
+    if depth:
+        raise ValueError("ORACLE_SIGNATURE_UNRESOLVED")
+    parameters = []
+    for group in groups:
+        if not _plsql_identifier(group[0]):
+            raise ValueError("ORACLE_SIGNATURE_UNRESOLVED")
+        name = normalized(group[0].text, group[0].token_type == TokenType.IDENTIFIER)
+        mode, dtype = [], []
+        for token in group[1:]:
+            if token.token_type == TokenType.DEFAULT or token.text == ":=":
+                break
+            if not dtype and token.text.upper() in {"IN", "OUT", "NOCOPY"}:
+                mode.append(token.text.upper())
+            elif token.token_type not in {TokenType.L_PAREN, TokenType.R_PAREN, TokenType.STRING, TokenType.SEMICOLON}:
+                if not re.fullmatch(r'[A-Za-z0-9_$#%.,"]{1,128}', token.text):
+                    raise ValueError("ORACLE_SIGNATURE_UNRESOLVED")
+                dtype.append(token.text if token.token_type == TokenType.IDENTIFIER else token.text.upper())
+        if not dtype:
+            raise ValueError("ORACLE_SIGNATURE_UNRESOLVED")
+        parameters.append({"name": name, "mode": " ".join(mode) or "IN", "type": " ".join(dtype)})
+    return parameters, position
+
+
+def _sql_dependencies(statement, owner, source_token, result):
+    if not isinstance(statement, (exp.Select, exp.Insert, exp.Update, exp.Delete, exp.Merge)):
+        return
+    write = statement.this if isinstance(statement, (exp.Insert, exp.Update, exp.Delete, exp.Merge)) else None
+    insert_columns = []
+    if isinstance(write, exp.Schema):
+        insert_columns = [identifier(column) for column in write.expressions if isinstance(column, exp.Identifier)]
+        write = write.this
+    aliases = {cte.alias for cte in statement.find_all(exp.CTE)}
+    for table in statement.find_all(exp.Table):
+        if not table.db and table.name in aliases:
+            continue
+        if not table.db or "@" in table.name:
+            result.gaps.append("ORACLE_NAMESPACE_UNRESOLVED")
+            continue
+        target = table_key(table)
+        relation = "writes" if table is write else "reads"
+        shape = " ".join(insert_columns) if relation == "writes" else ""
+        if isinstance(statement, exp.Insert) and relation == "writes" and not insert_columns:
+            shape = "konumsal INSERT"
+        if relation == "reads" and statement.find(exp.Star):
+            shape = "SELECT *"
+        excerpt = f"{owner.name} {relation} {target} {shape}".strip()
+        proof = Proof({"line_start": source_token.line, "line_end": source_token.line}, excerpt)
+        result.relations.append(Reference(owner.key, ("oracle_object", target), relation, proof, "REFERENCE"))
+
+
+def _plsql_unit(text, tokens, start, kind):
+    result = Analysis("oracle-plsql-v1")
+    try:
+        name, position = _native_name(tokens, start)
+        if not name:
+            raise ValueError("ORACLE_IDENTIFIER_UNSUPPORTED")
+        parameters, position = _routine_parameters(tokens, position)
+    except ValueError as error:
+        return Analysis(result.parser, gaps=[str(error)])
+    line = tokens[start].line
+    part = {"PACKAGE": "spec", "PACKAGE BODY": "body"}.get(kind)
+    signature = f"{name}({','.join(parameter['type'] for parameter in parameters)})" if not part else f"{name}#{part}"
+    root = Entity("package" if part else "routine", signature, name,
+                  Proof({"line_start": line, "line_end": line}, f"{kind} {signature}"),
+                  {"native_name": name, "routine_kind": kind, "parameters": parameters})
+    result.entities.append(root)
+    member = root
+    last = position
+    index = position
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if token.token_type == TokenType.EXECUTE:
+            result.gaps.append("ORACLE_DYNAMIC_SQL_UNRESOLVED")
+        if part and token.token_type in {TokenType.PROCEDURE, TokenType.FUNCTION}:
+            try:
+                routine, end = _native_name(tokens, index)
+                if not routine:
+                    continue
+                args, index = _routine_parameters(tokens, end)
+            except ValueError:
+                result.gaps.append("ORACLE_SIGNATURE_UNRESOLVED")
+                continue
+            native = f"{name}.{routine}"
+            types = ",".join(parameter["type"] for parameter in args)
+            member = Entity("routine", f"{native}({types})#{part}:{token.line}:{token.col}", routine,
+                            Proof({"line_start": token.line, "line_end": token.line}, f"{token.text.upper()} {native}({types})"),
+                            {"native_name": native, "routine_kind": token.text.upper(), "parameters": args},
+                            "VERIFIED" if part == "spec" else "CANDIDATE")
+            result.entities.append(member)
+            result.relations.append(Reference(root.key, member.key, "declares", member.proof))
+            last = index
+        if token.token_type in {TokenType.SELECT, TokenType.INSERT, TokenType.UPDATE, TokenType.DELETE, TokenType.MERGE}:
+            if index - 1 < last:
+                continue
+            end = next((offset for offset in range(index, len(tokens))
+                        if tokens[offset].token_type == TokenType.SEMICOLON), len(tokens))
+            last = end
+            raw = text[token.start:tokens[end-1].end + 1]
+            if "@" in raw:
+                result.gaps.append("ORACLE_DB_LINK_UNRESOLVED")
+                continue
+            try:
+                clauses = parse(raw, read="oracle")
+                if len(clauses) == 1:
+                    _sql_dependencies(clauses[0], member, token, result)
+            except (SqlglotError, RecursionError, ValueError, AttributeError):
+                result.gaps.append("ORACLE_SQL_LINEAGE_UNRESOLVED")
+    if part == "body":
+        result.gaps.append("ORACLE_ROUTINE_BODY_SCOPE_PARTIAL")
+    return result
+
+
+def _plsql(text):
+    if not re.search(r"(?i)\b(?:package|procedure|function)\b", text):
+        return None
+    try:
+        tokens = Dialect.get_or_raise("oracle").tokenize(text)
+    except (SqlglotError, RecursionError, ValueError):
+        return None
+    if not tokens or tokens[0].token_type != TokenType.CREATE:
+        return None
+    start = 1
+    modifiers = {"OR", "REPLACE", "EDITIONABLE", "NONEDITIONABLE"}
+    while start < len(tokens) and tokens[start].text.upper() in modifiers:
+        start += 1
+    if start >= len(tokens) or tokens[start].token_type in {TokenType.STRING, TokenType.IDENTIFIER}:
+        return None
+    kind = tokens[start].text.upper()
+    if kind not in {"PACKAGE", "PROCEDURE", "FUNCTION"}:
+        return None
+    start += 1
+    if kind == "PACKAGE" and start < len(tokens) and tokens[start].text.upper() == "BODY":
+        kind, start = "PACKAGE BODY", start + 1
+    lines = text.splitlines()
+    cutoff = next((index for index, token in enumerate(tokens) if index > start and token.token_type == TokenType.SLASH
+                   and lines[token.line - 1].strip() == "/"),
+                  len(tokens))
+    if not any(token.token_type == TokenType.END for token in tokens[start:cutoff]):
+        return Analysis("oracle-plsql-v1", gaps=["ORACLE_ROUTINE_BODY_UNRESOLVED"])
+    result = _plsql_unit(text, tokens[:cutoff], start, kind)
+    if cutoff + 1 < len(tokens) or sum(token.token_type == TokenType.CREATE for token in tokens) > 1:
+        result.gaps.append("ORACLE_MULTIPLE_UNITS_PARTIAL")
+    return result
+
+
 def _table_elements(tokens):
     prefix = [token.token_type for token in tokens[:4]]
     if prefix[:2] == [TokenType.CREATE, TokenType.TABLE]:
@@ -151,6 +337,8 @@ def analyze_ddl(text):
     if len(text) > 2_000_000:
         result.gaps.append("SQL_RESOURCE_LIMIT")
         return result
+    if plsql := _plsql(text):
+        return plsql
     try:
         try:
             units = parse(text, read="oracle")

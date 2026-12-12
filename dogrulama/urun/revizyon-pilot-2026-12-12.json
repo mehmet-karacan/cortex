@@ -1,0 +1,159 @@
+{
+  "built_at": "2026-12-12T16:06:19.099198+00:00",
+  "scope": "real-local-readonly-snapshots",
+  "projects": {
+    "gpu": {
+      "compiler": "cortex-structural-v5",
+      "counts": {
+        "entity": 52361,
+        "relation": 54389,
+        "evidence": 68795,
+        "source_file": 5773
+      },
+      "exact": {
+        "db": 8,
+        "backend": 8,
+        "frontend": 8
+      },
+      "coverage": {
+        "blocking_issue_count": 5,
+        "expected_source_keys": [
+          "backend",
+          "db",
+          "frontend",
+          "odi",
+          "partner-backend",
+          "partner-ui"
+        ],
+        "known_limitations": [
+          "ADAPTER_UNAVAILABLE",
+          "CODE_SYNTAX_UNRESOLVED",
+          "DEPENDENCY_SCHEMA_UNSUPPORTED",
+          "DEPENDENCY_TARGET_UNRESOLVED",
+          "JAVA_SIGNATURE_UNRESOLVED",
+          "ODI_EXPRESSION_LINEAGE_UNRESOLVED",
+          "ODI_REFERENCES_UNRESOLVED",
+          "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+          "ORACLE_DB_LINK_UNRESOLVED",
+          "ORACLE_DYNAMIC_SQL_UNRESOLVED",
+          "ORACLE_NAMESPACE_UNRESOLVED",
+          "ORACLE_ROUTINE_BODY_SCOPE_PARTIAL",
+          "ORACLE_SQL_LINEAGE_UNRESOLVED",
+          "ORACLE_STATEMENT_UNSUPPORTED",
+          "ORACLE_SYNTAX_UNSUPPORTED",
+          "REFERENCE_UNRESOLVED",
+          "SECRET_EXCLUDED",
+          "SPRING_ROUTE_UNRESOLVED",
+          "WEB_DYNAMIC_HTTP_UNRESOLVED"
+        ],
+        "policy_id": "required-sources-v1",
+        "unresolved_count": 11576
+      },
+      "embedding": false,
+      "sources": {
+        "db": {
+          "git_revision": "da9b8ac06ebece1769e99a2ba39a21d3290d154b",
+          "selected": 3700,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "7d0abed155a39317d308311bad7762b1fdb65c26bee146bf5461166bb92dbd79"
+        },
+        "backend": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 1216,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "659750de90f5af4416540334c2ea42252ddfd48f005b4aa08a4fe4310a09d5b3"
+        },
+        "frontend": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 711,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "3d996f2699f625a28059340d3d54d05facbeba5e16852c4e544c942f86bc6c35"
+        },
+        "partner-backend": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 7,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "03de909975a5dbaf164cdc8f3ce05ec54207a6644250f8af30924626a48bfc5e"
+        },
+        "partner-ui": {
+          "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+          "selected": 138,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "12d858cafd523b3da97d49008aefc98ce09fa890a584661f41a47cee0228888d"
+        },
+        "odi": {
+          "archive_sha256": "b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e"
+        }
+      },
+      "package_manifest_sha256": "c3e24012d8a59136cd0e9dc8564eea79ba93a3162b8d15bf4506bf50865b8c6d",
+      "build_seconds": 34.136,
+      "mcp_wire_tools": 5
+    },
+    "sky": {
+      "compiler": "cortex-structural-v5",
+      "counts": {
+        "entity": 45519,
+        "relation": 42602,
+        "evidence": 45793,
+        "source_file": 8104
+      },
+      "exact": {
+        "db": 8,
+        "backend": 8,
+        "frontend": 8
+      },
+      "coverage": {
+        "blocking_issue_count": 3,
+        "expected_source_keys": [
+          "backend",
+          "db",
+          "frontend"
+        ],
+        "known_limitations": [
+          "ADAPTER_UNAVAILABLE",
+          "DEPENDENCY_SCHEMA_UNSUPPORTED",
+          "DEPENDENCY_TARGET_UNRESOLVED",
+          "JAVA_SIGNATURE_UNRESOLVED",
+          "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+          "ORACLE_DYNAMIC_SQL_UNRESOLVED",
+          "ORACLE_NAMESPACE_UNRESOLVED",
+          "ORACLE_ROUTINE_BODY_SCOPE_PARTIAL",
+          "ORACLE_SQL_LINEAGE_UNRESOLVED",
+          "ORACLE_STATEMENT_UNSUPPORTED",
+          "ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED",
+          "ORACLE_SYNTAX_UNSUPPORTED",
+          "REFERENCE_UNRESOLVED",
+          "SECRET_EXCLUDED",
+          "SPRING_ROUTE_UNRESOLVED",
+          "WEB_DYNAMIC_HTTP_UNRESOLVED"
+        ],
+        "policy_id": "required-sources-v1",
+        "unresolved_count": 24997
+      },
+      "embedding": false,
+      "sources": {
+        "db": {
+          "git_revision": "9891bd89ea2ea780103e6fcb56a3f29f00e40232",
+          "selected": 6372,
+          "excluded_name_collisions": 26,
+          "archive_sha256": "f2c178a387ac3fb89d79cd252aafd20b3ce7de1c80a012cf8775ace72ca0836f"
+        },
+        "backend": {
+          "git_revision": "1ab7f2304a90869bea4c28cdaec6756f98a9b8c8",
+          "selected": 1496,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "c9464d04377d2cefd750658920d7e33e795b03585107f0bd51fe6d06077d4601"
+        },
+        "frontend": {
+          "git_revision": "3b47d079f686168b194302aa3595440b5fa8ac72",
+          "selected": 262,
+          "excluded_name_collisions": 0,
+          "archive_sha256": "43f822adbeb0967d61147895199439fe674e9b01863e6c786364b570fa243120"
+        }
+      },
+      "package_manifest_sha256": "ba12a2d25dabdb31f2cac680da47eab8cd8719550cd54cca7803771358afa466",
+      "build_seconds": 28.366,
+      "mcp_wire_tools": 5
+    }
+  }
+}

@@ -164,7 +164,7 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
     ).fetchone()
     input_price, output_price, _cache_price = PRICE[alias]
     reservation = budget.input_tokens * input_price + budget.output_tokens * output_price
-    if (not 1 <= budget.attempts <= 4096 or wire_bytes > budget.input_tokens or cost + reservation > budget.nano_usd
+    if (not 1 <= budget.attempts <= 20_000 or wire_bytes > budget.input_tokens or cost + reservation > budget.nano_usd
         or attempt > 3 or consumed >= budget.attempts):
         raise ModelFault("BUDGET_EXCEEDED")
     call, price, stamp = str(uuid4()), str(uuid4()), now()

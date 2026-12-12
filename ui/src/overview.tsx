@@ -9,9 +9,10 @@ type Source = { source_key: string; component_id: string; kind: string; status: 
   parsed_files: number; unresolved_count: number | null }
 type Kind = { component_id: string; kind: string; count: number }
 type Technology = { component_id: string; language: string; parser: string; count: number }
+type Declaration = { component_id: string; technology: string; count: number }
 type Link = { origin: string; target: string; kind: string; verification_status: string; count: number }
-type OverviewData = { data_status: string; active_available: boolean; updated_at?: string;
-  sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; links?: Link[] }
+type OverviewData = { data_status: string; active_available: boolean; updated_at?: string; sources_changed?: boolean;
+  sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
 
 const number = new Intl.NumberFormat('tr-TR')
 const captions: Record<string, string> = {
@@ -42,7 +43,7 @@ export function Overview({ project, showSources, showJobs, discover }: { project
         <Button type="primary" onClick={showJobs}>Derlemeleri Aç</Button></div>
     </Empty>
   </section>
-  const { sources = [], kinds = [], technologies = [], links = [] } = record
+  const { sources = [], kinds = [], technologies = [], declared_technologies: declarations = [], links = [] } = record
   const components = [...new Set(sources.map(source => source.component_id))]
   const focused = selection || components[0]
   const sourceDetails = sources.filter(source => source.component_id === focused)
@@ -80,6 +81,8 @@ export function Overview({ project, showSources, showJobs, discover }: { project
             icon={<ArrowUpRight size={15} />}>Bilgi Keşfinde Aç</Button></div>
           <p className="muted">{technologies.filter(row => row.component_id === focused && row.language)
             .map(row => `${row.language} · ${row.parser === 'none' ? 'Ayrıştırıcı yok' : row.parser}`).join(' / ') || 'Teknoloji belirlenemedi.'}</p>
+          {declarations.some(row => row.component_id === focused) && <p className="muted">Manifestte belirtilenler{' '}
+            {declarations.filter(row => row.component_id === focused).map(row => row.technology).join(', ')}</p>}
           <div className="component-buttons">{kinds.filter(row => row.component_id === focused).map(row =>
             <button type="button" key={row.kind} onClick={() => discover(focused, row.kind)}>
               {objectLabel(row.kind)} <b>{number.format(row.count)}</b>
@@ -123,6 +126,7 @@ export function Overview({ project, showSources, showJobs, discover }: { project
         <h2 id="readiness">Paket Durumu</h2>
         <p><Semantic field="packages" label={record.data_status === 'candidate' ? 'Aday Paket' : 'Etkin Paket'} /></p>
         {record.updated_at && <p className="muted">{formatDateTime(record.updated_at)}</p>}
+        {record.sources_changed && <Alert type="warning" title="Kaynak tanımları değişti. Yeni derleme gerekli." />}
         {record.data_status === 'candidate' && <p>{record.active_available ? 'Etkin paket de mevcut.' : 'Etkin paket bulunamadı.'}</p>}
         <Button onClick={showJobs}>Derlemeleri Aç</Button>
       </section>

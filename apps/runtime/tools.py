@@ -174,10 +174,13 @@ class Tools:
                 raise ToolFault("NOT_FOUND_OR_FORBIDDEN")
             item = entity_item(catalog, row)
             attributes = [{"name": key, "value": row[key]} for key in ("component_id", "language")]
-            result["data"] = {"entity": item | dict(attributes=attributes, summary=None, summary_evidence_ids=[])}
+            summary, summary_proofs = catalog.candidate_summary(row["id"])
+            result["data"] = {"entity": item | dict(attributes=attributes,
+                summary=("Aday model açıklaması. " + summary)[:2000] if summary else None, summary_evidence_ids=summary_proofs)}
             if "catalog:source.read" in scopes:
+                identifiers = list(dict.fromkeys([*item["evidence_ids"], *summary_proofs]))
                 result["evidence"] = [proof_item(proof, 2000) for proof in
-                                      catalog.evidence(item["evidence_ids"][:args.get("max_evidence", 4)])]
+                                      catalog.evidence(identifiers[:args.get("max_evidence", 4)])]
         elif name == "get_relations":
             graph = catalog.relations(args["entity_id"], args.get("direction", "outgoing"), args.get("depth", 1),
                                       args.get("verification_statuses", ["VERIFIED"]), args.get("relation_kinds"),

@@ -9,6 +9,8 @@ from apps.management.settings import secret_name
 
 REPO = re.compile(r"[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_.-]{1,128}")
 KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+PROJECT_CODE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+ACTIVE_SOURCE = "COALESCE(json_extract(s.config_json,'$.removed'),0)=0"
 CREDENTIAL = {
     "user_password": "BITBUCKET_PASSWORD", "user_token": "BITBUCKET_TOKEN",
     "repository_token": "BITBUCKET_TOKEN", "project_token": "BITBUCKET_TOKEN",
@@ -41,7 +43,7 @@ def verify_project(database, project_id, project_codes):
 
 
 def new_project(database, code, label, actor, project_codes):
-    if code not in {"gpu", "sky"} or code not in project_codes:
+    if not PROJECT_CODE.fullmatch(code) or code not in project_codes:
         raise PermissionError("PROJECT_SCOPE_MISMATCH")
     project_id, timestamp = str(uuid4()), now()
     database.execute(

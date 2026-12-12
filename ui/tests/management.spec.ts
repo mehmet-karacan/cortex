@@ -116,6 +116,23 @@ test('Ana İçeriğe Geç seçili ekranda odağı taşır', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Kaynaklar', exact: true })).toBeVisible()
 })
 
+test('yetkili proje ayarlardan eklenir ve tek proje seçicide açılır', async ({ page }) => {
+  await page.goto('/#settings')
+  await page.getByRole('button', { name: 'Proje Ekle' }).click()
+  const form = page.getByRole('dialog', { name: 'Proje Ekle' })
+  await form.getByLabel('Proje Adı').fill('Deneme Projesi')
+  await form.getByLabel('Yetkili Proje Kodu').fill('sandbox')
+  await form.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Proje Seç' })).toHaveCount(1)
+  await expect(page.getByText('Deneme Projesi', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Projeyi Düzenle' }).click()
+  const edit = page.getByRole('dialog', { name: 'Projeyi Düzenle' })
+  await edit.getByLabel('Proje Adı').fill('Yeni Deneme Projesi')
+  await edit.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText('Yeni Deneme Projesi', { exact: true })).toBeVisible()
+})
+
 test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişilebilir kalır', async ({ page }) => {
   test.setTimeout(90_000)
   const screens = ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']

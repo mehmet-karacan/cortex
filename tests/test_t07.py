@@ -1,9 +1,11 @@
 import unittest
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
-from packages.compiler.build import Source, build_package
+from packages.compiler.build import Source, analyze, build_package
 from packages.compiler.ingest import Limits, file_status, inspect
 from packages.compiler.source_code import analyze_source
 from packages.knowledge import open_package
@@ -100,3 +102,17 @@ class CodeTests(unittest.TestCase):
         self.assertIn(("go", "none"), {(item["language"], item["parser"]) for item in inventory["technologies"]})
         self.assertEqual(inventory["sources"][0]["status"], "PARTIAL")
         self.assertIn("consumes_api", {item["kind"] for item in inventory["links"]})
+
+    def test_docx_extracts_body_and_table_without_opening_external_relationships(self):
+        document = BytesIO()
+        with ZipFile(document, "w") as archive:
+            archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:body><w:p><w:r><w:t>Başlangıç</w:t></w:r></w:p>'
+                             '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Tablo kanıtı</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+                             '</w:body></w:document>')
+            archive.writestr("word/_rels/document.xml.rels", '<Relationship TargetMode="External" Target="https://never.example.test"/>')
+        inspected = inspect("documentation.docx", document.getvalue(), Limits())
+        analysis = analyze(inspected, "document")
+        self.assertEqual([row.proof.excerpt for row in analysis.entities], ["Başlangıç", "Tablo kanıtı"])
+        self.assertEqual(analysis.entities[1].proof.locator["xml_path"], "/document/body//p[2]")
+        self.assertNotIn("never.example.test", inspected.text)

@@ -8,6 +8,8 @@ Koşum Windows x64, Python 3.13.17, SQLite 3.50.4, Node 24.22.3 ve yerel Microso
 
 ## G01–G13 kabul kaydı
 
+Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.
+
 | Kapı | Sonuç | Kanıt ve sınır |
 |---|---|---|
 | G01 | Yerel PASS | Manifest, DB şeması, hash, FK, FTS, scope ve evidence denetimleri `test_t01`, `test_t08`, `test_t12`, `test_t14` ile çalıştı. |
@@ -23,6 +25,40 @@ Koşum Windows x64, Python 3.13.17, SQLite 3.50.4, Node 24.22.3 ve yerel Microso
 | G11 | Yerel PASS | Edge'de yedi ekran, üstte tek proje seçimi, sade kaynak formu, tablo görünümü, dört audit alanı, modal Escape, klavye ile filtre ve 320 px taşma kontrolü. Kurum tarayıcı matrisi ve tam erişilebilirlik değerlendirmesi açık. |
 | G12 | LiteLLM PASS / diğerleri açık | Yönetim ve sorgu smoke 6/6 PASS. Windows Git üzerinden SKY `master` dalları okundu. Cortex Bitbucket bağlantı profili ve kurum SSO yetkileri ayrı doğrulama gerektiriyor. |
 | G13 | Yerel PASS / kurum NOT_RUN | İmzalı sentetik release eşleşmesi, yanlış proje, eksik kaynak, yanlış release, pointer hatası ve aynı içeriği güvenle tekrar deneme. Kurum release makbuzu, gerçek runtime receipt ve PROD doğrulaması açık. |
+
+## Bütünleşik revizyon · 12.12.2026
+
+| Proje | Dosya | Nesne | İlişki | Tam ad ve kaynak kanıtı | MCP HTTP | Kapsam engeli |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU | 5.773 | 52.361 | 54.389 | 24/24 | 5/5 | 5 |
+| SKY | 8.104 | 45.519 | 42.602 | 24/24 | 5/5 | 3 |
+
+Gerçek kaynakların yerel Git commit arşivlerinden alındığı yapısal koşum GPU için 34,136, SKY için 28,366 saniye sürdü. GPU’ya 11g Smart Export dahil edildi. Paketler ayrı kaldı ve izole MCP ortamında aday olarak okundu. Paket kapsamı nedeniyle yayın onayı verilmedi. [Sabit kaynak özetleri ve sonuçlar](../dogrulama/urun/revizyon-pilot-2026-12-12.json)
+
+| Kapı | Sonuç | Doğrulanan ve açık kalan kapsam |
+|---|---|---|
+| A01 | Kısmi | Normal API ve Edge akışında gerçek uzman, sentez, doğrulama ve embedding çalıştı. Gerçek DDL örnekleri de tamamlandı. Tam proje model koşumu açık. |
+| A02 | Kısmi | Gerçek GPU ve SKY yapısal paketleri üretildi. Oracle paketleri ve statik DML aday ilişkileri, 11g topoloji ve 12c mapping/connector desteklendi. Fiziksel ODI lineage, kapsamlı PL/SQL, PDF ve SKY ODI kanıtı açık. |
+| A03 | Küçük gerçek koşum geçti | GPU ve SKY DDL örneklerinin her birinde beş Yönetim çağrısı ve beş vektör tamamlandı. GPU’da 1.764/1.636 giriş/çıkış tokenı ve 0,004285620 USD, SKY’da 1.782/1.107 token ve 0,003159485 USD hesaplandı. |
+| A04 | Kısmi | 5.200 adet 1.024 boyutlu vektörle sıralama, ACL, sabit sayfalama ve profil uyuşmazlığı test edildi. Gerçek proje vektör indeksi ve uzman etiketli Recall@10 açık. |
+| A05 | Kısmi | Her gerçek aday paketinde beş MCP HTTP aracı çalıştı. Ayrı embedding bağlantısı varsayılan olarak kapalı ve origin denetimi test edildi. Bağımsız model soru-cevap kıyaslaması açık. |
+| A06 | Kısmi | Dosya yenileme, ad değişikliği, kaynak kaldırma, sabit snapshot geçmişi ve değişiklik başına tek otomatik iş test edildi. Bitbucket dal değişimi kurum profiliyle bekliyor. Model çıktılarının işler arası yeniden kullanımı açık. |
+| A07 | Yerel kontroller geçti | Lease ve kesinti testleri, devam ve iptal, bütçe sınırı, güvenli yeniden deneme, model aşamaları ve kullanım defteri. Gerçek worker kesintisinde tam proje model işi çalıştırılmadı. |
+| A08 | Kısmi | Dört ana ekran, tek proje seçici, yetkili proje ekleme/düzenleme, kaynak yönetimi, canlı derleme, model kullanımı, kaynak kanıtı ve 320–1920 piksel Edge kontrolü geçti. Paket farkı grafiği ve ayrıntılı lineage etkileşimi açık. |
+| A09 | Kısmi | Yetki ve kaynak izolasyonu, hash, paket bütünlüğü, TLS/origin sınırları ve mevcut yerel negatif kontroller geçti. Kurum güvenlik matrisinin kapsamı açık. |
+| A10 | Kısmi | Ayrı Python ortamları, pip check, TypeScript/Vite, Edge ve yerel imzalı sentetik yayın kapısı geçti. Docker, kurum CI, SSO ve kurum yayın makbuzu doğrulanmadı. |
+| A11 | Kısmi | Normal build yalnız Yönetim anahtarı kullandı. 17 çağrı mock geçitte, beş çağrı ayrı küçük gerçek örneklerde tamamlandı. Yönetim fiyatı bildirilen tokenla hesaplandı. Tam proje bütçesi ve Bitbucket kurum profili açık. |
+| A12 | Kısmi | Paket verisinden mimari bağlantılar, dağılım, kapsam ve filtreli keşif çıktı. Ayrı Python/FastAPI fixture’ı ve ayrıştırıcısı olmayan Go örneği çalıştı. Kaynak ve model grafiği kontrollerinin tamamı açık. |
+
+Gerçek proje pilotunu yerel checkout’lar ve izole runtime ile tekrarlayın.
+
+```powershell
+./.cortex-management/Scripts/python -m tests.revision_pilot $ProjectRoot $OdiExport --runtime-python ./.cortex-runtime/Scripts/python.exe --output dogrulama/urun/revizyon-pilot-2026-12-12.json
+```
+
+Kaynak yoklaması `CORTEX_SOURCE_POLL_SECONDS` ile worker sürecinde açılır. `0` kapalıdır. Etkin aralık 15–86.400 saniyedir. Otomatik derleme seçili olduğu sırada yerel dosya revizyonu veya izinli Git dalının işaret ettiği commit değiştiğinde proje için idempotent iş açılır. `DELETE /api/v1/sources/{source_id}` kaynak tanımını devreden çıkarır. Önceki snapshot kayıtları kanıt amaçlı tutulur.
+
+Runtime semantik erişimi için ayrı `CORTEX_RUNTIME_EMBEDDING_*` bağlantısı kullanılır. `CORTEX_RUNTIME_EMBEDDING_ENABLED=1` ile açılır. `BASE_URL`, `ALLOWED_ORIGIN`, `API_KEY` ve `FINGERPRINT` kurulumda sağlanır. `FINGERPRINT` etkin paketteki embedding model revizyonuyla ve aynı gerçek dağıtımla eşleşmelidir. Kurum CA gerekiyorsa `CORTEX_RUNTIME_EMBEDDING_CA_FILE` kullanılır. Bağlantı yokken exact, FTS ve graf erişimi çalışır.
 
 ## Yeniden çalıştırma
 

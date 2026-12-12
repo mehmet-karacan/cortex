@@ -50,10 +50,13 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                 kinds = [kind] if kind else None
                 components = [component] if component else None
                 rows = catalog.search(query, kinds, components, limit=30)[0] if query else catalog.browse(components, kinds)
-                records = [dict(entity_id=row["id"], display_name=row["display_name"], kind=row["kind"],
-                                qualified_name=row["qualified_name"], verification_status=row["verification_status"],
-                                evidence_ids=[evidence[0] for evidence in catalog.entity_evidence(row["id"], 8)])
-                           for row in rows]
+                records = []
+                for row in rows:
+                    summary, summary_proofs = catalog.candidate_summary(row["id"])
+                    evidence = [item[0] for item in catalog.entity_evidence(row["id"], 8)]
+                    records.append(dict(entity_id=row["id"], display_name=row["display_name"], kind=row["kind"],
+                                        qualified_name=row["qualified_name"], verification_status=row["verification_status"],
+                                        evidence_ids=list(dict.fromkeys([*evidence, *summary_proofs]))[:8], candidate_summary=summary))
             return overview | dict(items=records, next_cursor=None, available=True)
 
 

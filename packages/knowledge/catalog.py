@@ -108,6 +108,19 @@ class Catalog:
                              WHERE l.entity_id=:identifier AND e.visibility_scope IN {ACL}
                              ORDER BY l.evidence_id LIMIT :limit""", identifier=entity, limit=limit)
 
+    def candidate_summary(self, entity):
+        rows = self._all(f"""SELECT c.id,c.body FROM chunk c
+                             WHERE c.entity_id=:entity AND c.visibility_scope IN {ACL}
+                             AND c.verification_status='CANDIDATE' AND c.title='Aday açıklama'
+                             ORDER BY c.id LIMIT 1""", entity=entity)
+        if not rows:
+            return None, []
+        proofs = self._all(f"""SELECT e.id FROM chunk_evidence l JOIN evidence e ON e.id=l.evidence_id
+                               JOIN source_file f ON f.id=e.source_file_id WHERE l.chunk_id=:chunk
+                               AND e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+                               ORDER BY e.id LIMIT 8""", chunk=rows[0]["id"])
+        return (rows[0]["body"], [row[0] for row in proofs]) if proofs else (None, [])
+
     def relation_evidence(self, relation):
         return self._all(f"""SELECT l.evidence_id FROM relation_evidence l JOIN evidence e ON e.id=l.evidence_id
                              WHERE l.relation_id=:identifier AND e.visibility_scope IN {ACL}
@@ -198,6 +211,13 @@ class Catalog:
             WHERE f.visibility_scope IN {ACL}
             GROUP BY s.component_id,f.language,f.parser_id ORDER BY s.component_id,f.language,f.parser_id
         """)
+        declarations = self._all(f"""
+            SELECT s.component_id,json_extract(e.properties_json,'$.technology') AS technology,count(*) AS count
+            FROM entity e JOIN source_file f ON f.id=e.source_file_id
+            JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+            WHERE e.kind='technology_manifest' AND e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            GROUP BY s.component_id,technology ORDER BY s.component_id,technology
+        """)
         links = self._all(f"""
             SELECT sf.component_id AS origin,st.component_id AS target,r.kind,r.verification_status,count(*) AS count
             FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
@@ -210,7 +230,8 @@ class Catalog:
             ORDER BY sf.component_id,st.component_id,r.kind,r.verification_status
         """)
         return dict(sources=list(map(dict, sources)), kinds=list(map(dict, kinds)),
-                    technologies=list(map(dict, technologies)), links=list(map(dict, links)))
+                    technologies=list(map(dict, technologies)), declared_technologies=list(map(dict, declarations)),
+                    links=list(map(dict, links)))
 
     def browse(self, components=None, kinds=None, limit=30):
         return self._all(f"""

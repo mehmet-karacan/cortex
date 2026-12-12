@@ -18,11 +18,12 @@ from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
 from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured
-from apps.management.pipeline import load_bitbucket, queue_build
+from apps.management.pipeline import load_bitbucket, queue_build, source_revision
 from apps.management.publication import approve
 from apps.management.queue import Queue
 from apps.management.registry import (
-    CREDENTIAL, KEY, REPO, default_source_component, new_connection, new_git_source, new_project, now, transaction,
+    ACTIVE_SOURCE, CREDENTIAL, KEY, PROJECT_CODE, REPO, default_source_component, new_connection, new_git_source,
+    new_project, now, transaction,
     verify_project,
 )
 from packages.compiler.ingest import relative_path
@@ -72,7 +73,8 @@ def session_identity(issuer, audience, public_key, algorithm="RS256"):
             scope = frozenset(data["scope"].split())
             if not 1 <= len(data["sub"]) <= 128:
                 return None
-            return Principal(data["sub"], scope, frozenset(p for p in ("gpu", "sky") if f"project:{p}" in scope))
+            projects = frozenset(value[8:] for value in scope if value.startswith("project:") and PROJECT_CODE.fullmatch(value[8:]))
+            return Principal(data["sub"], scope, projects)
         except (jwt.PyJWTError, TypeError, ValueError, KeyError, AttributeError):
             return None
     return accept
@@ -179,6 +181,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             return as_row(verify_project(db, project_id, user.projects))
 
     def route_list(resource, permission):
+        source_filter = f" AND {ACTIVE_SOURCE}" if resource == "sources" else ""
         def get_rows(request: Request, project_id: str, cursor: str | None = None, limit: int = 25):
             user = authorized(request, permission)
             if not 1 <= limit <= 100 or (cursor and not re.fullmatch(r"[0-9a-f-]{36}", cursor)):
@@ -187,7 +190,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 verify_project(db, project_id, user.projects)
                 rows = db.execute(
                     f"SELECT {RECORDS[resource]} FROM {TABLES[resource]} s "
-                    "WHERE s.project_id=? AND (s.id>? OR ? IS NULL) ORDER BY s.id LIMIT ?",
+                    f"WHERE s.project_id=? AND (s.id>? OR ? IS NULL){source_filter} ORDER BY s.id LIMIT ?",
                     (project_id, cursor, cursor, limit+1),
                 ).fetchall()
                 return {"items": [list_item(resource, row) for row in rows[:limit]],
@@ -283,7 +286,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         project = body["project_id"]
         with transaction(path) as db:
             verified = verify_project(db, project, user.projects)
-            existing = db.execute("SELECT * FROM source_config WHERE id=? AND project_id=?", (source_id, project)).fetchone()
+            existing = db.execute(f"SELECT * FROM source_config s WHERE id=? AND project_id=? AND {ACTIVE_SOURCE}",
+                                  (source_id, project)).fetchone()
             if existing is None:
                 raise PermissionError("SOURCE_PROJECT_MISMATCH")
             if request.headers.get("if-match", "").strip('"') != str(existing["resource_version"]):
@@ -327,6 +331,43 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (source_id,)).fetchone())
 
+    @app.delete("/api/v1/sources/{source_id}")
+    def remove_source(request: Request, source_id: str, project_id: str):
+        user = authorized(request, "source:manage")
+        with transaction(path) as db:
+            verify_project(db, project_id, user.projects)
+            row = db.execute(f"SELECT resource_version FROM source_config s WHERE id=? AND project_id=? AND {ACTIVE_SOURCE}",
+                             (source_id, project_id)).fetchone()
+            if row is None:
+                raise PermissionError("SOURCE_PROJECT_MISMATCH")
+            if request.headers.get("if-match", "").strip('"') != str(row[0]):
+                raise HTTPException(409, "VERSION_CONFLICT")
+            db.execute("UPDATE source_config SET config_json=json_set(config_json,'$.removed',1),auto_build=0,"
+                       "required_for_publish=0,resource_version=resource_version+1,updated_by=?,updated_at=? "
+                       "WHERE id=? AND project_id=?", (user.subject, now(), source_id, project_id))
+        return {"removed": True}
+
+    @app.get("/api/v1/sources/{source_id}/check")
+    def check_source(request: Request, source_id: str, project_id: str):
+        user = authorized(request, "source:manage")
+        with read_db() as db:
+            verify_project(db, project_id, user.projects)
+            row = db.execute("SELECT s.*,r.content_sha256 AS upload_checksum FROM source_config s "
+                             "LEFT JOIN import_receipt r ON s.input_handle=r.id AND r.project_id=s.project_id AND r.status='VALIDATED' "
+                             f"WHERE s.id=? AND s.project_id=? AND {ACTIVE_SOURCE}", (source_id, project_id)).fetchone()
+            if row is None:
+                raise PermissionError("SOURCE_PROJECT_MISMATCH")
+            previous = db.execute("SELECT i.revision FROM source_snapshot_item i JOIN source_snapshot s ON s.id=i.source_snapshot_id "
+                                  "WHERE i.source_config_id=? AND s.project_id=? ORDER BY s.created_at DESC LIMIT 1",
+                                  (source_id, project_id)).fetchone()
+            profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
+                                 (row["connection_profile_id"], project_id)).fetchone() if row["kind"] == "git" else None
+        try:
+            revision = source_revision(row, profile)
+        except (ValueError, OSError):
+            return {"status": "UNAVAILABLE"}
+        return {"status": "NOT_BUILT" if previous is None else "UNCHANGED" if previous[0] == revision else "CHANGED"}
+
     @app.post("/api/v1/connections/{connection_id}/test")
     def test_connection(request: Request, connection_id: str):
         user = authorized(request, "source:manage")
@@ -335,8 +376,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             if not profile:
                 raise PermissionError("CONNECTION_PROJECT_MISMATCH")
             verify_project(db, profile["project_id"], user.projects)
-            source = db.execute("SELECT repository_ref FROM source_config WHERE connection_profile_id=? "
-                                "AND project_id=? ORDER BY id LIMIT 1", (connection_id, profile["project_id"])).fetchone()
+            source = db.execute(f"SELECT repository_ref FROM source_config s WHERE connection_profile_id=? "
+                                f"AND project_id=? AND {ACTIVE_SOURCE} ORDER BY id LIMIT 1",
+                                (connection_id, profile["project_id"])).fetchone()
         status = "NOT_RUN"
         if source:
             try:
@@ -362,7 +404,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def source_branches(request: Request, source_id: str, cursor: int = 0):
         user = authorized(request, "source:read")
         with read_db() as db:
-            source = db.execute("SELECT * FROM source_config WHERE id=? AND kind='git'", (source_id,)).fetchone()
+            source = db.execute(f"SELECT * FROM source_config s WHERE id=? AND kind='git' AND {ACTIVE_SOURCE}", (source_id,)).fetchone()
             if not source:
                 raise PermissionError("SOURCE_PROJECT_MISMATCH")
             verify_project(db, source["project_id"], user.projects)
@@ -393,7 +435,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         request_key = request.headers.get("idempotency-key")
         if request_key and not KEY.fullmatch(request_key):
             raise HTTPException(422, "INPUT_INVALID")
-        key = queue_build(queue, user, body["project_id"], body["source_ids"], body["build_mode"], request_key)
+        key = queue_build(queue, body["project_id"], body["source_ids"], body["build_mode"], request_key,
+                          actor=user.subject, project_codes=user.projects)
         with read_db() as db:
             return as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (key,)).fetchone())
 
@@ -474,12 +517,16 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def catalog_view(project_id, user, *, summary=False, **options):
         with read_db() as db:
             project = verify_project(db, project_id, user.projects)["code"]
+            configured_sources = db.execute(f"SELECT 1 FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE} LIMIT 1",
+                                            (project_id,)).fetchone()
             candidate = db.execute(
-                "SELECT a.package_id,a.manifest_sha256 FROM build_artifact a JOIN job j ON j.id=a.job_id "
+                "SELECT a.package_id,a.manifest_sha256,EXISTS(SELECT 1 FROM source_config s WHERE s.project_id=a.project_id "
+                "AND s.updated_at>ss.created_at) AS sources_changed FROM build_artifact a JOIN job j ON j.id=a.job_id "
+                "JOIN source_snapshot ss ON ss.id=a.source_snapshot_id AND ss.project_id=a.project_id "
                 "WHERE a.project_id=? AND j.project_id=a.project_id AND j.status='SUCCEEDED' "
                 "AND a.status IN ('VALIDATED','APPROVED') ORDER BY a.created_at DESC,a.id DESC LIMIT 1",
                 (project_id,),
-            ).fetchone()
+            ).fetchone() if configured_sources else None
         active = None
         if current_catalog is not None:
             try:
@@ -497,7 +544,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 selected, status = active, "active"
             if selected:
                 result = read_catalog(selected, user, status, summary=summary, **options)
-                return result | {"active_available": bool(active_id)}
+                return result | {"active_available": bool(active_id),
+                                 "sources_changed": bool(candidate and candidate["sources_changed"])}
         except (OSError, sqlite3.Error):
             raise HTTPException(503, "CATALOG_UNAVAILABLE") from None
         return {"data_status": "empty", "items": [], "next_cursor": None, "available": False,

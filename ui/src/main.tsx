@@ -1,4 +1,4 @@
-import { Alert, App as AntApp, Button, ConfigProvider, Form, Input, Modal, Select, Spin, Tabs, theme } from 'antd'
+import { Alert, App as AntApp, Button, Checkbox, ConfigProvider, Form, Input, Modal, Popconfirm, Select, Space, Spin, Tabs, theme } from 'antd'
 import trTR from 'antd/locale/tr_TR'
 import { ArrowRight, ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Settings2, Sun, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -103,7 +103,7 @@ function ActionDialog({ page, project, onClose, refresh, edit, onJobStarted }: {
           handle = (await api<{ input_handle: string }>('/imports', { method: 'POST', body: data })).input_handle
         }
         if (!isGit && !handle) throw new Error('Bir kaynak dosyası seçin.')
-        const options = { project_id: project, kind: values.kind, auto_build: edit?.auto_build ?? false,
+        const options = { project_id: project, kind: values.kind, auto_build: Boolean(values.auto_build),
           required_for_publish: edit?.required_for_publish ?? true,
           ...(isGit ? { connection_profile_id: values.connection_profile_id,
             repository_ref: String(values.repository_ref ?? '').trim(),
@@ -122,10 +122,10 @@ function ActionDialog({ page, project, onClose, refresh, edit, onJobStarted }: {
     onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden>
     {error && <Alert type="error" title={error} role="alert" />}
     <Form form={form} layout="vertical" onFinish={submit}
-      initialValues={{ kind: 'ddl_export', authentication: 'user_token', build_mode: 'full',
+      initialValues={{ kind: 'ddl_export', authentication: 'user_token', build_mode: 'full', auto_build: false,
         ...(edit ? { kind: edit.kind,
           default_branch: edit.default_branch, subpath: edit.subpath, repository_ref: edit.repository_ref,
-          connection_profile_id: edit.connection_profile_id } : {}) }}>
+          connection_profile_id: edit.connection_profile_id, auto_build: edit.auto_build } : {}) }}>
       {page === 'jobs' && <><Form.Item name="source_ids" label="Kaynaklar"
         rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
         <Select mode="multiple" optionFilterProp="label" options={sources.data?.items.map(row => ({
@@ -154,12 +154,39 @@ function ActionDialog({ page, project, onClose, refresh, edit, onJobStarted }: {
           <Form.Item name="default_branch" label="Dal (isteğe bağlı)"><Input placeholder="Deponun varsayılan dalı" /></Form.Item>
           <Form.Item name="subpath" label="Depodaki klasör (isteğe bağlı)"><Input placeholder="Tüm depo" /></Form.Item>
         </> : <label className="upload"><Upload size={17} />Kaynak Dosyası
-          <input type="file" accept=".zip,.sql,.ddl,.xml,.txt,.md,.json" onChange={event => setFile(event.target.files?.[0])} />
+          <input type="file" accept=".zip,.sql,.ddl,.xml,.jrxml,.txt,.md,.json,.py,.docx" onChange={event => setFile(event.target.files?.[0])} />
         </label>}
         {edit && kind !== 'git' && !file && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
+        <Form.Item name="auto_build" valuePropName="checked"><Checkbox>Kaynak değiştiğinde derle</Checkbox></Form.Item>
         <Alert type="info" title="Tarama Cortex ayrıştırıcılarıyla çalışır."
-          description="Cortex kaynağın yapısını okur ve kanıtları çıkarır. Embedding-IT ise Model Kullanımı ekranındaki ayrı denemede metni arama için vektöre çevirir." />
+          description="Model kullanımı etkindeyse derleme aşamalarını ve Embedding-IT çağrılarını Derlemeler ekranında izleyebilirsiniz." />
       </>}
+    </Form>
+  </Modal>
+}
+
+function ProjectDialog({ record, close, saved }: { record?: Row; close: () => void; saved: (row: Row) => void }) {
+  const [form] = Form.useForm()
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  async function submit(values: { code: string; display_name: string }) {
+    setSaving(true); setError('')
+    try {
+      saved(await api<Row>(record ? '/projects/' + String(record.id) : '/projects', {
+        method: record ? 'PUT' : 'POST', headers: record ? { 'If-Match': String(record.resource_version) } : undefined,
+        body: JSON.stringify({ code: values.code.trim(), display_name: values.display_name.trim() }),
+      }))
+    } catch (reason) { setError((reason as Error).message) }
+    finally { setSaving(false) }
+  }
+  return <Modal open title={record ? 'Projeyi Düzenle' : 'Proje Ekle'} onCancel={close} onOk={() => form.submit()}
+    okText="Kaydet" cancelText="Vazgeç" confirmLoading={saving}>
+    {error && <Alert type="error" title={error} role="alert" />}
+    <Form form={form} layout="vertical" initialValues={record} onFinish={submit}>
+      <Form.Item name="display_name" label="Proje Adı" rules={[{ required: true, whitespace: true, max: 128 }]}><Input /></Form.Item>
+      <Form.Item name="code" label="Yetkili Proje Kodu" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{1,31}$/ }]}>
+        <Input disabled={Boolean(record)} />
+      </Form.Item>
     </Form>
   </Modal>
 }
@@ -197,7 +224,8 @@ function ActivationDialog({ record, project, onClose, onDone }: {
   </Modal>
 }
 
-function Screen({ page, project, navigate, component, kind }: { page: Page; project: string;
+function Screen({ page, project, navigate, component, kind, manageProject }: { page: Page; project: string;
+  manageProject: (edit: boolean) => void;
   navigate: (page: Page, component?: string, kind?: string) => void; component: string; kind: string }) {
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -211,6 +239,7 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
   const [editing, setEditing] = useState<Row>()
   const [publish, setPublish] = useState<Row>()
   const [actionError, setActionError] = useState('')
+  const [checkResult, setCheckResult] = useState('')
   const [proofs, setProofs] = useState<Row[]>([])
   const [relations, setRelations] = useState<Row[]>()
   const [relationsPartial, setRelationsPartial] = useState(false)
@@ -259,6 +288,7 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
   </>
   function openRecord(row: Row) {
     setActionError('')
+    setCheckResult('')
     if (page === 'catalog') {
       const controller = new AbortController()
       setProofController(controller)
@@ -270,6 +300,22 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
         api<Listing>(queryPath('/catalog/evidence', { project_id: project, ids: row.evidence_ids.join(',') }), options)
           .then(result => { if (!controller.signal.aborted) setProofs(result.items) }).catch(report)
     }
+  }
+  async function sourceAction(row: Row, close?: () => void) {
+    setActionError(''); setCheckResult('')
+    const route = '/sources/' + encodeURIComponent(String(row.id))
+    try {
+      if (close) {
+        await api(queryPath(route, { project_id: project }), { method: 'DELETE', headers: { 'If-Match': String(row.resource_version) } })
+        close(); reset()
+      } else {
+        const result = await api<{ status: string }>(queryPath(route + '/check', { project_id: project }))
+        const messages: Record<string, string> = { UNAVAILABLE: 'Kaynak erişimi doğrulanamadı.',
+          NOT_BUILT: 'Kaynağa erişildi. İlk derleme bekleniyor.', UNCHANGED: 'Son kaynak kopyasıyla aynı.',
+          CHANGED: 'Kaynak değişti. Yeni derleme gerekli.' }
+        setCheckResult(messages[result.status])
+      }
+    } catch (reason) { setActionError((reason as Error).message) }
   }
   if (page === 'overview') return <>
     <header className="page-title"><div><h1><Semantic field="overview" /></h1><p>{descriptions.overview}</p></div></header>
@@ -323,6 +369,7 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
     {alert && <Alert type="error" title={alert} role="alert" />}
     {page === 'catalog' && list.data?.available === false && <Alert type="warning" title="İncelenebilir bilgi paketi bulunamadı." role="status" />}
     {page === 'catalog' && list.data?.data_status === 'candidate' && <Alert type="info" title="Aday paket inceleniyor." role="status" />}
+    {page === 'catalog' && list.data?.sources_changed && <Alert type="warning" title="Kaynak tanımları değişti. Yeni derleme gerekli." role="status" />}
     {page === 'settings' && <section className="job-progress" aria-label="Embedding denemesi başlat">
       <div className="job-progress-heading">
         <p>Üç sentetik ODI mapping ile kurum modelinde vektör üretimini ve aramayı dene. Deneme iki model çağrısı yapar.</p>
@@ -350,8 +397,11 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
       loading={list.loading || (page === 'usage' && jobOptions.loading)}
       emptyText={page === 'usage' ? usageEmpty : undefined} onOpen={openRecord}
       onClose={() => { setProofController(null); setProofs([]); setRelations(undefined); setRelationsPartial(false); setActionError('') }}
-      detailContent={() => <>
+      detailContent={row => <>
         {actionError && <Alert title={actionError} type="error" role="alert" />}
+        {checkResult && <Alert title={checkResult} type="info" role="status" />}
+        {typeof row.candidate_summary === 'string' && <Alert title="Aday Model Açıklaması"
+          description={row.candidate_summary} type="info" />}
         {relations && <section aria-label="Doğrudan ilişkiler"><h3>Doğrudan İlişkiler</h3>
           {relations.length ? <ul className="overview-links">{relations.map(row => <li key={String(row.id)}>
             <span>{String(row.origin)}</span><ArrowRight size={16} aria-label="hedefine" /><span>{String(row.target)}</span>
@@ -364,7 +414,12 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
         </div>)}
       </>}
       actions={(row, close) => page === 'jobs' ? jobActions(row, close) :
-        page === 'sources' ? <Button onClick={() => { close(); setEditing(row); setDialog(true) }}>Düzenle</Button> :
+        page === 'sources' ? <Space wrap>
+          <Button onClick={() => { close(); setEditing(row); setDialog(true) }}>Düzenle</Button>
+          <Button onClick={() => sourceAction(row)}>Değişikliği Kontrol Et</Button>
+          <Popconfirm title="Kaynak yeni derlemelerden kaldırılsın mı?" okText="Kaldır" cancelText="Vazgeç"
+            onConfirm={() => sourceAction(row, close)}><Button danger>Kaldır</Button></Popconfirm>
+        </Space> :
         page === 'packages' && row.status === 'VALIDATED' ? <Button onClick={() => change('/packages/' + row.package_id + '/approve', close)}>Onayla</Button> :
         page === 'packages' && row.status === 'APPROVED' ? <Button type="primary" onClick={() => { close(); setPublish(row) }}>Etkinleştir</Button> :
         page === 'settings' ? <Button onClick={() => change('/connections/' + row.id + '/test', close)}>Bağlantıyı Kontrol Et</Button> : undefined}
@@ -372,6 +427,10 @@ function Screen({ page, project, navigate, component, kind }: { page: Page; proj
     {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
     {page === 'settings' && <section className="model-settings"><h2>Model Profilleri</h2>
       <DataGrid rows={profileList.data?.items ?? []} keys={profiles} label="Model Profilleri" loading={profileList.loading} /></section>}
+    {page === 'settings' && <section className="overview-panel" aria-labelledby="projects-settings">
+      <h2 id="projects-settings">Proje</h2><Space wrap><Button onClick={() => manageProject(false)}>Proje Ekle</Button>
+        <Button onClick={() => manageProject(true)}>Projeyi Düzenle</Button></Space>
+    </section>}
     {dialog && <ActionDialog project={project} page={page} edit={editing} onJobStarted={setTrackedJob}
       onClose={() => { setDialog(false); setEditing(undefined) }} refresh={reset} />}
     {publish && <ActivationDialog record={publish} project={project} onClose={() => setPublish(undefined)}
@@ -391,9 +450,12 @@ function Cortex() {
   const [{ page, component, kind }, setLocation] = useState(readLocation)
   const [dark, setDark] = useState(false)
   const [project, setProject] = useState('')
+  const [projectVersion, setProjectVersion] = useState(0)
+  const [projectDialog, setProjectDialog] = useState<'add' | 'edit'>()
   const main = useRef<HTMLElement>(null)
-  const projects = useList('/projects', 0)
-  const availableProject = projects.data?.items.find(row => row.id === project)?.id ?? projects.data?.items[0]?.id
+  const projects = useList('/projects', projectVersion)
+  const projectRecord = project ? projects.data?.items.find(row => row.id === project) : projects.data?.items[0]
+  const availableProject = projectRecord?.id
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
   useEffect(() => {
     const sync = () => {
@@ -440,8 +502,14 @@ function Cortex() {
         <main id="main" ref={main} tabIndex={-1}>
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
             availableProject ? <Screen key={JSON.stringify([availableProject, page, component, kind])} page={page}
-              project={String(availableProject)} navigate={navigate} component={component} kind={kind} /> :
-              <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı." />}
+              project={String(availableProject)} navigate={navigate} component={component} kind={kind}
+              manageProject={edit => setProjectDialog(edit ? 'edit' : 'add')} /> :
+              <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı."
+                action={page === 'settings' ? <Button onClick={() => setProjectDialog('add')}>Proje Ekle</Button> : undefined} />}
+          {projectDialog && <ProjectDialog record={projectDialog === 'edit' ? projectRecord : undefined}
+            close={() => setProjectDialog(undefined)} saved={row => {
+              setProjectDialog(undefined); setProject(String(row.id)); setProjectVersion(value => value + 1)
+            }} />}
         </main>
       </div>
     </AntApp>

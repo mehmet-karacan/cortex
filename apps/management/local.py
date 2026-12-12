@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
 from apps.management.api import create_app, session_identity
 from apps.management.deployment import Deployment
-from apps.management.pipeline import worker_build
+from apps.management.pipeline import poll_sources, worker_build
 from apps.management.queue import Queue
 from apps.management.worker import run_once
 from packages.contracts import parse_json
@@ -49,7 +49,17 @@ def serve(database, workspace, port):
 
 def work(database, workspace, owner, single):
     queue = Queue(database)
+    interval = int(os.getenv("CORTEX_SOURCE_POLL_SECONDS", "0"))
+    if not 0 <= interval <= 86400 or 0 < interval < 15:
+        raise ValueError("SOURCE_POLL_INTERVAL_INVALID")
+    next_poll = 0.0
     while True:
+        if interval and time.monotonic() >= next_poll:
+            next_poll = time.monotonic() + interval
+            try:
+                poll_sources(queue, workspace)
+            except (ValueError, OSError, PermissionError, sqlite3.Error):
+                print("Kaynak değişikliği kontrolü tamamlanamadı.", flush=True)
         try:
             found = run_once(queue, owner, lambda lease, stopped: worker_build(queue, workspace, lease, stopped))
         except (ValueError, OSError, sqlite3.Error, RuntimeError):

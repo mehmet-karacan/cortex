@@ -71,3 +71,20 @@ class OracleTests(unittest.TestCase):
         self.assertEqual((link.origin, link.target), (("view", "OTHER.V"), ("*", "APP.T")))
         self.assertEqual(link.kind, "depends_on")
         self.assertEqual(link.proof.locator, {"json_pointer": "/used_by/0"})
+
+    def test_plsql_separates_overloads_and_masks_static_lineage_shape(self):
+        spec = analyze_ddl('CREATE OR REPLACE PACKAGE APP.P AS '
+                           'PROCEDURE LOAD(P_ID NUMBER); PROCEDURE LOAD(P_ID VARCHAR2); END P;')
+        self.assertEqual([row.kind for row in spec.entities], ["package", "routine", "routine"])
+        self.assertEqual([row.properties["parameters"][0]["type"] for row in spec.entities[1:]], ["NUMBER", "VARCHAR2"])
+        self.assertIn("#spec", spec.entities[0].name)
+        body = analyze_ddl("CREATE OR REPLACE PACKAGE BODY APP.P AS PROCEDURE LOAD(P_ID NUMBER) IS BEGIN "
+                           "INSERT INTO APP.T (ID) SELECT ID FROM APP.S; EXECUTE IMMEDIATE 'DELETE FROM APP.Y'; END; END P;\n/\n"
+                           "CREATE TABLE OTHER.Z (ID NUMBER);")
+        self.assertEqual(body.entities[1].state, "CANDIDATE")
+        relations = {(row.kind, row.target[1]): row.proof.excerpt for row in body.relations}
+        self.assertIn("ID", relations["writes", "APP.T"])
+        self.assertIn(("reads", "APP.S"), relations)
+        self.assertNotIn(("writes", "APP.Y"), relations)
+        self.assertIn("ORACLE_DYNAMIC_SQL_UNRESOLVED", body.gaps)
+        self.assertIn("ORACLE_MULTIPLE_UNITS_PARTIAL", body.gaps)

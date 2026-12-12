@@ -1,5 +1,6 @@
 import os
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
@@ -10,15 +11,15 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from packages.compiler import adapters, oracle, odi, source_code
-from packages.compiler.embedding import index_vectors
-from packages.compiler.ingest import SIGNATURE, digest, inventory_hash, relative_path
+from packages.compiler.embedding import BUILD_BATCH_SIZE, index_vectors
+from packages.compiler.ingest import MANIFEST_NAMES, SIGNATURE, digest, inventory_hash, relative_path
 from packages.compiler.model import Analysis, canonical, identity
 from packages.contracts import manifest_validator
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v4"
+COMPILER = "cortex-structural-v5"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -47,6 +48,7 @@ class SourceAnalysis:
 
 def analyze(file, kind):
     suffix = Path(file.path).suffix.lower()
+    filename = Path(file.path).name.casefold()
     if file.text is None:
         return Analysis("none", gaps=[file.status])
     if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
@@ -61,7 +63,11 @@ def analyze(file, kind):
         return adapters.text_sections(file.text, file.path, suffix == ".md")
     if suffix == ".jrxml":
         return adapters.jrxml(file.text, file.path)
-    if Path(file.path).name.casefold() in {"openapi.json", "swagger.json"}:
+    if suffix == ".docx":
+        return adapters.docx_sections(file.text, file.path)
+    if filename in MANIFEST_NAMES or filename in {"package.json", "pom.xml"} or suffix == ".csproj":
+        return adapters.technology_manifest(file.text, file.path)
+    if filename in {"openapi.json", "swagger.json"}:
         return adapters.openapi(file.text)
     if suffix == ".xml" and kind == "odi_export":
         return odi.analyze_odi(file.text)
@@ -169,6 +175,8 @@ def _compile_source(database, project, source, analyze_file, cache):
             evidence = _proof(database, file_id, path, record.proof, source.scopes, "PARSER")
             index[record.key].append(record_id)
             index[("*", record.name)].append(record_id)
+            if result.parser.startswith("oracle-") and record.kind in {"table", "view"}:
+                index[("oracle_object", record.name)].append(record_id)
             if record.kind == "endpoint" and result.parser != "openapi-json-v1":
                 verb, route = (record.properties.get(key) for key in ("http_method", "route"))
                 if verb and route:
@@ -211,7 +219,7 @@ def _resolve_source(database, analysis, symbols, endpoints):
         targets = [(record, source) for record in analysis.entities.get(link.target, ())]
         if link.kind == "consumes_api":
             targets = endpoints.get(link.target, ())
-        elif link.kind == "depends_on" and source.namespace:
+        elif link.kind in {"depends_on", "reads", "writes"} and source.namespace and link.method == "REFERENCE":
             origins = symbols.get((source.namespace, link.origin), ())
             targets = symbols.get((source.namespace, link.target), ())
         if len(origins) != 1 or len(targets) != 1:
@@ -228,14 +236,15 @@ def _resolve_source(database, analysis, symbols, endpoints):
         existing = database.execute("SELECT id,visibility_scope FROM relation WHERE from_entity_id=? AND to_entity_id=? "
                                     "AND kind=? AND derivation_method=?", relation_key).fetchone()
         if existing and existing[1] != scope:
-            # An existing independently evidenced edge may not disclose proof with a different scope.
+            # Bağımsız kanıtı bulunan ilişkiye farklı kapsamlı kanıt eklenmez.
             continue
         relation_id = existing[0] if existing else identity(*relation_key)
         evidence = _proof(database, file_id, path, link.proof, source.scopes, link.method)
         database.execute(
             "INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,?,?,'')",
             (relation_id, first, second, scope, link.kind,
-             "CANDIDATE" if verification or link.kind == "consumes_api" else "VERIFIED", link.method),
+             "CANDIDATE" if verification or link.kind == "consumes_api" or link.target[0] == "oracle_object"
+             else "VERIFIED", link.method),
         )
         database.execute("INSERT OR IGNORE INTO relation_evidence VALUES (?,?)", (relation_id, evidence))
 
@@ -263,6 +272,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         if project != "gpu" and source.component.casefold().startswith("partner"):
             raise ValueError("COMPONENT_PROJECT_MISMATCH")
         analyses.append(_compile_source(database, project, source, analyze_file, cache))
+    on_stage("resolve")
     _resolve_project(database, analyses)
     items = [analysis.manifest for analysis in analyses]
     missing = set(expected_sources) - {source.key for source in sources}
@@ -286,7 +296,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
     vectors = None
     if embedding is not None:
-        vectors = index_vectors(database, *embedding, **({"batch_size": 5, "bound_proof": True} if enrich else {}))
+        vectors = index_vectors(database, *embedding, **({"batch_size": BUILD_BATCH_SIZE, "bound_proof": True} if enrich else {}))
     on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)
@@ -301,7 +311,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v4",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v5",
                        "prompt_version": enrichment.get("prompt_version", "none"),
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": vectors or {"enabled": False, "provider": None, "model_id": None, "model_revision": None,
@@ -315,7 +325,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
 def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
                   package_id=None, built_at=None, embedding=None, enrich=None, cache=None, on_stage=None):
     keys = {source.key for source in sources}
-    if project not in {"gpu", "sky"} or not keys or len(sources) != len(keys):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", project) or not keys or len(sources) != len(keys):
         raise ValueError("BUILD_INPUT_INVALID")
     expected = set(expected_sources) if expected_sources is not None else keys
     if not keys.issubset(expected):

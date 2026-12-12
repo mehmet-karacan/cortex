@@ -43,7 +43,8 @@ EXCLUDED_DIRS = {
     "logs", "secrets", "credentials",
 }
 ALLOWED = {".sql", ".ddl", ".pks", ".pkb", ".xml", ".jrxml", ".java", ".ts", ".tsx", ".js", ".jsx",
-           ".json", ".md", ".txt", ".csv", ".py"}
+           ".json", ".md", ".txt", ".csv", ".py", ".docx", ".csproj"}
+MANIFEST_NAMES = {"pyproject.toml", "go.mod", "build.gradle", "build.gradle.kts"}
 RESERVED = re.compile(r"(?i:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?")
 
 
@@ -75,7 +76,7 @@ def file_status(path):
         set(parts[:-1]) & EXCLUDED_DIRS or name.endswith((".min.js", ".bundle.js", ".map", ".d.ts"))
     ):
         return "GENERATED_EXCLUDED"
-    if suffix not in ALLOWED:
+    if suffix not in ALLOWED and name not in MANIFEST_NAMES:
         return "UNSUPPORTED_FORMAT"
     return None
 
@@ -117,10 +118,15 @@ def inspect(path, data, limits, *, kind=None):
     original_digest = digest(data)
     if declared:
         return SourceFile(path, original_digest, None, declared)
-    if kind == "odi_export" and Path(path).suffix.casefold() == ".xml":
+    suffix = Path(path).suffix.casefold()
+    if kind == "odi_export" and suffix == ".xml":
         from packages.compiler.odi import sanitize_odi
         text = sanitize_odi(data)
-    elif Path(path).suffix.casefold() in {".xml", ".jrxml"}:
+    elif suffix == ".docx":
+        text = _docx_text(data, limits)
+        if text is None:
+            return SourceFile(path, original_digest, None, "SECRET_EXCLUDED")
+    elif suffix in {".xml", ".jrxml", ".csproj"}:
         text = sanitized_xml(data, limits)
     else:
         try:
@@ -132,6 +138,40 @@ def inspect(path, data, limits, *, kind=None):
     if "\x00" in text:
         return SourceFile(path, original_digest, None, "ENCODING_UNSUPPORTED")
     return SourceFile(path, original_digest, text, "ACCEPTED")
+
+
+def _docx_text(data, limits):
+    document_path = "word/document.xml"
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = archive.namelist()
+            if len(names) > 4096 or names.count(document_path) != 1:
+                raise ValueError
+            document = archive.getinfo(document_path)
+            if (document.file_size > min(limits.file, 8 * 1024 * 1024)
+                or document.file_size > max(document.compress_size, 1) * limits.ratio or document.flag_bits & 1):
+                raise ValueError
+            body = sanitized_xml(archive.read(document), limits)
+        root = ElementTree.fromstring(body, forbid_dtd=True, forbid_entities=True, forbid_external=True)
+        namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        content = root.find(namespace + "body")
+        if root.tag != namespace + "document" or content is None:
+            raise ValueError
+        rows, length = [], 0
+        for index, paragraph in enumerate(content.iter(namespace + "p"), 1):
+            value = "".join(node.text or "" for node in paragraph.iter(namespace + "t")).strip()
+            if not value:
+                continue
+            if SIGNATURE.search(value) or "\x00" in value:
+                return None
+            length += len(value)
+            if len(rows) >= 4000 or length > 2_000_000:
+                raise ValueError
+            rows.append((index, value))
+        return json.dumps(rows, ensure_ascii=False)
+    except (ValueError, OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError,
+            ElementTree.ParseError, DefusedXmlException):
+        raise ValueError("DOCX_REJECTED") from None
 
 
 def import_archive(stream, limits=Limits(), *, kind=None):

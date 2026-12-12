@@ -69,6 +69,7 @@ export const fields: Record<string, Meaning> = {
 
 export const jobStages: Record<string, string> = {
   snapshot: 'Kaynak Hazırlığı', parse: 'Ayrıştırma ve Kanıt', index: 'Metin İndeksi',
+  resolve: 'Kaynak İlişkileri',
   validate: 'Paket Doğrulaması', package: 'Bilgi Paketi', embedding: 'Embedding Denemesi',
   analysis: 'Uzman İncelemesi', synthesis: 'Çapraz Kaynak Sentezi', verification: 'Bağımsız Doğrulama',
   vectorize: 'Embedding-IT İndeksi',
