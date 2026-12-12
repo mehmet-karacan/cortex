@@ -42,18 +42,21 @@ type Props = {
   keys: string[]
   loading?: boolean
   emptyText?: string
+  label?: string
   actions?: (row: Row, close: () => void) => React.ReactNode
   onOpen?: (row: Row) => void
   onClose?: () => void
   detailContent?: (row: Row) => React.ReactNode
 }
 
-export function DataGrid({ rows, keys, loading, emptyText, actions, onOpen, onClose, detailContent }: Props) {
+export function DataGrid({ rows, keys, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose, detailContent }: Props) {
   const [detail, setDetail] = useState<Row | null>(null)
   const close = () => { setDetail(null); onClose?.() }
   const show = (row: Row) => { setDetail(row); onOpen?.(row) }
   const rowKey = (row: Row) => String(row.id ?? row.entity_id ?? row.model_alias)
   const columns: TableColumnsType<Row> = useMemo(() => [
+    { key: 'actions', title: <Semantic field="view" />, align: 'center', fixed: 'left', width: 116,
+      render: (_, row) => <Button type="text" onClick={() => show(row)}><Semantic field="view" /></Button> },
     ...keys.map(key => ({
       key, dataIndex: key, title: <Semantic field={key} />, align: fields[key]?.align ?? 'left' as const,
       width: key === 'id' ? 174 : fields[key]?.align === 'right' ? 145 : 180,
@@ -62,12 +65,10 @@ export function DataGrid({ rows, keys, loading, emptyText, actions, onOpen, onCl
         : String(first[key] ?? '').localeCompare(String(second[key] ?? ''), 'tr'),
       render: (value: unknown) => <span data-field={key}>{valueAt(key, value)}</span>,
     })),
-    { key: 'actions', title: <Semantic field="view" />, align: 'center', width: 138,
-      render: (_, row) => <Button type="text" onClick={() => show(row)}><Semantic field="view" /></Button> },
   // The row handler keeps the selected record within the current grid.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [keys, onOpen])
-  return <section className="grid-panel" aria-label="Kayıtlar">
+  return <section className="grid-panel" aria-label={label}>
     <div className="grid-bar"><strong>Kayıtlar</strong></div>
     <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
       scroll={{ x: 'max-content' }} pagination={{ pageSize: 10, hideOnSinglePage: true }}

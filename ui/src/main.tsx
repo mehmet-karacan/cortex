@@ -312,7 +312,8 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
     {page === 'usage' && previewSelected && <EmbeddingPreview key={selectedJob} job={selectedJob} revision={reload} />}
     {page === 'usage' && usageJob && !previewSelected && list.data?.items.length === 0 && <Alert type="info"
       title="Standart tarama kaynakları ayrıştırır ve kanıtları çıkarır. Bu akış embedding veya başka bir model çağrısı başlatmaz." />}
-    <DataGrid key={page} rows={rows} keys={titles[page]} loading={list.loading || (page === 'usage' && jobOptions.loading)}
+    <DataGrid key={page} rows={rows} keys={titles[page]} label={page === 'settings' ? 'Bağlantılar' : undefined}
+      loading={list.loading || (page === 'usage' && jobOptions.loading)}
       emptyText={page === 'usage' ? usageEmpty : undefined} onOpen={openRecord}
       onClose={() => { setProofController(null); setProofs([]); setActionError('') }}
       detailContent={() => <>
@@ -329,7 +330,7 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
     />
     {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
     {page === 'settings' && <section className="model-settings"><h2>Model Profilleri</h2>
-      <DataGrid rows={profileList.data?.items ?? []} keys={profiles} loading={profileList.loading} /></section>}
+      <DataGrid rows={profileList.data?.items ?? []} keys={profiles} label="Model Profilleri" loading={profileList.loading} /></section>}
     {dialog && <ActionDialog project={project} page={page} edit={editing} onJobStarted={setTrackedJob}
       onClose={() => { setDialog(false); setEditing(undefined) }} refresh={reset} />}
     {publish && <ActivationDialog record={publish} project={project} onClose={() => setPublish(undefined)}
@@ -346,6 +347,7 @@ function Cortex() {
   const [page, setPage] = useState<Page>(locationPage)
   const [dark, setDark] = useState(false)
   const [project, setProject] = useState('')
+  const main = useRef<HTMLElement>(null)
   const projects = useList('/projects', 0)
   const availableProject = projects.data?.items.find(row => row.id === project)?.id ?? projects.data?.items[0]?.id
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
@@ -361,7 +363,7 @@ function Cortex() {
   }}>
     <AntApp>
       <div className="shell" data-theme={dark ? 'dark' : 'light'}>
-        <a className="skip" href="#main">Ana İçeriğe Geç</a>
+        <a className="skip" href="#main" onClick={event => { event.preventDefault(); main.current?.focus() }}>Ana İçeriğe Geç</a>
         <div className="topbar">
           <div className="brand"><img src="/brand/innova-logo.svg" alt="İnnova" /><b>Cortex</b></div>
           <div className="top-tools">
@@ -374,7 +376,7 @@ function Cortex() {
         </div>
         <nav className="rail" aria-label="Yönetim Menüleri">{pages.map(item => <a key={item} href={'#' + item}
           onClick={() => setPage(item)} aria-current={page === item ? 'page' : undefined}><Semantic field={item} /></a>)}</nav>
-        <main id="main">
+        <main id="main" ref={main} tabIndex={-1}>
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
             availableProject ? <Screen key={String(availableProject) + page} page={page} project={String(availableProject)} navigate={navigate} /> :
               <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı." />}

@@ -73,3 +73,54 @@ test('dosya, anahtar ve bileşen sorulmadan adıyla eklenir', async ({ page }) =
   await dialog.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByText('yeni-ddl.sql', { exact: true })).toBeVisible()
 })
+
+test('Ana İçeriğe Geç seçili ekranda odağı taşır', async ({ page }) => {
+  await page.goto('/#sources')
+  await expect(page.getByRole('heading', { name: 'Kaynaklar', exact: true })).toBeVisible()
+  const skip = page.getByRole('link', { name: 'Ana İçeriğe Geç' })
+  await skip.focus()
+  await skip.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page).toHaveURL(/#sources$/)
+  await expect(page.getByRole('heading', { name: 'Kaynaklar', exact: true })).toBeVisible()
+})
+
+test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişilebilir kalır', async ({ page }) => {
+  test.setTimeout(90_000)
+  const screens = ['Genel Bakış', 'Kaynaklar', 'Derleme İşleri', 'Model Kullanımı',
+    'Bilgi Paketleri', 'Bilgi Kataloğu', 'Ayarlar']
+  await page.goto('/')
+  for (const width of [320, 390, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    const menu = page.getByRole('navigation', { name: 'Yönetim Menüleri' })
+    for (const screen of screens) {
+      await menu.getByRole('link', { name: screen, exact: true }).click()
+      await expect(page.getByRole('heading', { name: screen, exact: true })).toBeVisible()
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+    await menu.getByRole('link', { name: 'Kaynaklar', exact: true }).click()
+    const details = page.getByRole('row').filter({ hasText: 'ddl.sql' }).first().getByRole('button', { name: 'Görüntüle' })
+    await expect(details).toBeInViewport({ ratio: 1 })
+    await details.click()
+    const modal = page.getByRole('dialog', { name: 'Kayıt Ayrıntısı' })
+    await expect(modal).toBeVisible()
+    const box = await modal.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+
+    if (width === 320 || width === 1920) {
+      await page.getByRole('button', { name: 'Kaynak Ekle' }).click()
+      const sourceForm = page.getByRole('dialog', { name: 'Kaynak Ekle' })
+      await expect(sourceForm.getByLabel('Kaynak Dosyası')).toBeVisible()
+      await sourceForm.getByLabel('Kaynak Türü').click()
+      await page.getByText('Bitbucket', { exact: true }).click()
+      await expect(sourceForm.getByLabel('Depo (PROJE/depo)')).toBeVisible()
+      await expect(sourceForm.getByRole('button', { name: 'Kaydet', exact: true })).toBeInViewport()
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      await sourceForm.getByRole('button', { name: 'Vazgeç', exact: true }).click()
+      await expect(sourceForm).toHaveCount(0)
+    }
+  }
+})
