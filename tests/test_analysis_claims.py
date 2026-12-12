@@ -285,6 +285,31 @@ class ClaimProtocolTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
                 check(proof, text)
 
+    def test_exact_expression_survives_synthesis_and_statement_proof_narrowing(self):
+        loc = {"sql_start": 0, "sql_end": 100, "clause": "where"}
+        statement = {"source": "db", "path": "rule.sql", "locator": loc,
+                     "code": "SELECT COUNT(DISTINCT item) FROM orders WHERE amount >= 25"}
+        structured = {"only-one": statement, "edge-proof": statement | {
+            "predicate": {"column": "amount", "operator": ">=", "value": "25"}}}
+        batch = self.batch | {"units": [self.batch["units"][0] | {"kind": "scope_summary"}]}
+        contract = ClaimContract(batch, SNAPSHOT, numeric_context=structured, bind_expressions=True)
+
+        def parse(kind, key, description):
+            row = {"unit_id": contract.unit_refs.by_id["one"], "anchor_id": contract.entity_refs.by_id["origin"],
+                   "kind": kind, "summary": description, "evidence": [contract.proof_refs.by_id[key]]}
+            return contract.parse(completion({"context_id": contract.context_id, "claims": [row], "unresolved": []}))
+
+        self.assertTrue(parse("business_rule", "edge-proof", "Filtre amount ≥ 25 koşuluna bağlıdır.")["claims"])
+        self.assertTrue(parse("transformation", "only-one", "Benzersiz öğeler COUNT(DISTINCT item) ile sayılır.")["claims"])
+        for kind, key, detail in (
+            ("business_rule", "only-one", "Filtre amount >= 25 koşuluna bağlıdır."),
+            ("business_rule", "edge-proof", "Filtre amount < 25 koşuluna bağlıdır."),
+            ("transformation", "only-one", "Öğeler işlenir ve toplam sonuç oluşturulur."),
+            ("transformation", "only-one", "Öğeler COUNT(item) ile sayılır."),
+        ):
+            with self.subTest(detail=detail), self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
+                parse(kind, key, detail)
+
     def test_compact_output_categorizes_shape_truncation_tools_and_missing_coverage(self):
         contract = ClaimContract(self.batch, SNAPSHOT)
         reply = {"context_id": contract.context_id, "claims": [], "unresolved": []}

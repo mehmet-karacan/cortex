@@ -13,6 +13,7 @@
 - Cortex tarayıcısından başlatılan yedi vakalık canlı SKY odak koşumu tamamlandı. Beş vaka geçti, iki vaka açık. Model rolleri ve kullanım ölçümleri tarama görünümünde izlenebildi.
 - v11 ile yönetimde 155 test geçti, 5 test atlandı. Ayrı runtime 12 test geçti. Kontrollü SKY ön denemesinde kesin bir dört iddialı reasoning kesintisi dört tekil doğrulamaya ayrıldı. Aynı SQL aralığındaki iki ayrı kolon karşılaştırması kanıtı korundu. Yanlış eşik ve genel kanıtla hazırlanan sayısal kural reddedildi.
 - Cortex arayüzünden başlatılan iki vakalık canlı v11 SKY koşumu, iki gerçek vakayı da dondurulmuş kanıt ve bağımsız kontrolle geçti.
+- v12 ile yönetimde 156 test geçti, 5 test atlandı. Karşılaştırma yönü, koşul operandı, hesap işlemi, argümanı ve `DISTINCT` için kaynak eşliği doğrulandı. Üç açık SKY vakasının kontrollü denemesinde kesin kaynak ifadesi kabul edildi. Dört eksik varyant reddedildi.
 
 ## Aşama 02B koşumları — 12.12.2026
 

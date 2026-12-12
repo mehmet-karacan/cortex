@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections import Counter
 
+from apps.management.analysis_plan import SQL_INTEGER_PREDICATE
 from apps.management.models import ModelFault, completion_content
 from packages.compiler.build import _scope
 from packages.compiler.ingest import SIGNATURE, digest
@@ -110,6 +111,23 @@ INTEGER_COMPARISON = re.compile(
     r"(?:\(|&&|\|\|)\s*[A-Za-z_$][\w$.]*\s*(?:\([^()]*\))?\s*(?:[<>]=?|[=!]=)\s*(-?\d{1,8})(?![\w.])"
 )
 INTEGER_TOKEN = re.compile(r"(?<![\w.])-?\d+(?!\w|[.,]\d)")
+JAVA_INTEGER_EXPRESSION = re.compile(
+    r"(?:\(|&&|\|\|)\s*([A-Za-z_$][\w$.]*)\s*(<=|>=|!=|==|<|>)\s*(-?\d{1,8})(?![\w.])"
+)
+SQL_FORMULA = re.compile(
+    r"\b(count|avg|min|max|median|stddev|variance|listagg|round|coalesce|decode|nvl|sum|cast|trunc|greatest|least)\s*\("
+    r"\s*(?:(distinct)\s+)?(?:[A-Za-z_][\w$#]*\.)?([A-Za-z_][\w$#]*|\*)(?=\s*(?:[,)]|as\b))", re.I
+)
+
+
+def supports_comparison(text, comparison):
+    column, operator, value = comparison
+    replacements = {"≤": "<=", "≥": ">=", "≠": "!=", "<>": "!=", "==": "="}
+    for original, replacement in replacements.items():
+        text = text.replace(original, replacement)
+    parts = (column.strip('"').casefold(), replacements.get(operator, operator), value)
+    expression = r"\s*".join(map(re.escape, parts))
+    return bool(re.search(r"(?<![\w$#])" + expression + r"(?!\w|[.,]\d)", text.casefold().replace('"', "")))
 
 
 def safe_analysis_text(value):
@@ -347,7 +365,7 @@ def _model_nodes(labels, references):
 class ClaimContract:
     """İstek kodlarını değişmez paket kimlik ve kanıtlarına çözer."""
 
-    def __init__(self, batch, snapshot, *, exact_context=False, findings=(), numeric_context=None):
+    def __init__(self, batch, snapshot, *, exact_context=False, findings=(), numeric_context=None, bind_expressions=False):
         self.batch, self.snapshot = batch, snapshot
         self.context_id = identity("analysis-claim-wire-v1", snapshot, batch["id"])[:16]
         self.units = {unit["id"]: unit for unit in batch["units"]}
@@ -363,6 +381,9 @@ class ClaimContract:
         self.sql_predicates = {}
         self.sql_statement_by_proof = {}
         self.sql_predicate_statements = set()
+        self.comparisons = {}
+        self.formulas = {}
+        self.bind_expressions = bind_expressions
         if numeric_context is not None:
             for key in self.branches:
                 proof = numeric_context[key]
@@ -373,6 +394,8 @@ class ClaimContract:
                 numbers = INTEGER_COMPARISON.findall(predicate)
                 if len(numbers) == 1:
                     self.branch_thresholds[key] = numbers[0]
+                if bind_expressions and len(expressions := JAVA_INTEGER_EXPRESSION.findall(predicate)) == 1:
+                    self.comparisons[key] = expressions[0]
             for key, proof in numeric_context.items():
                 locator = proof["locator"]
                 if "sql_start" in locator and "sql_end" in locator:
@@ -381,6 +404,15 @@ class ClaimContract:
                     if predicate := proof.get("predicate"):
                         self.sql_predicates[key] = (predicate["column"].strip('"').casefold(), predicate["value"])
                         self.sql_predicate_statements.add(statement)
+                        if bind_expressions:
+                            self.comparisons[key] = predicate["column"], predicate["operator"], predicate["value"]
+                    if bind_expressions:
+                        context = numeric_context.get(proof.get("code_from"), proof)
+                        code = context.get("code", "")
+                        if (where := re.search(r"\bwhere\b", code, re.I)) and SQL_INTEGER_PREDICATE.search(code, where.end()):
+                            self.sql_predicate_statements.add(statement)
+                        if formulas := SQL_FORMULA.findall(code.casefold()):
+                            self.formulas[key] = formulas
         self.unit_refs = _References("U", self.units)
         self.proof_refs = _References("E", self.evidence)
         entities = {entity for unit in self.units.values() for entity in unit["entities"]}
@@ -468,18 +500,26 @@ class ClaimContract:
         detail = _claim_text(row["detail"], 350) if row.get("detail") is not None else None
         if detail and not safe_analysis_text(summary + " — " + detail):
             raise ModelFault(SECURITY_REJECTED)
+        text = summary + " " + (detail or "")
         if row["kind"] == "business_rule":
-            text = summary + " " + (detail or "")
             numbers = set(INTEGER_TOKEN.findall(text))
             expected = {self.branch_thresholds[key] for key in proofs if key in self.branch_thresholds}
             if not expected <= numbers:
                 raise ModelFault(REFERENCE_REJECTED)
             statements = {self.sql_statement_by_proof[key] for key in proofs if key in self.sql_statement_by_proof}
-            if statements.intersection(self.sql_predicate_statements):
+            sql_comparison = bool(statements.intersection(self.sql_predicate_statements))
+            if self.bind_expressions and (sql_comparison or any(key in self.comparisons for key in proofs)):
+                if not any(supports_comparison(text, self.comparisons[key]) for key in proofs if key in self.comparisons):
+                    raise ModelFault(REFERENCE_REJECTED)
+            elif sql_comparison:
                 words = set(re.findall(r"[\w$#]+", text.casefold()))
                 predicates = [self.sql_predicates[key] for key in proofs if key in self.sql_predicates]
                 if not any(column in words and number in numbers for column, number in predicates):
                     raise ModelFault(REFERENCE_REJECTED)
+        if row["kind"] == "transformation":
+            formulas = {formula for key in proofs for formula in self.formulas.get(key, ())}
+            if formulas and formulas.isdisjoint(SQL_FORMULA.findall(text.casefold())):
+                raise ModelFault(REFERENCE_REJECTED)
         normalized = dict(unit_id=unit_id, anchor_id=anchor_id, kind=row["kind"], summary=summary, detail=detail,
                           target_id=target_id, relation_kind=relation_kind,
                           evidence=[{"id": key, "source_hash": self.evidence[key]["source_hash"]} for key in sorted(proofs)])

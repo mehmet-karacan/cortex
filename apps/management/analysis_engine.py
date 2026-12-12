@@ -28,8 +28,10 @@ BRANCH_PROMPT = "cortex-evidence-roles-v7"
 CLAUSE_PROMPT = "cortex-evidence-roles-v8"
 IMPORT_PROMPT = "cortex-evidence-roles-v9"
 STATEMENT_PROMPT = "cortex-evidence-roles-v10"
-PROMPT = "cortex-evidence-roles-v11"
-RECOVERY_VERSIONS = {STATEMENT_PROMPT, PROMPT}
+PREDICATE_PROMPT = "cortex-evidence-roles-v11"
+PROMPT = "cortex-evidence-roles-v12"
+SINGLE_REVIEW_VERSIONS = {PREDICATE_PROMPT, PROMPT}
+RECOVERY_VERSIONS = SINGLE_REVIEW_VERSIONS | {STATEMENT_PROMPT}
 IMPORT_VERSIONS = RECOVERY_VERSIONS | {IMPORT_PROMPT}
 CLAUSE_VERSIONS = IMPORT_VERSIONS | {CLAUSE_PROMPT}
 EXACT_VERSIONS = CLAUSE_VERSIONS | {BRANCH_PROMPT}
@@ -360,7 +362,7 @@ class AnalysisEngine:
             if self.prompt_version in CLAUSE_VERSIONS:
                 reasoning += 650
             if self.prompt_version in RECOVERY_VERSIONS and items == 1:
-                return 4096 if self.prompt_version == PROMPT else max(3200, reasoning + visible)
+                return 4096 if self.prompt_version in SINGLE_REVIEW_VERSIONS else max(3200, reasoning + visible)
         if self.prompt_version in FOCUSED_VERSIONS and role == "synthesis":
             reasoning = max(1150, reasoning)
         return min(3072, reasoning + visible)
@@ -444,9 +446,10 @@ class AnalysisEngine:
                      and (proof["locator"].get("context_kind") in {"java_condition", "oracle_dynamic_sql"}
                           or "use_start_byte" in proof["locator"])}
         context = self.context.for_batch(batch, preferred_evidence=preferred, exact_sql=prioritize,
-                                         exact_predicates=self.prompt_version == PROMPT)
+                                         exact_predicates=self.prompt_version in SINGLE_REVIEW_VERSIONS)
         contract = ClaimContract(batch, self.snapshot, exact_context=exact_context, findings=findings or (),
-                                 numeric_context=context["evidence"] if self.prompt_version in RECOVERY_VERSIONS else None)
+                                 numeric_context=context["evidence"] if self.prompt_version in RECOVERY_VERSIONS else None,
+                                 bind_expressions=self.prompt_version == PROMPT)
         payload = {"batch": contract.encode_batch(context)}
         instruction = COMPACT_CLAIMS_INSTRUCTION
         if role == "analysis":
@@ -490,9 +493,13 @@ class AnalysisEngine:
         if self.prompt_version in RECOVERY_VERSIONS and any(proof["locator"].get("context_kind") == "java_condition"
                                                            for proof in batch["evidence"].values()):
             instruction += " Java dal koşulundaki tek sayısal eşiği, kaynakta geçen rakamla belirt."
-        if self.prompt_version == PROMPT and any("predicate" in proof for proof in context["evidence"].values()):
+        if self.prompt_version in SINGLE_REVIEW_VERSIONS and any("predicate" in proof for proof in context["evidence"].values()):
             instruction += (" Sayısal SQL koşulunu business_rule olarak yazarken predicate kanıtının kolonunu, karşılaştırmasını "
                             "ve rakamını belirt. Aynı sorgunun genel tarifini iş kuralı olarak yazma.")
+        if self.prompt_version == PROMPT:
+            instruction += (" Kesin bir sayısal koşul için detail alanında kaynak değişkenini, karşılaştırma işaretini ve rakamı "
+                            "bir arada yaz. Hesap dönüşümünde kaynak işlevini ve argümanını koru. "
+                            "Sentezde bir hesapta işlem eksikse o hesabı genel ifadeyle tekrarlama.")
         items = len(batch["units"]) if role == "analysis" else len(findings)
         return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
                          contract.parse, batch["id"], items)
@@ -508,6 +515,8 @@ class AnalysisEngine:
             code = "\n".join(proof.get("code", "") for key, proof in context["evidence"].items() if key in statement_keys)
             expected = {(kind,) for kind, pattern in (("business_rule", CONDITION), ("transformation", AGGREGATE))
                         if pattern.search(code)}
+            if self.prompt_version == PROMPT and TRANSFORMATION.search(code):
+                expected.add(("transformation",))
             links = window["links"]
             direct = [link for link in links if link["kind"] in {"reads", "writes", "calls"}]
             expected.update(("relation", link["origin"], link["target"], link["kind"]) for link in (direct or links)[:3])
@@ -708,7 +717,8 @@ class AnalysisEngine:
             if can_split and self.prompt_version in RECOVERY_VERSIONS and issue == REASONING_EXHAUSTED and len(window) > 1:
                 # Yalnız görünür çıktı vermeden biten grup için daha dar kanıtla bir kez ayrıştırılır.
                 half = len(window) // 2
-                divisions = _windows(window, 1) if self.prompt_version == PROMPT else (window[:half], window[half:])
+                divisions = (_windows(window, 1) if self.prompt_version in SINGLE_REVIEW_VERSIONS
+                             else (window[:half], window[half:]))
                 for split in divisions:
                     self.review_window(split, reviewed, accumulate, can_split=False)
 
@@ -729,7 +739,7 @@ class AnalysisEngine:
             accumulate(saved)
         by_claim = ((claim, batch, source_context["evidence"]) for _, batch, result in entries
                     for source_context in (self.context.for_batch(batch, exact_sql=self.prompt_version in CLAUSE_VERSIONS,
-                                                                  exact_predicates=self.prompt_version == PROMPT,
+                                                                  exact_predicates=self.prompt_version in SINGLE_REVIEW_VERSIONS,
                                                                   preferred_evidence={
                         proof["id"] for claim in result["claims"] for proof in claim["evidence"]}),)
                     for claim in result["claims"])
@@ -837,7 +847,7 @@ class AnalysisEngine:
         }
         projection = self.budget_projection(roles) | {"estimated_generated_chunks": expected_claims}
         if self.prompt_version in RECOVERY_VERSIONS:
-            followup_attempts = (3 * width if self.prompt_version == PROMPT else 6) * review
+            followup_attempts = (3 * width if self.prompt_version in SINGLE_REVIEW_VERSIONS else 6) * review
             statement_batches = sum(any("sql_start" in proof["locator"] and "sql_end" in proof["locator"]
                                         for proof in batch["evidence"].values()) for batch in batches)
             statement_attempts = 3 * MAX_STATEMENT_FOLLOWUPS * statement_batches
