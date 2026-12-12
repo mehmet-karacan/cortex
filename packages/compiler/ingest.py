@@ -43,7 +43,7 @@ EXCLUDED_DIRS = {
     "logs", "secrets", "credentials",
 }
 ALLOWED = {".sql", ".ddl", ".pks", ".pkb", ".xml", ".jrxml", ".java", ".ts", ".tsx", ".js", ".jsx",
-           ".json", ".md", ".txt", ".csv"}
+           ".json", ".md", ".txt", ".csv", ".py"}
 RESERVED = re.compile(r"(?i:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?")
 
 

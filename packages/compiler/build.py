@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from packages.compiler import oracle, odi, source_code
+from packages.compiler import adapters, oracle, odi, source_code
 from packages.compiler.embedding import index_vectors
 from packages.compiler.ingest import SIGNATURE, digest, inventory_hash, relative_path
 from packages.compiler.model import Analysis, canonical, identity
@@ -18,7 +18,7 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v3"
+COMPILER = "cortex-structural-v4"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -32,6 +32,17 @@ class Source:
     files: tuple
     scopes: tuple
     required: bool = True
+    namespace: str | None = None
+
+
+@dataclass
+class SourceAnalysis:
+    source: Source
+    source_id: str
+    manifest: dict
+    entities: dict
+    pending: list
+    gaps: list
 
 
 def analyze(file, kind):
@@ -44,6 +55,14 @@ def analyze(file, kind):
         return oracle.analyze_dependencies(file.text)
     if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
         return source_code.analyze_source(file.text, file.path)
+    if suffix == ".py":
+        return adapters.python_source(file.text, file.path)
+    if suffix in {".md", ".txt"}:
+        return adapters.text_sections(file.text, file.path, suffix == ".md")
+    if suffix == ".jrxml":
+        return adapters.jrxml(file.text, file.path)
+    if Path(file.path).name.casefold() in {"openapi.json", "swagger.json"}:
+        return adapters.openapi(file.text)
     if suffix == ".xml" and kind == "odi_export":
         return odi.analyze_odi(file.text)
     return Analysis("none", gaps=["ADAPTER_UNAVAILABLE"])
@@ -150,6 +169,10 @@ def _compile_source(database, project, source, analyze_file, cache):
             evidence = _proof(database, file_id, path, record.proof, source.scopes, "PARSER")
             index[record.key].append(record_id)
             index[("*", record.name)].append(record_id)
+            if record.kind == "endpoint" and result.parser != "openapi-json-v1":
+                verb, route = (record.properties.get(key) for key in ("http_method", "route"))
+                if verb and route:
+                    index[("http_endpoint", f"{verb} {route}")].append(record_id)
             database.execute(
                 "INSERT INTO entity VALUES (?,?,?,?,?,?,?,?,?)",
                 (record_id, file_id, scope, record.kind, record.name, record.name, record.display,
@@ -163,43 +186,79 @@ def _compile_source(database, project, source, analyze_file, cache):
                  digest(record.proof.excerpt.encode()), record.state),
             ).lastrowid
             database.execute("INSERT INTO chunk_evidence VALUES (?,?)", (chunk, evidence))
-    for file_id, path, link in pending:
-        origins, targets = index[link.origin], index[link.target]
+    return SourceAnalysis(source, item, snapshot_item, index, pending, gaps)
+
+
+def _resolve_project(database, analyses):
+    symbols = defaultdict(list)
+    endpoints = defaultdict(list)
+    for analysis in analyses:
+        source = analysis.source
+        for key, entries in analysis.entities.items():
+            bindings = [(record, source) for record in entries]
+            if key[0] == "http_endpoint":
+                endpoints[key].extend(bindings)
+            if source.namespace:
+                symbols[source.namespace, key].extend(bindings)
+    for analysis in analyses:
+        _resolve_source(database, analysis, symbols, endpoints)
+
+
+def _resolve_source(database, analysis, symbols, endpoints):
+    source = analysis.source
+    for file_id, path, link in analysis.pending:
+        origins = [(record, source) for record in analysis.entities.get(link.origin, ())]
+        targets = [(record, source) for record in analysis.entities.get(link.target, ())]
+        if link.kind == "consumes_api":
+            targets = endpoints.get(link.target, ())
+        elif link.kind == "depends_on" and source.namespace:
+            origins = symbols.get((source.namespace, link.origin), ())
+            targets = symbols.get((source.namespace, link.target), ())
         if len(origins) != 1 or len(targets) != 1:
-            gaps.append("REFERENCE_UNRESOLVED")
+            analysis.gaps.append("REFERENCE_AMBIGUOUS" if max(len(origins), len(targets)) > 1 else "REFERENCE_UNRESOLVED")
+            database.execute("UPDATE source_file SET parse_status='PARTIAL' WHERE id=?", (file_id,))
             continue
-        first, second = origins[0], targets[0]
+        (first, first_source), (second, second_source) = origins[0], targets[0]
+        derived_scopes = (*source.scopes, *first_source.scopes, *second_source.scopes)
+        scope = _scope(database, derived_scopes)
         verification = database.execute(
             "SELECT count(*) FROM entity WHERE id IN (?,?) AND verification_status!='VERIFIED'", (first, second)
         ).fetchone()[0]
-        relation_id = identity(first, second, link.kind, link.method)
+        relation_key = (first, second, link.kind, link.method)
+        relation_id = identity(*relation_key, scope) if source != first_source or source != second_source else identity(*relation_key)
         evidence = _proof(database, file_id, path, link.proof, source.scopes, link.method)
         database.execute(
             "INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,?,?,'')",
-            (relation_id, first, second, scope, link.kind, "CANDIDATE" if verification else "VERIFIED", link.method),
+            (relation_id, first, second, scope, link.kind,
+             "CANDIDATE" if verification or link.kind == "consumes_api" else "VERIFIED", link.method),
         )
         database.execute("INSERT OR IGNORE INTO relation_evidence VALUES (?,?)", (relation_id, evidence))
-    meaningful = [gap for gap in gaps if gap != "GENERATED_EXCLUDED"]
-    state = ("PARTIAL" if meaningful else "SUPPORTED") if index else ("UNSUPPORTED" if source.files else "NOT_PROVIDED")
+
+
+def _coverage(database, analysis):
+    source = analysis.source
+    meaningful = [gap for gap in analysis.gaps if gap != "GENERATED_EXCLUDED"]
+    has_results = analysis.entities or analysis.pending
+    state = ("PARTIAL" if meaningful else "SUPPORTED") if has_results else ("UNSUPPORTED" if source.files else "NOT_PROVIDED")
+    item = analysis.source_id
     counts = len(source.files)
     database.execute(
         "INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?,'')",
-        (identity(item, "source"), item, scope, "structural", state, counts, len(meaningful),
+        (identity(item, "source"), item, _scope(database, source.scopes), "structural", state, counts, len(meaningful),
          meaningful[0] if meaningful else None),
     )
-    return snapshot_item, meaningful, source.required and state != "SUPPORTED"
+    return meaningful, source.required and state != "SUPPORTED"
 
 
 def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache, on_stage):
-    items, limits, blocked = [], [], 0
+    analyses, limits, blocked = [], [], 0
     on_stage("parse")
     for source in sorted(sources, key=lambda entry: entry.key):
         if project != "gpu" and source.component.casefold().startswith("partner"):
             raise ValueError("COMPONENT_PROJECT_MISMATCH")
-        record, gaps, blocking = _compile_source(database, project, source, analyze_file, cache)
-        items.append(record)
-        limits.extend(gaps)
-        blocked += int(blocking)
+        analyses.append(_compile_source(database, project, source, analyze_file, cache))
+    _resolve_project(database, analyses)
+    items = [analysis.manifest for analysis in analyses]
     missing = set(expected_sources) - {source.key for source in sources}
     limits.extend(["SOURCE_NOT_PROVIDED"] * len(missing))
     blocked += len(missing)
@@ -208,6 +267,10 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         "INSERT INTO package_metadata VALUES (1,?,?,?,1,?,?,?,?)",
         (package, project, snapshot, built_at, COMPILER, POLICY, root_hash),
     )
+    for analysis in analyses:
+        gaps, blocking = _coverage(database, analysis)
+        limits.extend(gaps)
+        blocked += int(blocking)
     policies = [
         {"id": scope, "requires_all": json.loads(value)}
         for scope, value in database.execute("SELECT id,required_scopes_json FROM visibility_policy ORDER BY id")
@@ -228,7 +291,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v3", "prompt_version": "none",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v4", "prompt_version": "none",
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": {"enabled": False, "provider": None, "model_id": None, "model_revision": None,
                                          "dimensions": None, "normalization": None, "preprocessing_version": None},

@@ -169,6 +169,10 @@ def _acquire_snapshot(queue, root, lease, stopped):
         source_index = identity([(key, rc[0], inventory_hash(rc[1])) for key, rc in sorted(acquisitions.items())])
         plan = {"source_index": source_index, "fingerprint": fingerprint, "expected": selection["expected"],
                 "required": {row["id"]: bool(row["required_for_publish"]) for row in records}}
+        namespaces = {row["id"]: namespace for row in records
+                      if (namespace := parse_json(row["config_json"]).get("binding_namespace"))}
+        if namespaces:
+            plan["namespaces"] = namespaces
         config = identity(plan)
         existing = db.execute("SELECT id FROM source_snapshot WHERE project_id=? AND config_sha256=?",
                               (project, config)).fetchone()
@@ -239,7 +243,8 @@ def worker_build(queue, root, lease, cancelled):
         if inventory_hash(files) != checksum:
             raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
         sources.append(Source(item["source_key"], item["kind"], item["component_id"], item["revision"], files,
-                              ("catalog:read", "catalog:source.read"), plan["required"][item["source_config_id"]]))
+                              ("catalog:read", "catalog:source.read"), plan["required"][item["source_config_id"]],
+                              plan.get("namespaces", {}).get(item["source_config_id"])))
     cache = None
     if config_record:
         reuse_cache = parse_json(config_record[0])["mode"] == "reuse_validated_cache"

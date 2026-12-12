@@ -228,9 +228,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             if kind == "git":
                 key = new_git_source(db, project, user.subject, user.projects, profile=body.get("connection_profile_id"),
                                      key=source_key, component=component, repository=body.get("repository_ref") or "")
-                db.execute("UPDATE source_config SET default_branch=?,subpath=?,auto_build=?,required_for_publish=? "
+                db.execute("UPDATE source_config SET default_branch=?,subpath=?,auto_build=?,required_for_publish=?,config_json=? "
                            "WHERE id=?", (body.get("default_branch"), subpath, body["auto_build"],
-                                          body["required_for_publish"], key))
+                                          body["required_for_publish"], json.dumps({"binding_namespace": body.get("binding_namespace")}), key))
             else:
                 if subpath != "." or body.get("connection_profile_id") or body.get("repository_ref"):
                     raise ValueError("SOURCE_INPUT_INVALID")
@@ -248,7 +248,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     "auto_build,required_for_publish,created_by,created_at,updated_by,updated_at) VALUES "
                     "(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (key, project, source_key, kind, component, imported["id"],
-                     json.dumps({"filename": imported["relative_path"]}), body["auto_build"], body["required_for_publish"],
+                     json.dumps({"filename": imported["relative_path"], "binding_namespace": body.get("binding_namespace")}),
+                     body["auto_build"], body["required_for_publish"],
                      user.subject, timestamp, user.subject, timestamp),
                 )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (key,)).fetchone())
@@ -293,6 +294,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             if not KEY.fullmatch(component) or component.casefold().startswith("partner") and verified["code"] != "gpu":
                 raise ValueError("COMPONENT_PROJECT_MISMATCH")
             subpath = body["subpath"] if body["subpath"] == "." else relative_path(body["subpath"])
+            namespace = body.get("binding_namespace", json.loads(existing["config_json"]).get("binding_namespace"))
             if body["kind"] == "git":
                 profile = body.get("connection_profile_id")
                 repository = body.get("repository_ref") or ""
@@ -304,7 +306,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     raise PermissionError("CONNECTION_PROJECT_MISMATCH")
                 if default_source_component("git", repository, subpath).startswith("partner") and verified["code"] != "gpu":
                     raise PermissionError("COMPONENT_PROJECT_MISMATCH")
-                handle, config = None, "{}"
+                handle, config = None, {"binding_namespace": namespace}
             else:
                 profile, repository = None, None
                 handle = body.get("input_handle")
@@ -314,12 +316,12 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 ).fetchone()
                 if not receipt or subpath != ".":
                     raise PermissionError("IMPORT_PROJECT_MISMATCH")
-                config = json.dumps({"filename": receipt["relative_path"]})
+                config = {"filename": receipt["relative_path"], "binding_namespace": namespace}
             db.execute(
                 "UPDATE source_config SET component_id=?,connection_profile_id=?,input_handle=?,repository_ref=?,"
                 "default_branch=?,subpath=?,config_json=?,auto_build=?,required_for_publish=?,updated_by=?,updated_at=?,"
                 "resource_version=resource_version+1 WHERE id=?",
-                (component, profile, handle, repository, body.get("default_branch"), subpath, config,
+                (component, profile, handle, repository, body.get("default_branch"), subpath, json.dumps(config),
                  body["auto_build"], body["required_for_publish"], user.subject, now(), source_id),
             )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (source_id,)).fetchone())

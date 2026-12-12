@@ -1594,6 +1594,11 @@
             "maxLength": 128,
             "description": "Yeni kayıtta kaynak türü ve ilgili depo/alt dizinden belirlenir. Düzenlemede mevcut değer korunur."
           },
+          "binding_namespace": {
+            "type": ["string", "null"],
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "description": "Proje kapsamındaki doğrulanmış fiziksel veritabanı için gizli olmayan sabit etiket."
+          },
           "kind": {
             "enum": [
               "git",

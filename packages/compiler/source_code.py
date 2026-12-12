@@ -141,9 +141,14 @@ def analyze_web(root, result, source_path):
             continue
         address = f"GET {route}"
         label = f"{source_path}:{node.start_point.row + 1}:{node.start_point.column + 1} {address}"
-        result.entities.append(Entity("frontend_component", label, address, proof(node, address),
-                                      {"http_method": "GET", "route": route}, "CANDIDATE"))
-        result.gaps.append("WEB_ROUTE_BINDING_UNRESOLVED")
+        origin = Entity("frontend_component", label, address, proof(node, address),
+                        {"http_method": "GET", "route": route}, "CANDIDATE")
+        result.entities.append(origin)
+        if re.fullmatch(r"/[A-Za-z0-9_./-]+", route) and not route.startswith("//"):
+            result.relations.append(Reference(origin.key, ("http_endpoint", address), "consumes_api", origin.proof,
+                                              "REFERENCE"))
+        else:
+            result.gaps.append("WEB_ROUTE_BINDING_UNRESOLVED")
 
     for matches in declarations.values():
         if len(matches) == 1:
