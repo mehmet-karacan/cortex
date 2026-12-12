@@ -45,7 +45,7 @@ Her iki tam koşum normal Yönetim API ve worker üzerinden 1.024 boyutlu gerçe
 | Kapı | Sonuç | Doğrulanan ve açık kalan kapsam |
 |---|---|---|
 | A01 | Gerçek akış geçti | Normal API ve Edge, ayrı uzman, sentez, doğrulama ve embedding adımlarını çalıştırdı. Tam GPU ve SKY projeleri aday bilgi paketi üretti. |
-| A02 | Kısmi | Gerçek GPU ve SKY paketleri üretildi. Oracle paketleri ve statik DML aday ilişkileri, 11g topoloji, 12c mapping/connector ve sayfa konumlu PDF/DOCX metni desteklendi. Fiziksel ODI lineage, kapsamlı PL/SQL ve SKY ODI kanıtı açık. |
+| A02 | Kısmi | Gerçek GPU ve SKY paketleri üretildi. GPU 11g ve 12c fiziksel kolon akışı, paket bildirim–gövde eşleşmeleri ve dışa aktarılmış PL/SQL bağımlılıkları yerel kaynaktan doğrulandı. Dinamik SQL, bazı Oracle sözdizimleri, fiziksel ODI→Oracle bağlantısının kurum eşlemesi ve SKY ODI kanıtı açık. |
 | A03 | Tam gerçek koşum geçti | GPU ve SKY modelleri yalnız Yönetim bağlantısı üzerinden çalıştı. Sağlayıcı iki koşumda da token bildirdi ve her çağrının maliyeti tanımlı fiyatla hesaplandı. |
 | A04 | Kısmi | 5.200 sentetik vektörde sıralama, ACL ve sabit sayfalama test edildi. İki gerçek paket de 4.882 sınırını aştı ve doğal dil ölçümü tamamlandı. Alan uzmanının etiketlediği Recall@10 ölçümü açık. |
 | A05 | Kısmi | Her gerçek aday paketinde beş MCP HTTP aracı çalıştı. Ayrı runtime embedding origin denetimi test edildi. Bağımsız Query kıyaslaması izinli kanıt kimliği kontrolünde GPU’da 9/12 ve SKY’da 6/8 sonuç verdi. SKY’ın ODI lineage ve hesaplama vakaları için yeterli kanıt bulunamadı. Alan uzmanı yanıt doğrulaması açık. |
@@ -80,6 +80,12 @@ PDF ayrıştırıcısı metin katmanını sayfa konumuyla kaydeder. Görüntü t
 
 Fiziksel veri deposu kimliği modelin mantıksal şemasını, verilen bağlamı ve o bağlamdaki fiziksel şema kaydını kullanır. 11g kolonları aynı dataset içindeki kaynak alias ve kolon kimliğiyle çözülür. 12c’de connector yönü, mapping sahipliği, native attribute ve fiziksel dağıtım tanımı birlikte denetlenir. Belirsiz ifadeler ve eksik bağlam bağları kapsam açığı olarak kalır. Kayıtlar yerel export topolojisini kanıtlar. Fiziksel Oracle sunucusu ile ayrı DDL arşivinin aynı kurulum olduğu, kurum metadatası olmadan çıkarılmaz. [Gerçek GPU koşumu](../dogrulama/urun/gpu-odi-lineage-2026-12-12.json), [Oracle ODI topoloji belgeleri](https://docs.oracle.com/middleware/122126/odi/develop/GUID-41F2F7CB-E092-48E0-BFA2-C811B3C8538E.htm)
 
+Sabit GPU DDL revizyonundaki 3.700 dosyayla yapılan koşumda 47 paket ve birebir başlık eşleşen 431 alt program için bildirim–gövde bağı doğrulandı. 977 PL/SQL bağımlılık kanıtı dışa aktarılmış `depends_on` ve `used_by` kayıtlarıyla karşılaştırıldı. Statik SQL için 302 okunan, 508 yazılan ve 277 filtre kolonu kanıtı aday durumunda kaydedildi. PL/SQL profiline giren dosyaların 52'si ayrıştırıldı, 60'ı kısmi kaldı ve 37'si desteklenmeyen biçim içerdi. Paket bütünlüğü ve kaynak yetkisi testleri geçti. [GPU PL/SQL koşumu](../dogrulama/urun/gpu-plsql-2026-12-12.json), [Oracle PL/SQL paketleri](https://docs.oracle.com/en/database/oracle/oracle-database/21/lnpls/plsql-packages.html)
+
+İç içe rutin, paket başlangıç bloğu, `SELECT INTO`, açık kolonlu `INSERT … SELECT`, `MERGE` ve hatalı kapanan paket senaryoları kontrollü testlerle sınandı. `MERGE` join kolonları ve `INSERT … SELECT` kolon dönüşümü için gerçek GPU paketinde çözümlenmiş kanıt çıkmadı. Veritabanı bağlamı bilinmeyen statik SQL ve rutin çağrıları aday kalır. Dinamik SQL, DB link ve belirsiz nesne adları kapsam açığı olarak raporlanır.
+
+Normal Yönetim API → worker → aday paket yolunda GPU ve SKY için 24'er tam ad araması ve beşer izole MCP aracı geçti. Bu koşum yerel salt okunur snapshot'ları kullandı. [Yapısal regresyon](../dogrulama/urun/revizyon-yapisal-devam-2026-12-12.json)
+
 ## Yeniden çalıştırma
 
 GPU ODI yapısal kabulünü tekrarlamak için `$OdiExport` değişkenini yetkili yerel 11g export yoluna ayarlayın. Betik ham kayıtlarla geçici paketi karşılaştırır ve toplu sonuçları yazdırır.
@@ -87,6 +93,13 @@ GPU ODI yapısal kabulünü tekrarlamak için `$OdiExport` değişkenini yetkili
 ```powershell
 $OdiHash = (Get-Content -Raw dogrulama/urun/gpu-odi-kabul.json | ConvertFrom-Json).input_sha256
 ./.cortex-management/Scripts/python -m dogrulama.gpu_odi_kabul $OdiExport --sha256 $OdiHash
+```
+
+İki ODI sürümünün fiziksel lineage kontrolü için `$Odi11g` ve `$Odi12c` değişkenlerini yerel export yollarına ayarlayın. GPU PL/SQL kontrolü için `$GpuDb` yetkili yerel checkout'u, `$GpuDbRevision` koşum kaydındaki Git revizyonunu gösterir.
+
+```powershell
+./.cortex-management/Scripts/python -m dogrulama.gpu_odi_lineage $Odi11g $Odi12c
+./.cortex-management/Scripts/python -m dogrulama.gpu_plsql_kabul $GpuDb --revision $GpuDbRevision --output gpu-plsql-kabul.json
 ```
 
 Proje kökünde Python ortamlarını ayrı kur. Yönetim ve runtime sürümleri Windows x64 için doğrulandı.

@@ -14,6 +14,7 @@
 - Yönetim model adımı `7974eed`, karma arama ve izole runtime adımı `6381237` ile `origin/main` üzerinde doğrulandı. Yeni GPU/SKY yapısal pilotları, gerçek DDL model örnekleri, ODI 12c, kaynak güncelliği ve kalan kabul kapıları [işletim kaydında](18_ISLETIM_VE_KABUL.md#bütünleşik-revizyon--12122026).
 - Kaynak güncelliği ve gerçek yapısal pilot adımı `faaa6fa` ile `origin/main` üzerinde doğrulandı. Tam GPU/SKY model koşumları 52.362 ve 45.520 gerçek vektör üretti. Bağımsız otomatik etiketli ölçüm ve çözülmemiş kabul kapıları işletim kaydına eklendi. Uzman kalite kabulü, bazı ayrıştırma kapsamları ve kurum entegrasyonları açık.
 - İlk revizyon kapanışı `8f3d598` ile `origin/main` üzerinde doğrulandı. Kullanıcının devam kararıyla önce yerel GPU ODI lineage ve PL/SQL kapsamı ele alındı. 11g ve 12c fiziksel veri deposu ile kolon kanıtları ham export kimliklerinden bağımsız olarak doğrulandı. [ODI koşum kaydı](../dogrulama/urun/gpu-odi-lineage-2026-12-12.json)
+- GPU PL/SQL bildirim–gövde eşleşmeleri, dışa aktarılmış bağımlılıklar, statik kolon adayları ve kaynak erişimi sabit DDL revizyonuyla sınandı. GPU ve SKY normal derlemesinde 24'er exact sorgu ve beşer MCP aracı geçti. A02 kısmi kalır. SQL kapsam açıkları, doğrulanamayan fiziksel ODI→Oracle bağı ve SKY ODI eksikliği [işletim kaydında](18_ISLETIM_VE_KABUL.md#gpu-odi-ve-plsql-devam-kabulü) listelenir.
 
 ## 1. Başlangıç ve çalışma yetkisi
 

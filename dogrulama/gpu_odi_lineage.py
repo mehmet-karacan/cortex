@@ -2,28 +2,31 @@
 
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from defusedxml.ElementTree import iterparse
+from sqlglot import exp, parse_one
 
 from apps.management.publication import validate_candidate
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import Limits, import_file
+from packages.compiler.oracle import identifier
 from packages.knowledge import file_digest, open_package
-from packages.knowledge.catalog import Catalog
+from packages.knowledge.catalog import Catalog, oracle_key
 
 
 IDS = dict(SnpModel="IMod", SnpTable="ITable", SnpCol="ICol", SnpContext="IContext", SnpLschema="ILschema",
            SnpPschema="IPschema", SnpPop="IPop", SnpSourceTab="ISourceTab", SnpDataSet="IDataSet", SnpPopCol="IPopCol",
            SnpMapExpr="IMapExpr", SnpMapExprRef="IMapExprRef", SnpMapAttr="IMapAttr", SnpMapRef="IMapRef",
            SnpMapConn="IMapConn", SnpMapCp="IMapCp", SnpMapComp="IMapComp", SnpPhyNode="IPhyNode",
-           SnpExecUnit="IExecUnit", SnpDeploySpec="IDeploySpec")
+           SnpExecUnit="IExecUnit", SnpDeploySpec="IDeploySpec", SnpTxtHeader="ITxt")
 FIELDS = set(IDS.values()) | {"IConnect", "LschemaName", "SchemaName", "TechIntName", "ResName", "ContextCode", "OptCtxCode",
                             "IOwnerMapping", "IRefId", "IOwnerMapComp", "IOwnerMapCp", "IOwnerMapExpr", "IOwnerMapAttr",
-                            "IRefMapAttr", "IStartMapCp", "IEndMapCp", "IOwnerDs", "ITxtMap", "AdapterIntfType"}
+                            "IRefMapAttr", "IStartMapCp", "IEndMapCp", "IOwnerDs", "ITxtMap", "AdapterIntfType",
+                            "SrcTabAlias", "ColName", "ISrcSet", "Txt"}
 SCOPES = ("catalog:read", "catalog:source.read")
 
 
@@ -54,8 +57,47 @@ def _require(condition, code):
         raise ValueError(code)
 
 
+def _legacy_proof(original, datasets, columns, kind, row, src_col, dst_col, proof):
+    output = original["SnpPopCol", row["IPopCol"]] if kind == "SnpPopMapping" else row
+    dataset = row.get("IDataSet") if kind == "SnpPopMapping" else next(iter(datasets[output["IPop"]]), None)
+    text_ref, input_ref = (tuple(ref) for ref in proof["via"])
+    input_row = original[input_ref]
+    _require(output["ICol"] == dst_col and original["SnpDataSet", dataset]["IPop"] == output["IPop"]
+             and input_row["IDataSet"] == dataset and text_ref == ("SnpTxtHeader", row["ITxtMap"]),
+             "ODI_11G_NATIVE_ATTRIBUTE_MISMATCH")
+    tree = parse_one(original[text_ref]["Txt"], read="oracle")
+    name = oracle_key(original["SnpCol", src_col]["ColName"])
+    for node in tree.find_all(exp.Column):
+        if identifier(node.this) == name and not node.db and not node.catalog:
+            qualifier = identifier(node.args["table"]) if node.args.get("table") else None
+            matches = []
+            missing = {None, "", "0", "-1", "null"}
+            for source_id, fields in columns[dataset]:
+                if row.get("ISrcSet") not in missing and fields.get("ISrcSet") not in missing | {row["ISrcSet"]}:
+                    continue
+                if qualifier is not None and oracle_key(fields.get("SrcTabAlias", "")) != qualifier:
+                    continue
+                if qualifier is None and row.get("ISourceTab") not in missing | {source_id}:
+                    continue
+                matches.append((source_id, fields["ITable"]))
+            if qualifier is not None and len(matches) != 1:
+                continue
+            candidates = [(source_id, found) for source_id, table in matches for found in columns[table, name]]
+            if candidates == [(input_ref[1], src_col)]:
+                return
+    raise ValueError("ODI_11G_INPUT_EXPRESSION_MISMATCH")
+
+
 def audit(database, manifest, original):
     counts = Counter()
+    datasets, columns = defaultdict(list), defaultdict(list)
+    for (kind, index, *rest), row in original.items():
+        if kind == "SnpDataSet":
+            datasets[row.get("IPop")].append(index)
+        elif kind == "SnpSourceTab":
+            columns[row.get("IDataSet")].append((index, row))
+        elif kind == "SnpCol" and row.get("ColName"):
+            columns[row.get("ITable"), oracle_key(row["ColName"])].append(index)
     for name, data, identifier in database.execute("SELECT qualified_name,properties_json,id FROM entity WHERE kind='odi_physical_datastore'"):
         row = json.loads(data)
         ctx, schema, table = (row[field] for field in ("context_id", "physical_schema_id", "datastore_id"))
@@ -85,8 +127,7 @@ def audit(database, manifest, original):
                 native = original["SnpMapAttr", attribute]["IMapRef"]
                 _require(original["SnpMapRef", native]["IRefId"] == column, "ODI_12C_NATIVE_ATTRIBUTE_MISMATCH")
         else:
-            output = original["SnpPopCol", source["IPopCol"]] if kind == "SnpPopMapping" else source
-            _require(output["ICol"] == dst_col, "ODI_11G_NATIVE_ATTRIBUTE_MISMATCH")
+            _legacy_proof(original, datasets, columns, kind, source, src_col, dst_col, stored)
         counts["physical_column_proofs"] += 1
     _require(counts["physical_datastores"] and counts["physical_column_proofs"], "ODI_EMPTY_LINEAGE")
     allowed = Catalog(manifest, database, SCOPES)

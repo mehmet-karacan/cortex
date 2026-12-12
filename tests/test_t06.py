@@ -147,3 +147,7 @@ class OdiTests(unittest.TestCase):
             result = analyze_odi(sanitize_odi(xml.encode()))
             physical = [edge for edge in result.relations if edge.kind == "transforms_to" and edge.origin[0] == "odi_physical_column"]
             self.assertEqual(len(physical), expected)
+        conflicting = well_formed.replace('<Field name="IRefId">24</Field>',
+                                          '<Field name="IRefId">23</Field><Field name="IRefId">24</Field>')
+        with self.assertRaisesRegex(ValueError, "ODI_PARSE_REJECTED"):
+            sanitize_odi(conflicting.encode())

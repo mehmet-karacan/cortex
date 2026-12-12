@@ -1,8 +1,15 @@
 import json
 import unittest
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from packages.compiler.build import Source, build_package
+from packages.compiler.ingest import import_file
 from packages.compiler.model import identity
 from packages.compiler.oracle import analyze_ddl, analyze_dependencies
+from packages.knowledge import open_package
 
 
 class OracleTests(unittest.TestCase):
@@ -81,10 +88,107 @@ class OracleTests(unittest.TestCase):
         body = analyze_ddl("CREATE OR REPLACE PACKAGE BODY APP.P AS PROCEDURE LOAD(P_ID NUMBER) IS BEGIN "
                            "INSERT INTO APP.T (ID) SELECT ID FROM APP.S; EXECUTE IMMEDIATE 'DELETE FROM APP.Y'; END; END P;\n/\n"
                            "CREATE TABLE OTHER.Z (ID NUMBER);")
-        self.assertEqual(body.entities[1].state, "CANDIDATE")
+        self.assertEqual(body.entities[1].state, "VERIFIED")
         relations = {(row.kind, row.target[1]): row.proof.excerpt for row in body.relations}
         self.assertIn("ID", relations["writes", "APP.T"])
         self.assertIn(("reads", "APP.S"), relations)
         self.assertNotIn(("writes", "APP.Y"), relations)
         self.assertIn("ORACLE_DYNAMIC_SQL_UNRESOLVED", body.gaps)
-        self.assertIn("ORACLE_MULTIPLE_UNITS_PARTIAL", body.gaps)
+        self.assertNotIn("ORACLE_MULTIPLE_UNITS_PARTIAL", body.gaps)
+        self.assertEqual(body.entities[-2].name, "OTHER.Z")
+        self.assertEqual(body.entities[-2].proof.locator["line_start"], 3)
+
+    def test_plsql_keeps_scope_and_target_columns_across_nested_routine(self):
+        text = """CREATE OR REPLACE PACKAGE BODY APP.OPS AS
+    PROCEDURE outer_proc IS
+        PROCEDURE child_proc IS
+        BEGIN
+            UPDATE APP.CHILD_TAB c SET c.FLAG=1;
+        END child_proc;
+    BEGIN
+        SELECT s.ID INTO local_id FROM APP.SOURCE_TAB s WHERE s.FLAG=2;
+        INSERT INTO APP.OUT_TAB(ID) SELECT s.ID FROM APP.SOURCE_TAB s;
+        APP.HELPER.DO_WORK(local_id);
+        IF local_id = 0 THEN
+            EXECUTE IMMEDIATE q'[DELETE FROM APP.HIDDEN_TAB]';
+        END IF;
+    END outer_proc;
+BEGIN
+    UPDATE APP.INIT_TAB SET FLAG=1;
+END OPS;
+/"""
+        output = analyze_ddl(text)
+        outer = next(row.key for row in output.entities if row.display == "OUTER_PROC")
+        inner = next(row.key for row in output.entities if row.display == "CHILD_PROC")
+        root = output.entities[0].key
+        links = {(ref.origin, ref.kind, ref.target[1]) for ref in output.relations}
+        self.assertIn((outer, "declares", inner[1]), links)
+        self.assertIn((inner, "writes_column", "APP.CHILD_TAB.FLAG"), links)
+        self.assertIn((outer, "reads_column", "APP.SOURCE_TAB.ID"), links)
+        self.assertIn((outer, "filters_column", "APP.SOURCE_TAB.FLAG"), links)
+        self.assertIn((outer, "writes_column", "APP.OUT_TAB.ID"), links)
+        self.assertIn((outer, "calls", "APP.HELPER.DO_WORK"), links)
+        self.assertIn((root, "writes", "APP.INIT_TAB"), links)
+        self.assertFalse(any("HIDDEN_TAB" in name for _, _, name in links))
+        self.assertNotIn("ORACLE_NAMESPACE_UNRESOLVED", output.gaps)
+
+    def test_package_build_binds_exact_overloads_and_preserves_column_candidates(self):
+        def source(key, name, sql, namespace):
+            file = import_file(BytesIO(sql.encode()), name, kind="ddl_export")
+            return Source(key, "ddl_export", "db", "local", (file,), (f"catalog:{key}",), namespace=namespace)
+
+        spec = "CREATE PACKAGE APP.P AS PROCEDURE LOAD(p NUMBER); PROCEDURE LOAD(p VARCHAR2); END P;"
+        body = """CREATE PACKAGE BODY APP.P AS
+    PROCEDURE LOAD(p VARCHAR2) IS BEGIN NULL; END LOAD;
+    PROCEDURE LOAD(p NUMBER) IS BEGIN INSERT INTO APP.OUT_TAB(ID) SELECT s.ID FROM APP.SRC s; END LOAD;
+    PROCEDURE LOAD(p DATE) IS BEGIN NULL; END LOAD;
+END P;"""
+        ddl = "CREATE TABLE APP.SRC(ID NUMBER); CREATE TABLE APP.OUT_TAB(ID NUMBER);"
+        exported = json.dumps({"schema": "APP", "object": {"name": "SRC", "type": "TABLE"},
+                               "used_by": [{"owner": "APP", "name": "P", "type": "PACKAGE BODY"}]})
+        sources = (source("spec", "spec.sql", spec, "db1"), source("body", "body.sql", body, "db1"),
+                   source("tables", "tables.sql", ddl, "db1"), source("other", "other.sql", spec, "db2"),
+                   source("exports", "dependencies.json", exported, "db1"))
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "candidate"
+            build_package(output, "gpu", "oracle-test", sources)
+            _, database = open_package(output, "gpu")
+            with closing(database):
+                relations = database.execute("SELECT r.kind, a.qualified_name, b.qualified_name, r.verification_status "
+                                             "FROM relation r JOIN entity a ON a.id=r.from_entity_id "
+                                             "JOIN entity b ON b.id=r.to_entity_id "
+                                             "WHERE r.kind IN ('implements', 'transforms_to', 'depends_on')").fetchall()
+        matches = [(a.split("#")[0], b.split("#")[0], state) for kind, a, b, state in relations if kind == "implements"]
+        self.assertCountEqual(matches, [("APP.P", "APP.P", "VERIFIED"),
+                                       ("APP.P.LOAD(NUMBER)", "APP.P.LOAD(NUMBER)", "VERIFIED"),
+                                       ("APP.P.LOAD(VARCHAR2)", "APP.P.LOAD(VARCHAR2)", "VERIFIED")])
+        self.assertIn(("transforms_to", "APP.SRC.ID", "APP.OUT_TAB.ID", "CANDIDATE"), list(map(tuple, relations)))
+        self.assertIn(("depends_on", "APP.P#body", "APP.SRC", "VERIFIED"), list(map(tuple, relations)))
+
+    def test_unclosed_and_repeated_packages_do_not_expose_bound_members(self):
+        body = "CREATE PACKAGE BODY APP.P AS PROCEDURE RUN IS BEGIN NULL; END RUN;"
+        incomplete = analyze_ddl(body)
+        self.assertIn("ORACLE_ROUTINE_BOUNDARY_UNRESOLVED", incomplete.gaps)
+        self.assertTrue(all(row.state == "CANDIDATE" for row in incomplete.entities))
+        self.assertFalse(any(link.kind == "implements" for link in incomplete.relations))
+        repeated = analyze_ddl(f"{body} END P;\n/\n{body} END P;")
+        self.assertIn("ORACLE_MULTIPLE_DECLARATIONS_UNRESOLVED", repeated.gaps)
+        self.assertFalse(repeated.entities)
+        self.assertFalse(repeated.relations)
+
+    def test_unsupported_multi_table_insert_reports_gap(self):
+        output = analyze_ddl("CREATE PROCEDURE APP.P AS BEGIN INSERT ALL INTO APP.T(ID) VALUES (ID) "
+                             "INTO APP.U(ID) VALUES (ID) SELECT ID FROM APP.S; END P;")
+        self.assertIn("ORACLE_SQL_LINEAGE_UNRESOLVED", output.gaps)
+        self.assertFalse(output.relations)
+
+    def test_merge_keeps_join_and_explicit_write_columns(self):
+        result = analyze_ddl("CREATE PROCEDURE APP.P AS BEGIN MERGE INTO APP.DST d USING APP.SRC s ON(d.ID=s.ID) "
+                             "WHEN MATCHED THEN UPDATE SET d.FLAG=s.FLAG "
+                             "WHEN NOT MATCHED THEN INSERT (ID,FLAG) VALUES (s.ID,s.FLAG); END P;")
+        columns = {(edge.kind, edge.target[1]) for edge in result.relations if edge.target[0] == "oracle_column"}
+        self.assertIn(("joins_column", "APP.SRC.ID"), columns)
+        self.assertIn(("joins_column", "APP.DST.ID"), columns)
+        self.assertIn(("writes_column", "APP.DST.ID"), columns)
+        self.assertIn(("writes_column", "APP.DST.FLAG"), columns)
+        self.assertNotIn(("reads_column", "APP.DST.FLAG"), columns)

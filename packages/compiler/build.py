@@ -19,7 +19,7 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v6"
+COMPILER = "cortex-structural-v7"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -175,8 +175,9 @@ def _compile_source(database, project, source, analyze_file, cache):
             evidence = _proof(database, file_id, path, record.proof, source.scopes, "PARSER")
             index[record.key].append(record_id)
             index[("*", record.name)].append(record_id)
-            if result.parser.startswith("oracle-") and record.kind in {"table", "view"}:
-                index[("oracle_object", record.name)].append(record_id)
+            if result.parser.startswith("oracle-"):
+                for key in _oracle_symbols(record):
+                    index[key].append(record_id)
             if record.kind == "endpoint" and result.parser != "openapi-json-v1":
                 verb, route = (record.properties.get(key) for key in ("http_method", "route"))
                 if verb and route:
@@ -195,6 +196,26 @@ def _compile_source(database, project, source, analyze_file, cache):
             ).lastrowid
             database.execute("INSERT INTO chunk_evidence VALUES (?,?)", (chunk, evidence))
     return SourceAnalysis(source, item, snapshot_item, index, pending, gaps)
+
+
+def _oracle_symbols(record):
+    if record.kind in {"table", "view"}:
+        yield "oracle_object", record.name
+    elif record.kind == "column":
+        yield "oracle_column", record.name
+    properties = record.properties
+    part = properties.get("declaration_part")
+    native = properties.get("native_name")
+    if native and "lexical_depth" not in properties and properties.get("schema_qualified"):
+        yield oracle.dependency_key(properties["routine_kind"], native)
+    if record.kind == "package" and part == "spec" and properties.get("schema_qualified"):
+        yield "oracle_package_spec", native
+    if record.kind == "routine" and native and properties.get("schema_qualified"):
+        if part == "spec" and properties.get("lexical_depth") == 1:
+            yield oracle.routine_spec_key(properties)
+            yield "oracle_callable", native
+        elif part is None and "lexical_depth" not in properties:
+            yield "oracle_callable", native
 
 
 def _resolve_project(database, analyses):
@@ -217,11 +238,23 @@ def _resolve_source(database, analysis, symbols, endpoints):
     for file_id, path, link in analysis.pending:
         origins = [(record, source) for record in analysis.entities.get(link.origin, ())]
         targets = [(record, source) for record in analysis.entities.get(link.target, ())]
+        oracle_target = link.target[0]
+        oracle_reference = link.kind != "depends_on" and oracle_target.startswith("oracle_") and link.method == "REFERENCE"
         if link.kind == "consumes_api":
             targets = endpoints.get(link.target, ())
+        elif oracle_reference and source.namespace:
+            targets = symbols.get((source.namespace, link.target), ())
+            if link.origin[0] == "oracle_column":
+                origins = symbols.get((source.namespace, link.origin), ())
         elif link.kind in {"depends_on", "reads", "writes"} and source.namespace and link.method == "REFERENCE":
             origins = symbols.get((source.namespace, link.origin), ())
             targets = symbols.get((source.namespace, link.target), ())
+        if oracle_reference and link.origin[0] != "oracle_column" and len(origins) > 1:
+            origins = [(record, owner) for record, owner in origins if database.execute(
+                "SELECT 1 FROM entity WHERE id=? AND source_file_id=?", (record, file_id)).fetchone()]
+        if oracle_target == "oracle_routine_spec" and not targets:
+            # Paket gövdesindeki özel alt programların spec bildirimi yoktur.
+            continue
         if len(origins) != 1 or len(targets) != 1:
             analysis.gaps.append("REFERENCE_AMBIGUOUS" if max(len(origins), len(targets)) > 1 else "REFERENCE_UNRESOLVED")
             database.execute("UPDATE source_file SET parse_status='PARTIAL' WHERE id=?", (file_id,))
@@ -243,7 +276,7 @@ def _resolve_source(database, analysis, symbols, endpoints):
         database.execute(
             "INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,?,?,'')",
             (relation_id, first, second, scope, link.kind,
-             "CANDIDATE" if verification or link.kind == "consumes_api" or link.target[0] == "oracle_object"
+             "CANDIDATE" if verification or link.kind == "consumes_api" or oracle_reference and link.kind != "implements"
              else "VERIFIED", link.method),
         )
         database.execute("INSERT OR IGNORE INTO relation_evidence VALUES (?,?)", (relation_id, evidence))

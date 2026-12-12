@@ -137,12 +137,18 @@ def _collect(source):
             labels = LINEAGE_FIELDS.get(kind, set()) | ({label_field} if label_field else set())
             selected = set(keys) | NUMBERS | labels
             text_field = TEXT_FIELDS.get(kind)
+            seen = {}
             for field in node.findall("Field"):
                 name = field.get("name")
-                if name == text_field and (safe := _safe_expression((field.text or "").strip())):
+                if name not in selected and name != text_field:
+                    continue
+                text = (field.text or "").strip()
+                if name in seen and seen[name] != text:
+                    raise ValueError("ODI_CONFLICTING_FIELD")
+                seen[name] = text
+                if name == text_field and (safe := _safe_expression(text)):
                     fields[name] = safe
                 if name in selected:
-                    text = (field.text or "").strip()
                     if NUMERIC.fullmatch(text):
                         fields[name] = str(int(text))
                     elif name in labels and len(text) <= 256 and text.isprintable() and not SIGNATURE.search(text):

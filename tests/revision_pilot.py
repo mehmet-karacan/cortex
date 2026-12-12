@@ -45,9 +45,10 @@ SOURCES = {
 }
 
 
-def archive_checkout(checkout, paths, suffixes):
+def archive_checkout(checkout, paths, suffixes, *, revision="HEAD"):
     git = ["git", "-C", str(checkout)]
-    revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    revision = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+                                       text=True).strip()
     payload = subprocess.check_output([*git, "archive", "--format=zip", revision, "--", *paths])
     packed = BytesIO()
     with ZipFile(BytesIO(payload)) as source, ZipFile(packed, "w", ZIP_DEFLATED) as target:
