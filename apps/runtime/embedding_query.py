@@ -1,0 +1,74 @@
+"""Ağ erişimi ayrıca yapılandırılan salt embedding istemcisi."""
+
+import json
+import os
+import re
+import ssl
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+from packages.contracts import parse_json
+from packages.knowledge.vectors import EmbeddingProfile, hybrid_search
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, *_args, **_options):
+        return None
+
+
+def _origin(value, *, path_allowed=False):
+    if not isinstance(value, str) or any(char.isspace() or ord(char) < 32 for char in value) or "\\" in value:
+        raise ValueError("EMBEDDING_ORIGIN_INVALID")
+    parts = urlsplit(value)
+    if (parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None
+        or parts.query or parts.fragment or not path_allowed and parts.path not in {"", "/"}
+        or not re.fullmatch(r"(?:/[a-zA-Z0-9_-]+)*/?", parts.path)):
+        raise ValueError("EMBEDDING_ORIGIN_INVALID")
+    return parts.hostname, parts.port or 443
+
+
+def configured_hybrid():
+    if os.getenv("CORTEX_RUNTIME_EMBEDDING_ENABLED") != "1":
+        return None
+    base = os.environ["CORTEX_RUNTIME_EMBEDDING_BASE_URL"]
+    allowed = os.environ["CORTEX_RUNTIME_EMBEDDING_ALLOWED_ORIGIN"]
+    key = os.environ["CORTEX_RUNTIME_EMBEDDING_API_KEY"]
+    if _origin(base, path_allowed=True) != _origin(allowed) or not re.fullmatch(r"[!-~]{1,2048}", key):
+        raise ValueError("EMBEDDING_CONNECTION_REJECTED")
+    fingerprint = os.environ["CORTEX_RUNTIME_EMBEDDING_FINGERPRINT"]
+    if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        raise ValueError("EMBEDDING_PROFILE_INVALID")
+    profile = EmbeddingProfile(fingerprint, 1024, "proof-title-body-utf8-v1", "gateway", 1024)
+    context = ssl.create_default_context(cafile=os.getenv("CORTEX_RUNTIME_EMBEDDING_CA_FILE"))
+    opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), RejectRedirects())
+
+    def encode(query):
+        if not 1 <= len(query.encode()) <= profile.max_tokens:
+            raise ValueError("EMBEDDING_QUERY_LIMIT")
+        request = Request(base.rstrip("/") + "/embeddings",
+                          data=json.dumps({"model": "Embedding-IT", "input": [query]}, ensure_ascii=False).encode(),
+                          headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                                   "Accept-Encoding": "identity"}, method="POST")
+        try:
+            with opener.open(request, timeout=2) as reply:
+                if reply.status != 200 or reply.headers.get("Content-Encoding", "identity") != "identity":
+                    raise ValueError("EMBEDDING_RESPONSE_REJECTED")
+                data = reply.read(65_537)
+        except HTTPError as error:
+            error.close()
+            raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
+        if len(data) > 65_536:
+            raise ValueError("EMBEDDING_RESPONSE_LIMIT")
+        try:
+            rows = parse_json(data)["data"]
+            if len(rows) != 1 or rows[0]["index"] != 0:
+                raise ValueError
+            return profile.fingerprint, rows[0]["embedding"]
+        except (KeyError, TypeError, ValueError, RecursionError):
+            raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
+
+    def search(catalog, *options, on_fallback=None):
+        return hybrid_search(catalog, profile, encode, *options, on_fallback=on_fallback)
+
+    return search

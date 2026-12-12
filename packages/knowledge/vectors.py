@@ -3,6 +3,7 @@ import json
 import math
 import struct
 import time
+from heapq import nsmallest
 from dataclasses import dataclass
 
 from packages.knowledge.catalog import ACL, oracle_key
@@ -45,23 +46,30 @@ def unpack_vector(blob, dimensions):
     return values
 
 
-def hybrid_search(catalog, profile, encode_query, query, kinds, components, limit, offset=0):
+def hybrid_search(catalog, profile, encode_query, query, kinds, components, limit, offset=0, *, on_fallback=None):
+    def fallback(code):
+        if on_fallback is not None:
+            on_fallback(code)
+        return None
+
+    if not 1 <= limit <= 30 or not 0 <= offset <= 300:
+        raise ValueError("SEARCH_LIMIT_INVALID")
     embedding = catalog.manifest["provenance"]["model_profile"]["embedding"]
     if (
         not embedding["enabled"] or embedding["model_revision"] != profile.fingerprint
         or embedding["dimensions"] != profile.dimensions
-        or embedding["preprocessing_version"] != profile.preprocessing or offset
+        or embedding["preprocessing_version"] != profile.preprocessing
     ):
-        return None
-    count_limit = min(50000, 5_000_000 // profile.dimensions)
-    deadline = time.monotonic() + 2
+        return fallback("HYBRID_PROFILE_MISMATCH")
     try:
         observed_fingerprint, numbers = encode_query(query)
         if observed_fingerprint != profile.fingerprint:
-            return None
+            return fallback("HYBRID_PROFILE_MISMATCH")
         vector = normalized(numbers, profile.dimensions)
     except (ValueError, TypeError, OverflowError, OSError, TimeoutError):
-        return None
+        return fallback("HYBRID_QUERY_FAILED")
+    count_limit = min(100000, 65_000_000 // profile.dimensions)
+    deadline = time.monotonic() + 3
     sql = f"""
         SELECT e.id,v.vector
         FROM chunk_vector v JOIN vector_model m ON v.vector_model_id=m.id
@@ -72,24 +80,30 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         AND e.visibility_scope IN {ACL} AND c.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
         AND (:kinds IS NULL OR e.kind IN (SELECT value FROM json_each(:kinds)))
         AND (:components IS NULL OR s.component_id IN (SELECT value FROM json_each(:components)))
-        ORDER BY c.id LIMIT :cap
+        LIMIT :cap
     """
     rows = catalog.database.execute(sql, catalog.parameters | dict(
         fingerprint=profile.fingerprint, dimensions=profile.dimensions, cap=count_limit+1,
         kinds=json.dumps(kinds) if kinds else None, components=json.dumps(components) if components else None,
     ))
     similarity = {}
-    for index, row in enumerate(rows):
-        if index >= count_limit or time.monotonic() > deadline:
-            return None
-        stored = unpack_vector(row["vector"], profile.dimensions)
-        score = math.fsum(a * b for a, b in zip(stored, vector))
-        identifier = row["id"]
-        similarity[identifier] = max(score, similarity.get(identifier, -1))
+    try:
+        for index, row in enumerate(rows):
+            if index >= count_limit or time.monotonic() > deadline:
+                return fallback("HYBRID_SCAN_LIMIT")
+            stored = unpack_vector(row["vector"], profile.dimensions)
+            score = math.sumprod(stored, vector)
+            identifier = row["id"]
+            similarity[identifier] = max(score, similarity.get(identifier, -1))
+    except ValueError:
+        return fallback("HYBRID_VECTOR_INVALID")
+    finally:
+        rows.close()
     if not similarity:
-        return None
-    lexical, overflow = catalog.search(query, kinds, components, 30)
-    semantic = sorted(similarity, key=lambda key: (-similarity[key], key))[:60]
+        return fallback("HYBRID_NO_VISIBLE_VECTORS")
+    depth = 331
+    lexical = catalog.search_candidates(query, kinds, components, depth)
+    semantic = nsmallest(depth, similarity, key=lambda key: (-similarity[key], key))
     scores = dict.fromkeys(semantic, 0.0)
     literal = oracle_key(query)
     exact = set()
@@ -103,4 +117,4 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
     for rank, key in enumerate(semantic, start=1):
         scores[key] += 1 / (60 + rank)
     combined = sorted(scores, key=lambda key: (key not in exact, -scores[key], key))
-    return [catalog.entity(key) for key in combined[:limit]], overflow or len(combined) > limit
+    return [catalog.entity(key) for key in combined[offset:offset+limit]], len(combined) > offset+limit

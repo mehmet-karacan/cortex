@@ -1,10 +1,14 @@
 import importlib.util
+import json
+import sqlite3
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
-from packages.knowledge import open_package
+from packages.knowledge import file_digest, open_package
 from tests.fixture_package import create_fixture
 
 
@@ -22,6 +26,7 @@ class McpTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         path = Path(scratch.name) / "package"
         create_fixture(path)
+        self.package_path = path
         key = Ed25519PrivateKey.generate()
         claims = dict(sub="test-subject", iss="https://test-issuer.invalid", aud="http://testserver/mcp",
                       scope="catalog:read catalog:source.read project:gpu", exp=int(time.time()+120))
@@ -85,3 +90,50 @@ class McpTests(unittest.TestCase):
         self.assertEqual(result["error"]["code"], "PACKAGE_MISMATCH")
         result = self.service.execute("search_catalog", {"query": "x", "cursor": "fake"}, "test", scopes)
         self.assertEqual(result["error"]["code"], "CURSOR_INVALID")
+
+    def test_runtime_embedding_requires_own_opt_in_and_rejects_wrong_origin(self):
+        from apps.runtime.embedding_query import configured_hybrid
+
+        with patch.dict("os.environ", {"LITELLM_API_KEY": "synthetic-management"}, clear=True):
+            self.assertIsNone(configured_hybrid())
+        with patch.dict("os.environ", {
+            "CORTEX_RUNTIME_EMBEDDING_ENABLED": "1", "CORTEX_RUNTIME_EMBEDDING_API_KEY": "synthetic-embedding-only",
+            "CORTEX_RUNTIME_EMBEDDING_BASE_URL": "https://wrong.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_ALLOWED_ORIGIN": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_FINGERPRINT": "a" * 64,
+        }, clear=True):
+            with self.assertRaisesRegex(ValueError, "EMBEDDING_CONNECTION_REJECTED"):
+                configured_hybrid()
+
+    def test_hybrid_cursor_keeps_mode_and_reports_failed_page(self):
+        scopes = {"catalog:read", "project:gpu"}
+        settings = {"query": "nightly", "limit": 1, "search_mode": "hybrid"}
+        offsets = []
+        manifest_path = self.package_path / "manifest.json"
+        db_path = self.package_path / "knowledge.sqlite"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        policy = next(row["id"] for row in manifest["security"]["visibility_policies"]
+                      if set(row["requires_all"]).issubset(scopes))
+        source = manifest["source_snapshot"]["items"][0]["source_key"]
+        with closing(sqlite3.connect(db_path)) as db, db:
+            db.execute("INSERT INTO source_file VALUES (?,?,?,?,?,?,?,?,?)",
+                       ("test-file", source, policy, "test.sql", "a"*64, "fixture", "1", "sql", "PARSED"))
+            db.execute("INSERT INTO entity VALUES (?,?,?,?,?,?,?,?,?)",
+                       ("test-entity", "test-file", policy, "table", "A.B", "A.B", "B", "{}", "VERIFIED"))
+        manifest["artifacts"]["knowledge"].update(sha256=file_digest(db_path), bytes=db_path.stat().st_size)
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        def hybrid(catalog, query, kinds, components, limit, offset, on_fallback=None):
+            offsets.append(offset)
+            if offset:
+                on_fallback("HYBRID_QUERY_FAILED")
+                return None
+            return catalog.browse(components, kinds, limit), True
+
+        self.service.hybrid = hybrid
+        first = self.service.execute("search_catalog", settings, "test", scopes)
+        self.assertEqual(first["data"]["mode_used"], "hybrid")
+        self.assertIsNotNone(first["next_cursor"])
+        failed = self.service.execute("search_catalog", settings | {"cursor": first["next_cursor"]}, "test", scopes)
+        self.assertEqual(failed["error"]["code"], "DEPENDENCY_UNAVAILABLE")
+        self.assertEqual(offsets, [0, 1])

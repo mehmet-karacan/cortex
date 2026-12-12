@@ -6,6 +6,7 @@ from secrets import token_bytes
 import uvicorn
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
+from apps.runtime.embedding_query import configured_hybrid
 from apps.runtime.server import RuntimeIdentity, http_app
 from apps.runtime.tools import Tools
 from packages.knowledge.current import CurrentPackage
@@ -23,7 +24,12 @@ def serve(project, root, port):
     _manifest, database = current()
     with closing(database):
         pass
-    service = Tools(current, token_bytes(32))
+    try:
+        hybrid = configured_hybrid()
+    except (KeyError, ValueError, OSError):
+        hybrid = None
+        print("Sorgu embedding bağlantısı doğrulanamadı. Sözcüksel erişim hazır.", flush=True)
+    service = Tools(current, token_bytes(32), hybrid=hybrid)
     identity = RuntimeIdentity(issuer, audience, identity_key, project)
     app = http_app(service, identity, hosts, [origin for origin in origins if origin])
     uvicorn.run(app, host="127.0.0.1", port=port, proxy_headers=False, access_log=False)

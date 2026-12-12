@@ -39,7 +39,7 @@ def entity_item(catalog, row):
 def proof_item(row, max_chars):
     locator = json.loads(row["locator_json"])
     if "line_start" in locator:
-        location = dict(kind="line", start_line=locator["line_start"], end_line=locator["line_end"])
+        location = dict(kind="line", start_line=locator["line_start"], end_line=locator.get("line_end", locator["line_start"]))
     elif "json_pointer" in locator:
         location = dict(kind="json_pointer", pointer=locator["json_pointer"])
     else:
@@ -61,25 +61,25 @@ class Tools:
         self.cursor_key = cursor_key
         self.hybrid = hybrid
 
-    def _cursor(self, binding, offset):
-        data = base64.urlsafe_b64encode(encode_json([binding, offset, int(time.time()) + 300]))
+    def _cursor(self, binding, offset, mode):
+        data = base64.urlsafe_b64encode(encode_json([binding, offset, int(time.time()) + 300, mode]))
         signature = hmac.digest(self.cursor_key, data, "sha256").hex()
         return f"{data.decode()}.{signature}"
 
     def _offset(self, cursor, binding):
         if not cursor:
-            return 0
+            return 0, None
         try:
             data, signature = cursor.split(".")
             expected = hmac.digest(self.cursor_key, data.encode(), "sha256").hex()
             if not hmac.compare_digest(expected, signature):
                 raise ValueError
-            saved, offset, expiration = parse_json(base64.urlsafe_b64decode(data))
-            if saved != binding or not 0 < offset <= 300:
+            saved, offset, expiration, mode = parse_json(base64.urlsafe_b64decode(data))
+            if saved != binding or not 0 < offset <= 300 or mode not in {None, "lexical", "hybrid"}:
                 raise ValueError
             if expiration < time.time():
                 raise ToolFault("CURSOR_EXPIRED")
-            return offset
+            return offset, mode
         except (ValueError, TypeError):
             raise ToolFault("CURSOR_INVALID") from None
 
@@ -100,7 +100,7 @@ class Tools:
                 }, "truncated": False, "next_cursor": None, "warnings": [], "error": None,
             }
             try:
-                with catalog.time_limit():
+                with catalog.time_limit(8 if name == "search_catalog" and self.hybrid else 4):
                     expected = arguments.get("expected_package_id")
                     if expected and expected != manifest["package_id"]:
                         raise ToolFault("PACKAGE_MISMATCH")
@@ -114,10 +114,10 @@ class Tools:
                     binding = hashlib.sha256(encode_json([name, result["package_id"], result["project_id"],
                         manifest["security"]["policy_version"], subject, sorted(scopes),
                         {k: v for k, v in arguments.items() if k != "cursor"}])).hexdigest()
-                    offset = self._offset(arguments.get("cursor"), binding)
-                    count = self._call(name, catalog, result, arguments, scopes, offset)
+                    offset, mode = self._offset(arguments.get("cursor"), binding)
+                    count = self._call(name, catalog, result, arguments, scopes, offset, mode)
                     if count and result["truncated"] and offset + count <= 300:
-                        result["next_cursor"] = self._cursor(binding, offset + count)
+                        result["next_cursor"] = self._cursor(binding, offset + count, result["data"].get("mode_used"))
                     if len(encode_json(result)) > 65536:
                         raise ToolFault("RESOURCE_LIMIT")
                     if not OUTPUT[name].is_valid(result):
@@ -127,10 +127,10 @@ class Tools:
                     "RESOURCE_LIMIT" if fault.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT else "INTERNAL_ERROR"
                 )
                 result.update(data=None, evidence=[], truncated=False, next_cursor=None, warnings=[],
-                              error=dict(code=code, message="Katalog işlemi tamamlanamadı.", retryable=False))
+                              error=dict(code=code, message="Katalog işlemi tamamlanamadı.", retryable=code == "DEPENDENCY_UNAVAILABLE"))
             return result
 
-    def _call(self, name, catalog, result, args, scopes, offset):
+    def _call(self, name, catalog, result, args, scopes, offset, cursor_mode):
         manifest = catalog.manifest
         if name == "get_catalog_status":
             embedded = manifest["provenance"]["model_profile"]["embedding"]
@@ -147,22 +147,27 @@ class Tools:
         elif name == "search_catalog":
             options = (args["query"], args.get("kinds"), args.get("component_ids"), args.get("limit", 10), offset)
             mode = "lexical"
-            if self.hybrid and args.get("search_mode", "auto") != "lexical" and not offset:
-                ranked = self.hybrid(catalog, *options)
+            requested = args.get("search_mode", "auto")
+            reasons = []
+            if self.hybrid and requested != "lexical" and cursor_mode != "lexical":
+                ranked = self.hybrid(catalog, *options, on_fallback=reasons.append)
             else:
                 ranked = None
             if ranked is not None:
                 rows, result["truncated"] = ranked
                 mode = "hybrid"
             else:
+                if cursor_mode == "hybrid":
+                    raise ToolFault("DEPENDENCY_UNAVAILABLE")
                 try:
                     rows, result["truncated"] = catalog.search(*options)
                 except ValueError:
                     raise ToolFault("RESOURCE_LIMIT") from None
-                if args.get("search_mode") == "hybrid":
-                    result["warnings"].append(dict(code="HYBRID_UNAVAILABLE", message="Sözcüksel arama kullanıldı."))
+                if requested == "hybrid" or requested == "auto" and self.hybrid and cursor_mode is None:
+                    result["warnings"].append(dict(code=reasons[0] if reasons else "HYBRID_UNAVAILABLE",
+                                                   message="Sözcüksel arama kullanıldı."))
             result["data"] = dict(items=[entity_item(catalog, row) | {"summary": None} for row in rows], mode_used=mode)
-            return len(rows) if mode == "lexical" else 0
+            return len(rows)
         elif name == "get_entity":
             row = catalog.entity(args["entity_id"])
             if row is None:

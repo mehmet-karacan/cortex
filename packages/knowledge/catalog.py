@@ -62,6 +62,10 @@ class Catalog:
     def search(self, query, kinds=None, components=None, limit=10, offset=0):
         if not 1 <= limit <= 30 or not 0 <= offset <= 300:
             raise ValueError("SEARCH_LIMIT_INVALID")
+        results = self.search_candidates(query, kinds, components, offset+limit+1)
+        return results[offset:offset+limit], len(results) > offset+limit
+
+    def search_candidates(self, query, kinds, components, cap):
         terms = lexical_query(query)
         common = f"""
             FROM entity e
@@ -80,16 +84,17 @@ class Catalog:
             JOIN chunk c ON c.entity_id=e.id JOIN chunk_fts ON c.id=chunk_fts.rowid
             WHERE chunk_fts MATCH :terms AND c.visibility_scope IN {ACL}
             AND {scope} AND NOT COALESCE({name_match},0)
-            ORDER BY rank,e.id LIMIT :cap
+            ORDER BY rank,e.id LIMIT :chunk_cap
         """
         options = dict(query=query, oracle=oracle_key(query), kinds=json.dumps(kinds) if kinds else None,
                        components=json.dumps(components) if components else None, terms=terms,
-                       cap=offset+limit+1)
+                       cap=cap, chunk_cap=cap * 4)
         primary = self._all(exact, **options)
         extra = self._all(match, **options) if terms and len(primary) < options["cap"] else []
-        results = {row["id"]: row for row in reversed(extra)}
-        results = [*primary, *reversed(results.values())]
-        return results[offset:offset+limit], len(results) > offset+limit
+        unique = {}
+        for row in extra:
+            unique.setdefault(row["id"], row)
+        return [*primary, *unique.values()][:cap]
 
     def entity(self, entity_id):
         rows = self._all(f"""SELECT e.*,s.component_id,f.language FROM entity e JOIN source_file f

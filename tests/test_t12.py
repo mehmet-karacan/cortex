@@ -1,9 +1,11 @@
 import tempfile
 import unittest
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 from packages.compiler.build import build_package
+from packages.compiler.model import Analysis, Entity, Proof
 from packages.knowledge import open_package
 from packages.knowledge.catalog import Catalog
 from packages.knowledge.vectors import EmbeddingProfile, hybrid_search, pack_vector, unpack_vector
@@ -48,3 +50,30 @@ class VectorTests(unittest.TestCase):
             build_package(self.path, "gpu", "snap", (ddl_source("CREATE TABLE APP.T(ID NUMBER);"),),
                           embedding=(self.profile, lambda inputs: ("wrong", [])))
         self.assertFalse(self.path.exists())
+
+    def test_hybrid_paginates_beyond_legacy_4882_limit(self):
+        total = 5200
+        profile = replace(self.profile, dimensions=1024)
+        relevant = [1.0] + [0.0] * 1023
+        other = [0.0, 1.0] + [0.0] * 1022
+
+        def entries(_file, _kind):
+            return Analysis("vector-scale-fixture", [Entity("table", f"KAYIT-{index:05}", f"KAYIT-{index:05}",
+                                                           Proof({"line_start": index+1}, f"KAYIT-{index:05}"))
+                                                     for index in range(total)])
+
+        def encode(inputs):
+            return profile.fingerprint, [relevant if f"KAYIT-{total-1:05}" in entry else other for entry in inputs]
+
+        build_package(self.path, "gpu", "scale-snapshot", (ddl_source("CREATE TABLE APP.T(ID NUMBER);"),),
+                      analyze_file=entries, embedding=(profile, encode))
+        manifest, db = open_package(self.path, "gpu")
+        with closing(db):
+            catalog = Catalog(manifest, db, {"catalog:read"})
+            query = lambda _: (profile.fingerprint, relevant)
+            first, more = hybrid_search(catalog, profile, query, "sözcüksel eşleşme yok", ["table"], None, 10)
+            second, _ = hybrid_search(catalog, profile, query, "sözcüksel eşleşme yok", ["table"], None, 10, 10)
+            repeat, _ = hybrid_search(catalog, profile, query, "sözcüksel eşleşme yok", ["table"], None, 20)
+        self.assertTrue(more)
+        self.assertEqual(first[0]["display_name"], f"KAYIT-{total-1:05}")
+        self.assertEqual([row["id"] for row in first+second], [row["id"] for row in repeat])
