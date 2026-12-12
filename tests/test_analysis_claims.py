@@ -8,7 +8,7 @@ from apps.management.analysis_claims import (
     CLAIM_FIELDS, CONTRACT_RELATION, ClaimContract, RelationCandidates, ReviewContract,
     parse_claims, parse_reviews, publish_claims,
 )
-from apps.management.analysis_engine import analysis_targets, calibrated_output, review_format
+from apps.management.analysis_engine import analysis_targets, calibrated_output, review_format, statement_windows
 from apps.management.models import ModelFault
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import Limits, inspect
@@ -110,6 +110,21 @@ class ClaimProtocolTests(unittest.TestCase):
         self.assertEqual([link["kind"] for link in targets["links"]], ["reads", "declares"])
         legacy, = analysis_targets(batch)
         self.assertEqual(legacy["transformations"], ["E3"])
+
+    def test_statement_windows_keep_only_matching_edges_and_include_target_proof(self):
+        def proof(start):
+            return {"source": "db", "path": "routine.sql", "locator": {"sql_start": start, "sql_end": start + 12}}
+
+        batch = {"id": "batch", "units": [{"id": "unit", "entities": ["routine"], "evidence_ids": ["a", "b", "target"]}],
+                 "evidence": {"a": proof(0), "b": proof(25), "target": {"locator": {"line_start": 1}}},
+                 "links": [{"kind": "reads", "origin": "routine", "target": "table", "evidence_ids": ["a"],
+                            "target_evidence_ids": ["target"]}]}
+        first, second = tuple(statement_windows(batch))
+        self.assertEqual(first[1], {"a"})
+        self.assertEqual(set(first[0]["evidence"]), {"a", "target"})
+        self.assertEqual(first[0]["links"][0]["target"], "table")
+        self.assertEqual(second[1], {"b"})
+        self.assertEqual(second[0]["links"], [])
 
     def setUp(self):
         self.checksum = "1" * 64
@@ -227,9 +242,9 @@ class ClaimProtocolTests(unittest.TestCase):
         method = self.batch["units"][0] | {"kind": "method", "evidence_ids": ["only-one", "branch-a", "branch-b"]}
         batch = self.batch | {"units": [method], "evidence": self.batch["evidence"] | {"branch-a": branch, "branch-b": branch}}
 
-        def check(contract, keys):
+        def check(contract, keys, summary="Gönderim eşiğinin aşılmasına izin verilmez."):
             row = {"unit_id": contract.unit_refs.by_id["one"], "anchor_id": contract.entity_refs.by_id["origin"],
-                   "kind": "business_rule", "summary": "Gönderim eşiğinin aşılmasına izin verilmez.",
+                   "kind": "business_rule", "summary": summary,
                    "evidence": [contract.proof_refs.by_id[key] for key in keys]}
             return contract.parse(completion({"context_id": contract.context_id, "claims": [row], "unresolved": []}))
 
@@ -243,6 +258,13 @@ class ClaimProtocolTests(unittest.TestCase):
                 with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
                     check(current, keys)
         self.assertEqual(len(check(ClaimContract(batch, SNAPSHOT), ["only-one"])["claims"]), 1)
+        loc = branch["locator"] | {"line_start": 1, "line_end": 1}
+        visible = {"branch-a": {"locator": loc, "code": "(amount >= 25)\nreturn 1;"},
+                   "branch-b": {"locator": loc, "code": "(amount < 5)\nreturn 2;"}}
+        confirmed = ClaimContract(batch, SNAPSHOT, exact_context=True, numeric_context=visible)
+        self.assertEqual(len(check(confirmed, ["branch-a"], "Geçerli eşik 25.")["claims"]), 1)
+        with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
+            check(confirmed, ["branch-a"], "Geçerli eşik 5.")
 
     def test_compact_output_categorizes_shape_truncation_tools_and_missing_coverage(self):
         contract = ClaimContract(self.batch, SNAPSHOT)

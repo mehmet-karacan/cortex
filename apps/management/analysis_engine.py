@@ -7,7 +7,8 @@ from pathlib import PurePosixPath
 from uuid import uuid4
 
 from apps.management.analysis_claims import (
-    COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, ClaimContract, ReviewContract, publish_claims, structured_output,
+    COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
 from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, ModelFault, RequestLimits, request_limits
@@ -25,8 +26,10 @@ FOCUSED_PROMPT = "cortex-evidence-roles-v5"
 ADAPTIVE_PROMPT = "cortex-evidence-roles-v6"
 BRANCH_PROMPT = "cortex-evidence-roles-v7"
 CLAUSE_PROMPT = "cortex-evidence-roles-v8"
-PROMPT = "cortex-evidence-roles-v9"
-CLAUSE_VERSIONS = {CLAUSE_PROMPT, PROMPT}
+IMPORT_PROMPT = "cortex-evidence-roles-v9"
+PROMPT = "cortex-evidence-roles-v10"
+IMPORT_VERSIONS = {IMPORT_PROMPT, PROMPT}
+CLAUSE_VERSIONS = IMPORT_VERSIONS | {CLAUSE_PROMPT}
 EXACT_VERSIONS = CLAUSE_VERSIONS | {BRANCH_PROMPT}
 ADAPTIVE_VERSIONS = EXACT_VERSIONS | {ADAPTIVE_PROMPT}
 FOCUSED_VERSIONS = ADAPTIVE_VERSIONS | {FOCUSED_PROMPT}
@@ -47,6 +50,8 @@ TRANSFORMATION = re.compile(r"\b(?:round|coalesce|decode|nvl|sum|cast|trunc|grea
 AGGREGATE = re.compile(r"\b(?:count|avg|min|max|median|stddev|variance|listagg)\s*\(", re.I)
 PROJECTION_CLAUSES = {"projection", "update_set", "merge_update", "merge_insert"}
 CONDITION_CLAUSES = {"where", "join_on", "having", "merge_on", "merge_when"}
+STATEMENT_LINKS = {"reads", "writes", "calls", "reads_column", "writes_column", "transforms_to", "joins_column"}
+MAX_STATEMENT_FOLLOWUPS = 2
 
 
 def envelope(instruction, inputs, limit):
@@ -172,6 +177,33 @@ def analysis_targets(batch, *, exact_context=False, prioritize=False):
                 target["target_context"] = target_context[:4]
             targets.append(target)
     return targets
+
+
+def statement_windows(batch):
+    for unit in batch["units"]:
+        locations = defaultdict(set)
+        for key in unit["evidence_ids"]:
+            proof = batch["evidence"][key]
+            locator = proof["locator"]
+            if "sql_start" in locator and "sql_end" in locator:
+                location = proof["source"], proof["path"], locator["sql_start"], locator["sql_end"]
+                locations[location].add(key)
+        for _, ids in sorted(locations.items()):
+            links = [link | {"evidence_ids": sorted(ids.intersection(link["evidence_ids"]))}
+                     for link in batch["links"] if link["kind"] in STATEMENT_LINKS and link["origin"] in unit["entities"]
+                     and ids.intersection(link["evidence_ids"])]
+            proofs = ids | {key for link in links for key in link.get("target_evidence_ids", ())}
+            yield {key: value for key, value in batch.items() if key != "estimated_context_bytes"} | {
+                "id": identity("analysis-statement", batch["id"], unit["id"], sorted(proofs)),
+                "units": [unit | {"evidence_ids": sorted(proofs)}],
+                "evidence": {key: batch["evidence"][key] for key in sorted(proofs)}, "links": links,
+            }, ids
+
+
+def claim_type(claim):
+    if claim["kind"] == "relation":
+        return claim["kind"], claim["anchor_id"], claim["target_id"], claim["relation_kind"]
+    return (claim["kind"],)
 
 
 def fair_batches(batches):
@@ -322,6 +354,8 @@ class AnalysisEngine:
             reasoning = {DEEPSEEK: 1350, QWEN: 1550}.get(alias, 1000)
             if self.prompt_version in CLAUSE_VERSIONS:
                 reasoning += 650
+            if self.prompt_version == PROMPT and items == 1:
+                return max(3200, reasoning + visible)
         if self.prompt_version in FOCUSED_VERSIONS and role == "synthesis":
             reasoning = max(1150, reasoning)
         return min(3072, reasoning + visible)
@@ -404,8 +438,9 @@ class AnalysisEngine:
         preferred = {key for key, proof in batch["evidence"].items() if exact_context
                      and (proof["locator"].get("context_kind") in {"java_condition", "oracle_dynamic_sql"}
                           or "use_start_byte" in proof["locator"])}
-        contract = ClaimContract(batch, self.snapshot, exact_context=exact_context, findings=findings or ())
         context = self.context.for_batch(batch, preferred_evidence=preferred, exact_sql=prioritize)
+        contract = ClaimContract(batch, self.snapshot, exact_context=exact_context, findings=findings or (),
+                                 numeric_context=context["evidence"] if self.prompt_version == PROMPT else None)
         payload = {"batch": contract.encode_batch(context)}
         instruction = COMPACT_CLAIMS_INSTRUCTION
         if role == "analysis":
@@ -439,12 +474,54 @@ class AnalysisEngine:
             instruction += (" Hedef listesindeki somut hesap için transformation, kaynağı okuma veya çağırma için relation, "
                             "eşik ve filtre için business_rule kullan. Hesabın girdisini, işlemini ve varsa yuvarlamasını kısaca açıkla. "
                             "Doğrudan işlevsel bağı ve hesabı genel özetten önce yaz. Birinin kanıtı diğerinin yerine geçmez.")
-        if self.prompt_version == PROMPT and any(link["kind"] == "imports_type" for link in batch["links"]):
+        if self.prompt_version in IMPORT_VERSIONS and any(link["kind"] == "imports_type" for link in batch["links"]):
             instruction += (" imports_type bağı açık içe aktarmayı ve belirtilen tür kullanımını anlatır. "
                             "Bildirimin tam adını eşleşen hedefte koru ve çalışma zamanı çağrısı sonucu çıkarma.")
+        if self.prompt_version == PROMPT and role == "analysis":
+            instruction += (" Her kaynak penceresinin doğrudan kanıtladığı ayrı hesap, koşul ve bağı sırayla yaz. "
+                            "Bir penceredeki filtreyi ve toplama işlemini iki farklı türde kaydet. "
+                            "Aynı kanıtı başka kelimelerle tekrar etme. Türlü bir bulgu çıkarabildiğin birim için genel özet ekleme.")
+        if self.prompt_version == PROMPT and any(proof["locator"].get("context_kind") == "java_condition"
+                                                 for proof in batch["evidence"].values()):
+            instruction += " Java dal koşulundaki tek sayısal eşiği, kaynakta geçen rakamla belirt."
         items = len(batch["units"]) if role == "analysis" else len(findings)
         return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
                          contract.parse, batch["id"], items)
+
+    def complete_statements(self, batch, result, issue, source_role):
+        if self.prompt_version != PROMPT or issue not in {None, REASONING_EXHAUSTED}:
+            return result
+        recovered = []
+        pending = []
+        known = result["claims"] if result else []
+        for window, statement_keys in statement_windows(batch):
+            context = self.context.for_batch(window, preferred_evidence=statement_keys, exact_sql=True)
+            code = "\n".join(proof.get("code", "") for key, proof in context["evidence"].items() if key in statement_keys)
+            expected = {(kind,) for kind, pattern in (("business_rule", CONDITION), ("transformation", AGGREGATE))
+                        if pattern.search(code)}
+            links = window["links"]
+            direct = [link for link in links if link["kind"] in {"reads", "writes", "calls"}]
+            expected.update(("relation", link["origin"], link["target"], link["kind"]) for link in (direct or links)[:3])
+            covered = {claim_type(claim) for claim in known
+                       if statement_keys.intersection(ref["id"] for ref in claim["evidence"])}
+            missing = expected - covered
+            if missing:
+                pending.append((len(missing), window, statement_keys, missing))
+        for _, window, statement_keys, missing in sorted(pending, key=lambda item: -item[0])[:MAX_STATEMENT_FOLLOWUPS]:
+            spec = self.claim_spec(window, "analysis", self.policy.specialist, source_role=source_role)
+            added, problem = self.run_if_admitted(spec)
+            if problem:
+                self.rejections[problem] += 1
+            elif added:
+                recovered.extend(claim for claim in added["claims"] if claim_type(claim) in missing
+                                 and statement_keys.intersection(ref["id"] for ref in claim["evidence"]))
+                self.rejections.update(added.get("rejections", {}))
+        if not recovered:
+            return result
+        if result is None:
+            result = {"claims": [], "unresolved": [{"unit_id": unit["id"], "reason": issue} for unit in batch["units"]],
+                      "rejections": {}}
+        return result | {"claims": result["claims"] + recovered}
 
     def specialist(self, plan, outcomes, discovery, candidate_links=None):
         successful = []
@@ -482,7 +559,8 @@ class AnalysisEngine:
             specs = [spec for _, spec in ready]
             self.models.plan_tasks(specs)
             for (batch, _), (result, issue) in zip(ready, self.models.run_specialists(specs, self.run)):
-                if issue:
+                result = self.complete_statements(batch, result, issue, source_hints.get(batch["source"], "unknown"))
+                if issue and result is None:
                     deferred = issue == "BUDGET_EXCEEDED"
                     outcomes[batch["id"]] = ("DEFERRED" if deferred else "OPEN",
                                              "MODEL_BUDGET_DEFERRED" if deferred else issue, {}, {})
@@ -596,8 +674,9 @@ class AnalysisEngine:
             if self.prompt_version in EXACT_VERSIONS:
                 instruction += (" Java koşul kanıtında yalnız gösterilen ifadeyi ve dal sonucunu değerlendir. "
                                 "Başka dalların sonuçlarını birleştiren iddiayı destekleme.")
-            yield self.spec("verification-" + key, "verification", self.policy.verification, instruction,
-                            contract.encode(claims, evidence, labels), check, key, len(claims))
+            spec = self.spec("verification-" + key, "verification", self.policy.verification, instruction,
+                             contract.encode(claims, evidence, labels), check, key, len(claims))
+            yield spec, records
         except ModelFault as error:
             if str(error) != "ANALYSIS_CONTEXT_LIMIT":
                 raise
@@ -606,7 +685,22 @@ class AnalysisEngine:
                 yield from self.verification_groups(records[:half])
                 yield from self.verification_groups(records[half:])
             else:
-                yield None
+                yield None, records
+
+    def review_window(self, records, reviewed, accumulate, *, can_split=True):
+        if all(claim["claim_id"] in reviewed for claim, _, _ in records):
+            return
+        for spec, window in self.verification_groups(records):
+            result, issue = self.run_if_admitted(spec) if spec else (None, "ANALYSIS_CONTEXT_LIMIT")
+            if issue:
+                self.rejections[issue] += 1
+            else:
+                accumulate(result)
+            if can_split and self.prompt_version == PROMPT and issue == REASONING_EXHAUSTED and len(window) > 1:
+                # Yalnız görünür çıktı vermeden biten grup için daha dar kanıtla bir kez ayrıştırılır.
+                half = len(window) // 2
+                self.review_window(window[:half], reviewed, accumulate, can_split=False)
+                self.review_window(window[half:], reviewed, accumulate, can_split=False)
 
     def verify(self, database, project, successes, synthesis, outcomes):
         entries = [("analysis", batch, result) for batch, result in successes] + [
@@ -631,14 +725,7 @@ class AnalysisEngine:
         width = self.review_width()
         for records in _windows(by_claim, width):
             # Tamamlanan çıktılar pencere sınırlarını veya başka isteklerin kanıtlarını değiştirmez.
-            if all(claim["claim_id"] in reviewed for claim, _, _ in records):
-                continue
-            for spec in self.verification_groups(records):
-                result, issue = self.run_if_admitted(spec) if spec else (None, "ANALYSIS_CONTEXT_LIMIT")
-                if issue:
-                    self.rejections[issue] += 1
-                else:
-                    accumulate(result)
+            self.review_window(records, reviewed, accumulate)
         self.counts.update(row["decision"].lower() for row in reviewed.values())
         self.counts["validated_reviews"] = len(reviewed)
         nodes = {node["id"]: node for node in self.nodes}
@@ -737,7 +824,17 @@ class AnalysisEngine:
                                 output("verification", width, 9000) * review),
             "vectorize": row(EMBEDDING, vectors, self.policy.budget.input_tokens * vectors, 0),
         }
-        return self.budget_projection(roles) | {"estimated_generated_chunks": expected_claims}, {
+        projection = self.budget_projection(roles) | {"estimated_generated_chunks": expected_claims}
+        if self.prompt_version == PROMPT:
+            followup_attempts = 6 * review
+            statement_batches = sum(any("sql_start" in proof["locator"] and "sql_end" in proof["locator"]
+                                        for proof in batch["evidence"].values()) for batch in batches)
+            statement_attempts = 3 * MAX_STATEMENT_FOLLOWUPS * statement_batches
+            projection["retry_attempts_upper"] += followup_attempts
+            projection["retry_nano_usd_upper"] += followup_attempts * RequestLimits(9800, 4096).reservation(self.policy.verification)
+            projection["retry_attempts_upper"] += statement_attempts
+            projection["retry_nano_usd_upper"] += statement_attempts * RequestLimits(18_000, 8192).reservation(self.policy.specialist)
+        return projection, {
             key: limit.reservation(self.policy.specialist) for key, limit in batch_limits.items()}
 
     def budget_projection(self, roles):

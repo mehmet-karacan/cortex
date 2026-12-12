@@ -140,7 +140,7 @@ Geçit şema denemesinde Qwen, boş nesne isteğine rağmen zorunlu enum alanıy
 | Koşum | GPU olumlu / olumsuz | SKY olumlu / olumsuz | Çağrı | Ölçülen maliyet | Sonucu belirsiz | Muhafazakâr tutar |
 |---|---|---|---:|---:|---:|---:|
 | v5 GPU ve SKY | 2/12 · 1/2 | 3/13 · 1/2 | 326 | 0,651000505 USD | 18 | 0,796802305 USD |
-| v6 SKY | Devam ediyor | 6/13 · 2/2 | 150 | 0,317215745 USD | 0 | 0,317215745 USD |
+| v6 GPU ve SKY | 3/12 · 1/2 | 6/13 · 2/2 | 408 | 1,359878825 USD | 0 | 1,359884955 USD |
 | v8 SKY | Devam ediyor | 5/13 · 2/2 | 177 | 0,426316770 USD | 0 | 0,426323690 USD |
 
 v5 GPU'da üç vaka aynı reasoning kesintisinden, üç vaka aynı belirsiz ağ çağrısından etkilendi. Üç vakada hedef kanıt pencereleri iki reasoning kesintisi ve bir belirsiz ağ çağrısına dağıldı. Dinamik hedefin açık eksik kaydı oluştu. Ayrı namespace vakasında açık import kanıtı gelmesine rağmen modelin kaydı güvenlik filtresinde reddedildi. v6 SKY'da daha uzun süre bütçesiyle belirsiz çağrı görülmedi. SKY-04, SKY-06 ve SKY-09 için uzman yanıtları beklenen türde ilişki veya formülü içermedi. SKY-10, SKY-11 ve SKY-12 ortak uzman yanıtındaki reasoning kesintisinden etkilendi.
@@ -159,7 +159,54 @@ K04 kapsamında gerçek GPU/SKY paketleri ve gerçek yerel tablo DDL'si Edge'de 
 
 v8 SKY ve karşılaştırma GPU çalışmasında Embedding-IT `429` yanıtı verdi. Windows'ta tarama imleci kapanmadan geçici paket dizini temizlenince ilk hata dosya kilidi tarafından maskelendi. İndeks tarama imleçleri her çıkışta kapatılır. Aynı iş açıkça reddedilen embedding görevinden devam edebilir. Sonucu belirsiz veya başarıyla bitmiş çağrının tekrarı kapalı kalır. Yönetim API'si ve worker üzerinden, aynı SKY işinde 18 ek embedding isteğiyle aday paket tamamlandı. Önceki 148 tamamlanmış görev ve bütün çağrı satırları korundu. Ek ölçülen tutar 0,000029140 USD. Bir açıkça reddedilmiş, fiyatı raporlanmamış `429` isteğinin 0,000006920 USD muhafazakâr rezervasyonu ayrı tutuldu. GPU'nun uzman adımlarını ve SKY'ın embedding durumunu gösteren Cortex sekmeleri açıldı. SKY v8 kalite eşiği açık kaldı.
 
+v6 GPU aynı işten yalnız kalan 22 embedding isteğiyle tamamlandı. Önceki 236 çağrı ve 212 tamamlanmış görev kaydı korundu. Devam, 0,000045910 USD ölçülen ek maliyet üretti. Ayrı runtime, GPU v6 paketinde 55 ilişkili analiz ve 22 iş kuralını, SKY v8 paketinde 4 ilişkili analiz ve 35 iş kuralını beş salt okunur MCP aracıyla kanıtlarına kadar okudu. Vaka matrisinde aranan eşleşmeler bunlardan ayrı değerlendirildi.
+
+SKY v8'de üç başarısız vaka ortak uzman penceresinde görünür çıktı üretemedi. İki formül ve bir okuma ilişkisi, kanıt penceresinde bulunmalarına karşın gereken türde kaydedilmedi. Bir vakada uzman ve sentez doğru koşulu çıkardı, fakat bağımsız inceleme sonuçlanmadı. Java vakasında yanlış veya eksik sayısal eşik de görüldü. v10 yalnız kesin SQL kanıt aralığına odaklanan en fazla iki ek uzman isteği açar. Görünür çıktı olmadan reasoning sınırına ulaşan doğrulama grubu en fazla bir kez ikiye bölünür. Java'da doğrudan sayısal dal koşulu aynı kanıttaki eşiği korur. Altı dondurulmuş dosya ve yedi SKY vakası için kontrollü worker ön denemesinde 59 istek işlendi. Zorlanmış reasoning senaryosunda doğrulayıcı iki dar istek açtı ve toplam 61 kontrollü istek oluştu. Ağ ve gerçek harcama kullanılmadı. Bu deneme canlı 29 vaka eşiğinin yerine geçmez.
+
 v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Kullanıcı süre nedeniyle toplam 28.993 başlangıç isteği öngörülen bu tam koşumu kapsamdan çıkardı. K03 `NOT_RUN` olarak kaydedildi. Dondurulmuş 29 vakanın canlı kalite kabulü sürüyor.
+
+### Dondurulmuş 29 vaka matrisi
+
+GPU-12, GPU-NAMESPACE-01, SKY-13 ve SKY-14 olumsuz vakalardır. Diğer satırlar olumlu vakalardır.
+
+#### GPU
+
+| Vaka | v5 | v6 | v8 |
+|---|---|---|---|
+| GPU-01 | Geçti | Geçti | Koşuyor |
+| GPU-02 | Geçti | Geçti | Koşuyor |
+| GPU-03 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-04 | Eşleşme yok | Geçti | Koşuyor |
+| GPU-05 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-06 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-07 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-08 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-09 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-10 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-11 | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-12 | Geçti | Geçti | Koşuyor |
+| GPU-JAVA-01 | Kural veya formül hatalı | Kural veya formül hatalı | Koşuyor |
+| GPU-NAMESPACE-01 | Eşleşme yok | Eşleşme yok | Koşuyor |
+
+#### SKY
+
+| Vaka | v5 | v6 | v8 |
+|---|---|---|---|
+| SKY-01 | Geçti | Geçti | Geçti |
+| SKY-02 | Geçti | Geçti | Geçti |
+| SKY-03 | Geçti | Geçti | Geçti |
+| SKY-04 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| SKY-05 | Eşleşme yok | Geçti | Geçti |
+| SKY-06 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| SKY-07 | Eşleşme yok | Geçti | Geçti |
+| SKY-08 | Eşleşme yok | Geçti | Eşleşme yok |
+| SKY-09 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| SKY-10 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| SKY-11 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| SKY-12 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| SKY-13 | Geçti | Geçti | Geçti |
+| SKY-14 | Eşleşme yok | Geçti | Geçti |
+| SKY-JAVA-01 | Kural veya formül hatalı | Kural veya formül hatalı | Kural veya formül hatalı |
 
 ## G01–G13 kabul kaydı
 
