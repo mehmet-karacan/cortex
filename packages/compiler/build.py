@@ -19,7 +19,7 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v7"
+COMPILER = "cortex-structural-v8"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 

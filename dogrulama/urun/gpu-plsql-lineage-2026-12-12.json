@@ -1,0 +1,76 @@
+{
+  "acl_validated": true,
+  "coverage": {
+    "blocking_issue_count": 1,
+    "expected_source_keys": [
+      "gpu-db"
+    ],
+    "known_limitations": [
+      "ADAPTER_UNAVAILABLE",
+      "DEPENDENCY_SCHEMA_UNSUPPORTED",
+      "DEPENDENCY_TARGET_UNRESOLVED",
+      "ORACLE_COLUMN_SCOPE_UNRESOLVED",
+      "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+      "ORACLE_DYNAMIC_SQL_UNRESOLVED",
+      "ORACLE_MULTIPLE_UNITS_PARTIAL",
+      "ORACLE_ROUTINE_BODY_UNRESOLVED",
+      "ORACLE_SQL_LINEAGE_UNRESOLVED",
+      "ORACLE_STATEMENT_UNSUPPORTED",
+      "ORACLE_SYNTAX_UNSUPPORTED",
+      "REFERENCE_UNRESOLVED",
+      "SECRET_EXCLUDED"
+    ],
+    "policy_id": "required-sources-v1",
+    "unresolved_count": 20366
+  },
+  "entities": {
+    "package:VERIFIED": 97,
+    "routine:VERIFIED": 1037,
+    "trigger:VERIFIED": 12
+  },
+  "lineage": {
+    "graph_acl_validated": true,
+    "proofs_by_clause": {
+      "insert_select": 42,
+      "join_on": 49,
+      "merge_insert": 4,
+      "merge_on": 22,
+      "merge_update": 4,
+      "update_set": 8,
+      "where_join": 539
+    },
+    "raw_locators_validated": true,
+    "relations_by_kind": {
+      "joins_column": 198,
+      "transforms_to": 34
+    },
+    "statements_by_kind": {
+      "joins_column": 237,
+      "transforms_to": 13
+    }
+  },
+  "package_validated": true,
+  "plsql_files": {
+    "PARSED": 52,
+    "PARTIAL": 60,
+    "UNSUPPORTED": 37
+  },
+  "proof_counts": {
+    "calls_candidate_proofs": 97,
+    "exported_plsql_dependency_proofs": 977,
+    "filters_column_candidate_proofs": 1242,
+    "joins_column_candidate_proofs": 610,
+    "package_implements_proofs": 47,
+    "reads_candidate_proofs": 792,
+    "reads_column_candidate_proofs": 922,
+    "routine_implements_proofs": 431,
+    "transforms_to_candidate_proofs": 58,
+    "writes_candidate_proofs": 430,
+    "writes_column_candidate_proofs": 2484
+  },
+  "source": {
+    "excluded_name_collisions": 0,
+    "git_revision": "da9b8ac06ebece1769e99a2ba39a21d3290d154b",
+    "selected": 3700
+  }
+}

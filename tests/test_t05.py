@@ -192,3 +192,61 @@ END P;"""
         self.assertIn(("writes_column", "APP.DST.ID"), columns)
         self.assertIn(("writes_column", "APP.DST.FLAG"), columns)
         self.assertNotIn(("reads_column", "APP.DST.FLAG"), columns)
+
+    def test_merge_resolves_inline_projection_and_both_explicit_write_branches(self):
+        sql = """CREATE PROCEDURE APP.P AS BEGIN
+    MERGE INTO DST d
+    USING (SELECT a.ID AS MATCH_ID, b.FLAG AS NEW_FLAG FROM SRC a JOIN OTHER.B b ON a.LINK=b.ID) s
+    ON (d.ID=s.MATCH_ID)
+    WHEN MATCHED THEN UPDATE SET d.FLAG=s.NEW_FLAG
+    WHEN NOT MATCHED THEN INSERT (ID,FLAG) VALUES (s.MATCH_ID,NVL(s.NEW_FLAG,'fixture-private'));
+END P;"""
+        output = analyze_ddl(sql)
+        links = {(link.kind, link.origin[1], link.target[1]) for link in output.relations}
+        self.assertIn(("joins_column", output.entities[0].name, "APP.SRC.ID"), links)
+        self.assertIn(("joins_column", output.entities[0].name, "APP.SRC.LINK"), links)
+        self.assertIn(("joins_column", output.entities[0].name, "OTHER.B.ID"), links)
+        transformations = {(link.origin[1], link.target[1], link.proof.locator["clause"])
+                           for link in output.relations if link.kind == "transforms_to"}
+        self.assertEqual(transformations, {("APP.SRC.ID", "APP.DST.ID", "merge_insert"),
+                                          ("OTHER.B.FLAG", "APP.DST.FLAG", "merge_update"),
+                                          ("OTHER.B.FLAG", "APP.DST.FLAG", "merge_insert")})
+        self.assertNotIn("fixture-private", repr(output))
+
+    def test_scoped_cte_and_unqualified_multi_source_fail_closed(self):
+        sql = """CREATE PROCEDURE APP.P AS BEGIN
+    INSERT INTO DST(ID)
+    WITH SRC AS (SELECT s.REAL_ID AS KEY_ID FROM APP.REAL s)
+    SELECT src.KEY_ID FROM SRC src;
+    INSERT INTO DST(ID)
+    SELECT ID FROM APP.REAL a JOIN APP.SECOND b ON a.LINK=b.LINK;
+    INSERT INTO DST(ID)
+    SELECT x.KEY_ID FROM (SELECT a.ID AS KEY_ID, b.ID AS KEY_ID FROM APP.REAL a JOIN APP.SECOND b ON a.LINK=b.LINK) x;
+    INSERT INTO DST(ID)
+    SELECT r.ID FROM APP.REAL@extern r;
+END P;"""
+        output = analyze_ddl(sql)
+        transformations = [(link.origin[1], link.target[1]) for link in output.relations if link.kind == "transforms_to"]
+        self.assertEqual(transformations, [("APP.REAL.REAL_ID", "APP.DST.ID")])
+        self.assertIn("ORACLE_COLUMN_SCOPE_UNRESOLVED", output.gaps)
+        self.assertIn("ORACLE_DB_LINK_UNRESOLVED", output.gaps)
+
+    def test_update_scalar_projection_and_old_style_equijoin(self):
+        sql = """CREATE PROCEDURE APP.P AS BEGIN
+    UPDATE DST d SET FLAG = (SELECT a.FLAG FROM APP.SRC a WHERE a.ID=d.ID);
+    SELECT a.ID INTO v_id FROM APP.SRC a, APP.DST d WHERE a.ID=d.ID AND a.ACTIVE=1;
+END P;"""
+        output = analyze_ddl(sql)
+        self.assertTrue(any(link.kind == "transforms_to" and link.origin[1] == "APP.SRC.FLAG"
+                            and link.target[1] == "APP.DST.FLAG" for link in output.relations))
+        joins = [link.target[1] for link in output.relations
+                 if link.kind == "joins_column" and link.proof.locator["clause"] == "where_join"]
+        self.assertCountEqual(joins, ["APP.SRC.ID", "APP.DST.ID"])
+
+    def test_unmodeled_dml_sources_do_not_bind_to_the_target_or_physical_cte_name(self):
+        output = analyze_ddl("""CREATE PROCEDURE APP.P AS BEGIN
+    WITH q AS (SELECT a.ID FROM APP.SRC a) UPDATE APP.DST d SET d.ID=(SELECT q.ID FROM q);
+    UPDATE APP.DST d SET FLAG=FLAG FROM APP.SRC s WHERE s.ID=d.ID;
+END P;""")
+        self.assertIn("ORACLE_COLUMN_SCOPE_UNRESOLVED", output.gaps)
+        self.assertFalse(output.relations)

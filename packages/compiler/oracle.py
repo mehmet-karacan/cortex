@@ -1,7 +1,8 @@
 import logging
 import re
+from bisect import bisect_right
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from sqlglot import Dialect, exp, parse
 from sqlglot.errors import ParseError, SqlglotError
@@ -13,7 +14,7 @@ from packages.contracts import parse_json
 
 KINDS = {"TABLE": "table", "VIEW": "view", "SEQUENCE": "sequence"}
 PLSQL_EXPORT_KINDS = {"PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER"}
-STATIC_SQL = (exp.Select, exp.Insert, exp.Update, exp.Delete, exp.Merge)
+STATIC_SQL = (exp.Select, exp.Union, exp.Insert, exp.Update, exp.Delete, exp.Merge)
 SAFE_IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_$#]*")
 ORACLE_IDENTIFIERS = {TokenType.VAR, TokenType.IDENTIFIER}
 # SQLGlot'un Command fallback uyarıları ham kaynak içerebilir.
@@ -113,116 +114,297 @@ def _routine_parameters(tokens, position):
     return parameters, position
 
 
-def _sql_dependencies(statement, owner, source_token, result):
-    write = statement.this if isinstance(statement, (exp.Insert, exp.Update, exp.Delete, exp.Merge)) else None
-    insert_columns = []
-    if isinstance(write, exp.Schema):
-        insert_columns = [identifier(column) for column in write.expressions if isinstance(column, exp.Identifier)]
-        write = write.this
-    aliases = {cte.alias for cte in statement.find_all(exp.CTE)}
-    if isinstance(statement, exp.Select):
-        # PL/SQL INTO hedefleri yerel değişken veya kayıt alanıdır.
-        statement.set("into", None)
-    table_names = {}
-    for table in statement.find_all(exp.Table):
-        if not table.db and table.name in aliases:
-            continue
-        if not table.db or "@" in table.name:
-            result.gaps.append("ORACLE_NAMESPACE_UNRESOLVED")
-            continue
-        try:
-            target = table_key(table)
-        except ValueError:
-            result.gaps.append("ORACLE_NAMESPACE_UNRESOLVED")
-            continue
-        table_names[id(table)] = target
-        relation = "writes" if table is write else "reads"
-        shape = " ".join(insert_columns) if relation == "writes" else ""
-        if isinstance(statement, exp.Insert) and relation == "writes" and not insert_columns:
-            shape = "konumsal INSERT"
-        if relation == "reads" and statement.find(exp.Star):
-            shape = "SELECT *"
-        excerpt = f"{owner.name} {relation} {target} {shape}".strip()
-        proof = Proof({"line_start": source_token.line, "line_end": source_token.line}, excerpt)
-        result.relations.append(Reference(owner.key, ("oracle_object", target), relation, proof, "REFERENCE"))
-    _statement_columns(statement, write, table_names, insert_columns, owner, source_token, result)
+@dataclass(frozen=True)
+class _ColumnInput:
+    name: str
+    table: exp.Table
+    column: exp.Identifier
+    via: tuple[exp.Identifier, ...] = ()
 
 
-def _statement_columns(statement, write, table_names, insert_columns, owner, token, result):
-    def emit(kind, column):
-        result.relations.append(Reference(owner.key, ("oracle_column", column), kind,
-                                           _token_proof(token, f"{owner.display} {kind} {column}"), "REFERENCE"))
+@dataclass
+class _SqlSource:
+    node: exp.Expression
+    alias: str | None
+    table: str | None = None
+    outputs: dict | None = None
 
-    write_table = table_names.get(id(write))
-    if write_table:
-        for name in insert_columns:
-            emit("writes_column", f"{write_table}.{name}")
-    assignments, merge_insert, merge_join = [], [], set()
-    if isinstance(statement, (exp.Update, exp.Merge)):
-        assignments = statement.expressions if isinstance(statement, exp.Update) else [
-            expression for action in statement.find_all(exp.Update) for expression in action.expressions]
-    if isinstance(statement, exp.Merge):
-        merge_insert = [column for action in statement.find_all(exp.Insert) if isinstance(action.this, exp.Tuple)
-                        for column in action.this.expressions if isinstance(column, exp.Column)]
-        condition = statement.args.get("on")
-        if condition:
-            merge_join = {id(column) for column in condition.find_all(exp.Column)}
-    write_columns = [item.this for item in assignments if isinstance(item, exp.EQ) and isinstance(item.this, exp.Column)]
-    write_columns.extend(merge_insert)
-    if write_table:
-        for name in dict.fromkeys(identifier(column.this) for column in write_columns if not column.db):
-            emit("writes_column", f"{write_table}.{name}")
-    query = statement.expression if isinstance(statement, exp.Insert) else statement
-    if not isinstance(query, (exp.Select, exp.Update, exp.Delete, exp.Merge)):
-        return
-    if query.args.get("with_") or any(isinstance(node, (exp.Subquery, exp.SetOperation, exp.Lateral)) for node in query.walk()):
-        result.gaps.append("ORACLE_COLUMN_SCOPE_UNRESOLVED")
-        return
-    alias_index = defaultdict(list)
-    tables = list(query.find_all(exp.Table))
-    for table in tables:
-        alias = table.args.get("alias")
-        native = alias.this if alias else table.this
-        if isinstance(native, exp.Identifier):
-            alias_index[identifier(native)].append(table_names.get(id(table)))
 
-    def column_key(column):
-        if column.args.get("db") or column.args.get("catalog") or not isinstance(column.this, exp.Identifier):
-            return None
-        qualifier = column.args.get("table")
-        if qualifier:
-            matches = alias_index[identifier(qualifier)]
-            table_name = matches[0] if len(matches) == 1 else None
+@dataclass(frozen=True)
+class _Projection:
+    name: str | None
+    inputs: tuple[_ColumnInput, ...] | None
+
+
+class _SqlLineage:
+    def __init__(self, owner, first, last, breaks, result):
+        self.owner, self.first, self.last, self.result = owner, first, last, result
+        self.schema = owner.properties.get("schema_name")
+        self.line_start = 1 + bisect_right(breaks, first.start)
+        self.line_end = 1 + bisect_right(breaks, last.end)
+
+    def gap(self, code="ORACLE_COLUMN_SCOPE_UNRESOLVED"):
+        if code not in self.result.gaps:
+            self.result.gaps.append(code)
+
+    def locator(self, clause, **nodes):
+        return {"line_start": self.line_start, "line_end": self.line_end,
+                "sql_start": self.first.start, "sql_end": self.last.end + 1, "clause": clause,
+                **{key: self.first.start + node.meta["start"] for key, node in nodes.items()}}
+
+    def emit(self, kind, target, clause, binding=None, reference=None, destination=None, shape=""):
+        nodes = {}
+        if binding:
+            nodes.update(source_column=binding.column, source_table=binding.table.this)
+        if reference is not None:
+            nodes["column_reference"] = reference
+        if destination:
+            nodes.update(target_column=destination.column, target_table=destination.table.this)
+        if any("start" not in node.meta for node in nodes.values()):
+            self.gap()
+            return
+        locator = self.locator(clause, **nodes)
+        if binding:
+            locator["source_binding"] = "explicit_schema" if binding.table.db else "declaring_schema"
+            if binding.via:
+                if any("start" not in node.meta for node in binding.via):
+                    self.gap()
+                    return
+                locator["source_references"] = [self.first.start + node.meta["start"] for node in binding.via]
+        if destination:
+            locator["target_binding"] = "explicit_schema" if destination.table.db else "declaring_schema"
+        origin = ("oracle_column", binding.name) if destination else self.owner.key
+        category = "oracle_object" if kind in {"reads", "writes"} else "oracle_column"
+        if destination:
+            target = destination.name
+            excerpt = f"{self.owner.display} · {binding.name} → {target}"
         else:
-            table_name = table_names.get(id(tables[0])) if len(tables) == 1 else None
-        return f"{table_name}.{identifier(column.this)}" if table_name else None
+            excerpt = f"{self.owner.name} {kind} {target} {shape}".strip()
+        self.result.relations.append(Reference(origin, (category, target), kind, Proof(locator, excerpt), "REFERENCE"))
 
-    handled = set()
-    write_nodes = {id(column) for column in write_columns}
-    for column in query.find_all(exp.Column):
-        if id(column) in write_nodes:
-            continue
-        key = column_key(column)
-        if key is None:
-            result.gaps.append("ORACLE_COLUMN_SCOPE_UNRESOLVED")
-            continue
-        kind = "filters_column" if column.find_ancestor(exp.Where, exp.Having) else (
-            "joins_column" if id(column) in merge_join or column.find_ancestor(exp.Join) else "reads_column")
-        if (kind, key) not in handled:
-            emit(kind, key)
-            handled.add((kind, key))
-    if not write_table or not insert_columns or not isinstance(query, exp.Select) or len(insert_columns) != len(query.expressions):
-        return
-    for name, expression in zip(insert_columns, query.expressions):
-        if expression.find(exp.Star):
-            continue
-        sources = [column_key(column) for column in expression.find_all(exp.Column)]
-        if None in sources:
-            continue
-        for source in dict.fromkeys(sources):
-            target = f"{write_table}.{name}"
-            result.relations.append(Reference(("oracle_column", source), ("oracle_column", target), "transforms_to",
-                                               _token_proof(token, f"{owner.display} · {source} → {target}"), "REFERENCE"))
+    def source(self, node, ctes, *, write=False, shape=""):
+        alias_node = node.args.get("alias")
+        alias = alias_node.this if isinstance(alias_node, exp.TableAlias) else node.this
+        name = identifier(alias) if isinstance(alias, exp.Identifier) else None
+        if (any(node.args.get(key) for key in ("pivots", "sample", "laterals", "joins")) or
+            alias_node and alias_node.args.get("columns")):
+            self.gap()
+            return _SqlSource(node, name)
+        if isinstance(node, exp.Table) and isinstance(node.this, exp.Identifier):
+            native = identifier(node.this)
+            if not node.db and native in ctes and not write:
+                return _SqlSource(node, name, outputs=ctes[native])
+            if node.catalog or "@" in node.name or not (node.db or self.schema) or not node.db and native in ctes:
+                self.gap("ORACLE_NAMESPACE_UNRESOLVED")
+                return _SqlSource(node, name)
+            table = table_key(node) if node.db else f"{self.schema}.{native}"
+            self.emit("writes" if write else "reads", table, "target" if write else "source", shape=shape)
+            return _SqlSource(node, name, table=table)
+        if isinstance(node, exp.Subquery) and not write:
+            projections = self.select(node.this, ctes)
+            return _SqlSource(node, name, outputs=self.outputs(projections))
+        self.gap()
+        return _SqlSource(node, name)
+
+    @staticmethod
+    def outputs(projections):
+        output = {}
+        for projection in projections:
+            if projection.name:
+                output[projection.name] = projection.inputs if projection.name not in output else None
+        return output
+
+    def resolve(self, column, sources, *, require_qualifier=False):
+        if column.catalog or not isinstance(column.this, exp.Identifier):
+            return None
+        if column.table:
+            name = identifier(column.args["table"])
+            matches = [source for source in sources if source.alias == name]
+        else:
+            matches = sources if not require_qualifier else []
+        if len(matches) != 1:
+            return None
+        source = matches[0]
+        name = identifier(column.this)
+        if column.db and (not source.table or source.node.args.get("alias")
+                          or source.table != f'{identifier(column.args["db"])}.{source.alias}'):
+            return None
+        if source.table:
+            return (_ColumnInput(f"{source.table}.{name}", source.node, column.this),)
+        matches = source.outputs.get(name) if source.outputs is not None else None
+        return tuple(replace(binding, via=(*binding.via, column.this)) for binding in matches) if matches is not None else None
+
+    def expression(self, node, sources, ctes, *, clause, kind, require_qualifier=False):
+        inputs, complete = [], True
+        pending = [node]
+        while pending:
+            term = pending.pop()
+            if isinstance(term, exp.Column):
+                found = self.resolve(term, sources, require_qualifier=require_qualifier)
+                if found is None:
+                    self.gap()
+                    complete = False
+                    continue
+                for binding in found:
+                    self.emit(kind, binding.name, clause, binding, term.this)
+                inputs.extend(found)
+            elif isinstance(term, exp.Subquery):
+                columns = self.select(term.this, ctes, nested=True)
+                if len(columns) != 1 or columns[0].inputs is None:
+                    self.gap()
+                    complete = False
+                else:
+                    inputs.extend(columns[0].inputs)
+            elif isinstance(term, (exp.Query, exp.Star, exp.Dot)):
+                self.gap()
+                complete = False
+            else:
+                pending.extend(reversed(list(term.iter_expressions())))
+        return tuple(dict.fromkeys(inputs)) if complete else None
+
+    def select(self, query, ctes, *, nested=False):
+        if not isinstance(query, (exp.Select, exp.Union)) or any(query.args.get(key) for key in ("laterals", "connect", "match")):
+            self.gap()
+            return []
+        ctes = self.ctes(query, ctes)
+        if isinstance(query, exp.Union):
+            left, right = (self.select(arm, ctes, nested=nested) for arm in (query.this, query.expression))
+            if len(left) == len(right) and left:
+                return [_Projection(a.name, a.inputs + b.inputs if a.inputs is not None and b.inputs is not None else None)
+                        for a, b in zip(left, right)]
+            self.gap()
+            return []
+        from_ = query.args.get("from_")
+        sources = [self.source(from_.this, ctes)] if from_ else []
+        for join in query.args.get("joins") or ():
+            sources.append(self.source(join.this, ctes))
+            if join.args.get("using") or join.args.get("method") == "NATURAL":
+                self.gap()
+            if on := join.args.get("on"):
+                self.expression(on, sources, ctes, clause="join_on", kind="joins_column", require_qualifier=nested)
+        expressions = []
+        for entry in query.expressions:
+            alias = entry.args.get("alias") if isinstance(entry, exp.Alias) else None
+            term = entry.this if alias else entry
+            label = alias if alias else term.this if isinstance(term, exp.Column) else None
+            name = identifier(label) if isinstance(label, exp.Identifier) else None
+            inputs = self.expression(term, sources, ctes, clause="projection", kind="reads_column",
+                                     require_qualifier=nested)
+            expressions.append(_Projection(name, inputs))
+        if where := query.args.get("where"):
+            self.where(where.this, sources, ctes, require_qualifier=nested)
+        for key, kind in (("having", "filters_column"), ("group", "reads_column")):
+            if node := query.args.get(key):
+                self.expression(node, sources, ctes, clause=key, kind=kind, require_qualifier=nested)
+        if any(isinstance(entry, exp.Star) or isinstance(entry, exp.Column) and entry.is_star for entry in query.expressions):
+            return []
+        return expressions
+
+    def ctes(self, query, inherited):
+        with_clause = query.args.get("with_")
+        if not with_clause:
+            return inherited
+        # CTE adları fiziksel tabloları gölgeler. Yalnız sıralı, özyinelemesiz tanımlar çözülür.
+        declared = {identifier(item.args["alias"].this): None for item in with_clause.expressions}
+        ctes = inherited | declared
+        if with_clause.args.get("recursive") or len(declared) != len(with_clause.expressions):
+            self.gap()
+            return ctes
+        for item in with_clause.expressions:
+            alias = item.args["alias"]
+            if alias.args.get("columns"):
+                self.gap()
+            else:
+                ctes[identifier(alias.this)] = self.outputs(self.select(item.this, ctes))
+        return ctes
+
+    def where(self, node, sources, ctes, *, require_qualifier=False):
+        if isinstance(node, (exp.And, exp.Paren)):
+            for term in node.iter_expressions():
+                self.where(term, sources, ctes, require_qualifier=require_qualifier)
+            return
+        is_join = (isinstance(node, exp.EQ) and isinstance(node.this, exp.Column) and isinstance(node.expression, exp.Column)
+                   and node.this.table and node.expression.table
+                   and identifier(node.this.args["table"]) != identifier(node.expression.args["table"]))
+        if is_join:
+            is_join = all(self.resolve(term, sources, require_qualifier=True) for term in (node.this, node.expression))
+        clause, kind = ("where_join", "joins_column") if is_join else ("where", "filters_column")
+        self.expression(node, sources, ctes, clause=clause, kind=kind, require_qualifier=require_qualifier)
+
+    def write(self, dest, column, sources, clause, *, value=None, inputs=None):
+        if not dest.table or not isinstance(column, (exp.Column, exp.Identifier)):
+            self.gap()
+            return
+        if isinstance(column, exp.Column):
+            resolved = self.resolve(column, [dest])
+            if not resolved:
+                self.gap()
+                return
+            target = resolved[0]
+        else:
+            target = _ColumnInput(f"{dest.table}.{identifier(column)}", dest.node, column)
+        self.emit("writes_column", target.name, clause, target, target.column)
+        if value is not None:
+            inputs = self.expression(value, sources, {}, clause=clause, kind="reads_column")
+        for binding in inputs or ():
+            self.emit("transforms_to", target.name, clause, binding, destination=target)
+
+    def statement(self, statement):
+        if isinstance(statement, (exp.Select, exp.Union)):
+            self.select(statement, {})
+            return
+        if (any(statement.args.get(key) for key in ("with_", "from_", "joins"))
+            or statement.args.get("using") and not isinstance(statement, exp.Merge)):
+            self.gap()
+            return
+        write = statement.this
+        insert_columns = []
+        if isinstance(write, exp.Schema):
+            insert_columns = write.expressions
+            write = write.this
+        shape = " ".join(identifier(column) for column in insert_columns)
+        if isinstance(statement, exp.Insert) and not insert_columns:
+            shape = "konumsal INSERT"
+        dest = self.source(write, {}, write=True, shape=shape)
+        if isinstance(statement, exp.Insert):
+            projections = self.select(statement.expression, {}) if isinstance(statement.expression, exp.Query) else []
+            if not insert_columns or projections and len(projections) != len(insert_columns):
+                self.gap()
+            for index, column in enumerate(insert_columns):
+                value = projections[index].inputs if len(projections) == len(insert_columns) else None
+                self.write(dest, column, [], "insert_select" if projections else "insert_values", inputs=value)
+            return
+        sources = [dest]
+        if isinstance(statement, exp.Merge):
+            sources.append(self.source(statement.args["using"], {}))
+            self.expression(statement.args["on"], sources, {}, clause="merge_on", kind="joins_column")
+            for when in statement.args["whens"].expressions:
+                if condition := when.args.get("condition"):
+                    self.expression(condition, sources, {}, clause="merge_when", kind="filters_column")
+                action = when.args["then"]
+                if isinstance(action, exp.Update):
+                    self.assignments(dest, action, sources, "merge_update")
+                elif isinstance(action, exp.Insert):
+                    columns, values = action.this, action.expression
+                    if not isinstance(columns, exp.Tuple) or not isinstance(values, exp.Tuple) or len(columns.expressions) != len(values.expressions):
+                        self.gap()
+                        continue
+                    for column, value in zip(columns.expressions, values.expressions):
+                        self.write(dest, column, sources, "merge_insert", value=value)
+                else:
+                    self.gap()
+            return
+        if isinstance(statement, exp.Update):
+            self.assignments(dest, statement, sources, "update_set")
+        if where := statement.args.get("where"):
+            self.where(where.this, sources, {})
+
+    def assignments(self, dest, action, sources, clause):
+        for item in action.expressions:
+            if isinstance(item, exp.EQ):
+                self.write(dest, item.this, sources, clause, value=item.expression)
+            else:
+                self.gap()
 
 
 def _word(token):
@@ -257,6 +439,7 @@ def _statement_end(tokens, start):
 class _PlsqlScope:
     def __init__(self, text, tokens, result, part):
         self.text, self.tokens, self.result, self.part = text, tokens, result, part
+        self.breaks = [match.end() for match in re.finditer(r"\r\n?|\n", text)]
 
     def member(self, mark, parent, nesting):
         tokens, result = self.tokens, self.result
@@ -283,7 +466,8 @@ class _PlsqlScope:
                    for item in tokens[mark:end]]
         metadata = {"native_name": native, "routine_kind": _word(token), "parameters": parameters,
                     "heading_fingerprint": identity(heading), "declaration_part": disposition,
-                    "lexical_depth": nesting, "schema_qualified": parent.properties["schema_qualified"]}
+                    "lexical_depth": nesting, "schema_qualified": parent.properties["schema_qualified"],
+                    "schema_name": parent.properties.get("schema_name")}
         if after_parameters < end and _word(tokens[after_parameters]) == "RETURN":
             metadata["return_type"] = " ".join(_word(item) or identifier(exp.Identifier(this=item.text, quoted=True))
                                                for item in tokens[after_parameters + 1:end]
@@ -313,8 +497,7 @@ class _PlsqlScope:
         tokens, result = self.tokens, self.result
         end = _statement_end(tokens, index)
         unit = tokens[index:end]
-        if any(item.token_type not in {TokenType.STRING, TokenType.IDENTIFIER, TokenType.RAW_STRING}
-               and (item.text == "@" or item.token_type == TokenType.PARAMETER) for item in unit):
+        if any("@" in _word(item) or item.token_type == TokenType.PARAMETER for item in unit):
             result.gaps.append("ORACLE_DB_LINK_UNRESOLVED")
             return end
         if not unit:
@@ -322,7 +505,10 @@ class _PlsqlScope:
         try:
             clauses = parse(self.text[unit[0].start:unit[-1].end + 1], read="oracle")
             if len(clauses) == 1 and isinstance(clauses[0], STATIC_SQL):
-                _sql_dependencies(clauses[0], owner, unit[0], result)
+                statement = Analysis(result.parser)
+                _SqlLineage(owner, unit[0], unit[-1], self.breaks, statement).statement(clauses[0])
+                result.relations.extend(statement.relations)
+                result.gaps.extend(statement.gaps)
             else:
                 result.gaps.append("ORACLE_SQL_LINEAGE_UNRESOLVED")
         except (SqlglotError, RecursionError, ValueError, AttributeError):
@@ -427,9 +613,10 @@ def _plsql_unit(text, tokens, start, kind):
     result = Analysis("oracle-plsql-v2")
     try:
         name, position = _native_name(tokens, start)
-        if not name:
+        if not name or position - start not in {1, 3}:
             raise ValueError("ORACLE_IDENTIFIER_UNSUPPORTED")
-        qualified = any(token.token_type == TokenType.DOT for token in tokens[start:position])
+        qualified = position == start + 3 and tokens[start + 1].token_type == TokenType.DOT
+        schema = normalized(tokens[start].text, tokens[start].token_type == TokenType.IDENTIFIER) if qualified else None
         parameters, position = _routine_parameters(tokens, position)
     except ValueError as error:
         return Analysis(result.parser, gaps=[str(error)])
@@ -438,7 +625,7 @@ def _plsql_unit(text, tokens, start, kind):
     kind_name = "package" if part else "trigger" if kind == "TRIGGER" else "routine"
     root = Entity(kind_name, signature, name, _token_proof(tokens[start], f"{kind} {signature}"),
                   {"native_name": name, "routine_kind": kind, "parameters": parameters, "declaration_part": part,
-                   "schema_qualified": qualified})
+                   "schema_qualified": qualified, "schema_name": schema})
     result.entities.append(root)
     opening = _header_end(tokens, position)
     if opening == len(tokens) or _word(tokens[opening]) not in {"AS", "IS", "BEGIN"}:

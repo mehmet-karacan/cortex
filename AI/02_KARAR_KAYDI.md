@@ -67,5 +67,6 @@ Ayrıntı ve öncelik: `17_SON_KARARLAR.md`.
 
 - FastMCP 4.2.9 ve Python 3.13.17 ile MCP 2025-11-25 Streamable HTTP doğrulandı. Runtime ayrı kilitli bağımlılık listesi ve ayrı süreç kullanır.
 - SQLGlot ve Tree-sitter belirli sürümlerde sabitlendi. Statik bağ çözülmediğinde kaynak kapsamı kaydedilir. GPU ODI 11g için 64 MiB sınırında, yalnız kayıtlı yapısal alanları saklayan yol uygulandı.
+- Statik Oracle SQL'de şema adı yazılmadığında yalnız PL/SQL başlığında açıkça belirtilen şema derleme bağlamı adayı olarak kullanılır. Kolon bağları yerel DDL envanterinde ve aynı kaynak kapsamında çözülür. Çalışma zamanındaki Oracle oturumu ile synonym çözümü ayrı kanıt gerektirir. [Oracle ad çözümleme kuralları](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/plsql-name-resolution.html)
 - Kaynak snapshot'ı worker tarafından hazırlanır. Parser cache yalnız dosya düzeyindeki yapısal çıktıyı saklar. İlişki çözümü, kanıt, FTS ve etkinleştirme kapıları güncel girdilerle yeniden çalışır.
 - Yerel release etkinleştirme, onaylanmış aday manifest hash'ini ve eksiksiz kaynak eşlemesini imzalayan Ed25519 makbuzuyla doğrulandı. Geri dönüşte aynı güvenilir uygulama release'inin eşleşmesi aranır.

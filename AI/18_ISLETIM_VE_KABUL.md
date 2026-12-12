@@ -45,7 +45,7 @@ Her iki tam koşum normal Yönetim API ve worker üzerinden 1.024 boyutlu gerçe
 | Kapı | Sonuç | Doğrulanan ve açık kalan kapsam |
 |---|---|---|
 | A01 | Gerçek akış geçti | Normal API ve Edge, ayrı uzman, sentez, doğrulama ve embedding adımlarını çalıştırdı. Tam GPU ve SKY projeleri aday bilgi paketi üretti. |
-| A02 | Kısmi | Gerçek GPU ve SKY paketleri üretildi. GPU 11g ve 12c fiziksel kolon akışı, paket bildirim–gövde eşleşmeleri ve dışa aktarılmış PL/SQL bağımlılıkları yerel kaynaktan doğrulandı. Dinamik SQL, bazı Oracle sözdizimleri, fiziksel ODI→Oracle bağlantısının kurum eşlemesi ve SKY ODI kanıtı açık. |
+| A02 | Kısmi | Gerçek GPU ve SKY paketleri üretildi. GPU 11g ve 12c fiziksel kolon akışı, PL/SQL bağımlılıkları ve statik join/kolon dönüşümü adayları yerel kaynakta sınandı. Çapraz katman zincirleri, fiziksel ODI→Oracle sunucu eşlemesi ve SKY ODI kanıtı açık. |
 | A03 | Tam gerçek koşum geçti | GPU ve SKY modelleri yalnız Yönetim bağlantısı üzerinden çalıştı. Sağlayıcı iki koşumda da token bildirdi ve her çağrının maliyeti tanımlı fiyatla hesaplandı. |
 | A04 | Kısmi | 5.200 sentetik vektörde sıralama, ACL ve sabit sayfalama test edildi. İki gerçek paket de 4.882 sınırını aştı ve doğal dil ölçümü tamamlandı. Alan uzmanının etiketlediği Recall@10 ölçümü açık. |
 | A05 | Kısmi | Her gerçek aday paketinde beş MCP HTTP aracı çalıştı. Ayrı runtime embedding origin denetimi test edildi. Bağımsız Query kıyaslaması izinli kanıt kimliği kontrolünde GPU’da 9/12 ve SKY’da 6/8 sonuç verdi. SKY’ın ODI lineage ve hesaplama vakaları için yeterli kanıt bulunamadı. Alan uzmanı yanıt doğrulaması açık. |
@@ -82,9 +82,24 @@ Fiziksel veri deposu kimliği modelin mantıksal şemasını, verilen bağlamı 
 
 Sabit GPU DDL revizyonundaki 3.700 dosyayla yapılan koşumda 47 paket ve birebir başlık eşleşen 431 alt program için bildirim–gövde bağı doğrulandı. 977 PL/SQL bağımlılık kanıtı dışa aktarılmış `depends_on` ve `used_by` kayıtlarıyla karşılaştırıldı. Statik SQL için 302 okunan, 508 yazılan ve 277 filtre kolonu kanıtı aday durumunda kaydedildi. PL/SQL profiline giren dosyaların 52'si ayrıştırıldı, 60'ı kısmi kaldı ve 37'si desteklenmeyen biçim içerdi. Paket bütünlüğü ve kaynak yetkisi testleri geçti. [GPU PL/SQL koşumu](../dogrulama/urun/gpu-plsql-2026-12-12.json), [Oracle PL/SQL paketleri](https://docs.oracle.com/en/database/oracle/oracle-database/21/lnpls/plsql-packages.html)
 
-İç içe rutin, paket başlangıç bloğu, `SELECT INTO`, açık kolonlu `INSERT … SELECT`, `MERGE` ve hatalı kapanan paket senaryoları kontrollü testlerle sınandı. `MERGE` join kolonları ve `INSERT … SELECT` kolon dönüşümü için gerçek GPU paketinde çözümlenmiş kanıt çıkmadı. Veritabanı bağlamı bilinmeyen statik SQL ve rutin çağrıları aday kalır. Dinamik SQL, DB link ve belirsiz nesne adları kapsam açığı olarak raporlanır.
+İlk koşumda iç içe rutin, paket başlangıç bloğu, `SELECT INTO`, açık kolonlu `INSERT … SELECT`, `MERGE` ve hatalı kapanan paket senaryoları kontrollü testlerle sınandı. Gerçek GPU paketinde join ve kolon dönüşümü kanıtı sonraki koşumda elde edildi.
 
 Normal Yönetim API → worker → aday paket yolunda GPU ve SKY için 24'er tam ad araması ve beşer izole MCP aracı geçti. Bu koşum yerel salt okunur snapshot'ları kullandı. [Yapısal regresyon](../dogrulama/urun/revizyon-yapisal-devam-2026-12-12.json)
+
+### GPU statik join ve kolon dönüşümleri
+
+GPU DDL revizyonu `da9b8ac0` üzerinde 237 SQL ifadesinden 610 kanıtla 198 join kolonu ilişkisi ve 13 SQL ifadesinden 58 kanıtla 34 kolon dönüşümü ilişkisi üretildi. Join kanıtlarının 49'u `JOIN … ON`, 22'si `MERGE … ON`, 539'u farklı tablo alias'larını eşitleyen `WHERE` koşullarına aittir. Dönüşüm kanıtlarının 42'si `INSERT … SELECT`, 8'i `UPDATE … SET`, 8'i `MERGE` içindeki açık insert ve update dallarından gelir. [GPU join ve dönüşüm koşumu](../dogrulama/urun/gpu-plsql-lineage-2026-12-12.json)
+
+Doğrulama her ilişkinin kaynak SQL aralığını, tablo ve kolon kimliğini, join koşulunu veya hedef kolonun değer ifadesini kontrol etti. Yetkili katalog dönüşümü ve kanıtını döndürdü. Kaynak yetkisi eksik çağrıda ikisi de görünmedi. Alt sorgu ve CTE alias bağları kontrollü testlerle sınandı. Açık PL/SQL birim şeması derleme bağlamı için kullanıldığından çalışma zamanı bağları pakette `CANDIDATE` statüsünde kaldı. [Oracle ad çözümleme kuralları](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/plsql-name-resolution.html)
+
+| A02 kapsam açığı | Kanıt için gereken |
+|---|---|
+| Oracle SQL kapsamı | Belirsiz alias, özyinelemeli CTE, konumsal insert, bazı DML kaynak şekilleri ve ayrıştırılamayan DDL için ek yerel kaynak örneği ve ayrıştırıcı desteği. Dinamik SQL ve DB link hedefleri için ayrıca çalışma bağlamı gerekir. |
+| Frontend → API → servis → DB | Dinamik URL ve Spring imza/route boşluklarının yerel kaynakta çözülmesi, servis ve DB halkalarının bağımsız kanıtlanması. |
+| ODI → Oracle fiziksel nesnesi | Eksik export bağlamı veya ifade metadata'sı tamamlandığında yerel kontrol tekrarlanabilir. Aynı fiziksel Oracle kurulumunu kanıtlamak için kurum eşlemesi gerekir. |
+| SKY ODI | SKY'a ait Smart Export girdisi gerekir. |
+
+Yönetim worker'ı ile oluşturulan v8 yapısal adaylar GPU ve SKY'da 24'er exact sorgu ve beşer MCP aracını tekrar geçti. [A02 yapısal regresyonu](../dogrulama/urun/revizyon-yapisal-a02-2026-12-12.json)
 
 ## Yeniden çalıştırma
 
