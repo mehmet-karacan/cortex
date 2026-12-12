@@ -38,3 +38,9 @@ Yeni Cortex alanları merkezi haritaya eklenir, ortak anlam yeniden tanımlanmaz
 ## Geliştirme Kabulü
 
 Tüm uygulanabilir yerel işleri tamamla, engelli dış koşulu ilgili testle sınırla. Gerçek model/Bitbucket/PROD testleri koşulmadan PASS yazma. Doğrulama betikleri ürün kodu değildir. Önceki PoC ile yeni ürün testleri ayrıdır.
+
+ODI kabul örneği GPU 11g export'udur. GPU ve SKY aynı ODI kaynak, kapsam ve kanıt standardını kullanır. SKY export'u daha fazla proje bilgisi içerebilir. GPU örneğiyle ODI kabulü ilerler. SKY'ya özgü içerik doğrulaması için SKY export'u gerekir. Kullanıcı, sonraki kapsam çalışmalarından önce gerçek GPU akışını ve embedding'in hangi aşamada devreye girdiğini ekranda görmek istedi.
+
+Kullanıcı tarama başlatıldığı anda derleme adımlarını aynı ekrandan izlemek istiyor. Yönetim kayıtlarında şimdilik tablo görünümü kullanılır. Model Kullanımı, seçili işin kaydedilmiş model denemelerini ve boş kaydın nedenini gösterir.
+
+Proje seçimi yalnız üst çubukta yapılır. Kaynaklar ve derleme işleri seçili projeye bağlıdır. Kaynak eklerken kullanıcı türü ve dosyayı veya Bitbucket bağlantısı ile depoyu seçer. Cortex kaynak anahtarını ve bileşeni oluşturur. Kayıtlar dosya ve depo adlarıyla gösterilir.

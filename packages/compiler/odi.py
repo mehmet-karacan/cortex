@@ -34,6 +34,11 @@ NUMBERS = {"ITable", "IDataSet", "IPop", "IPackage", "ScenNo", "OkNextStep", "Ko
 NUMERIC = re.compile(r"[0-9]{1,18}")
 
 
+class UnsupportedOdiVersion(ValueError):
+    def __init__(self):
+        super().__init__("ODI_VERSION_UNSUPPORTED")
+
+
 def _collect(source):
     rows, duplicate, stack = {}, set(), []
     count = 0
@@ -44,6 +49,13 @@ def _collect(source):
             count += 1
             if count > 3_000_000 or len(stack) > 48:
                 raise ValueError("ODI_RESOURCE_LIMIT")
+            if node.tag == "Admin" and len(stack) == 1:
+                odi_version = node.get("OdiVersion")
+                repository_version = node.get("RepositoryVersion")
+                if (odi_version is not None and not odi_version.startswith("11.")) or (
+                    repository_version is not None and not repository_version.startswith("04.")
+                ):
+                    raise UnsupportedOdiVersion()
             stack.append(node)
             continue
         stack.pop()
@@ -81,6 +93,9 @@ def analyze_stream(source):
     counters = Counter()
     try:
         records, duplicates = _collect(source)
+    except UnsupportedOdiVersion as exc:
+        result.gaps.append(str(exc))
+        return result, counters
     except (ElementTree.ParseError, DefusedXmlException, LookupError, ValueError):
         result.gaps.append("ODI_PARSE_REJECTED")
         return result, counters
@@ -172,6 +187,8 @@ def sanitize_odi(data):
         rows, duplicates = _collect(io.BytesIO(data))
         if not rows or duplicates:
             raise ValueError
+    except UnsupportedOdiVersion:
+        raise
     except (ElementTree.ParseError, DefusedXmlException, LookupError, ValueError):
         raise ValueError("ODI_PARSE_REJECTED") from None
     document = XML.Element("SunopsisExport")

@@ -14,14 +14,14 @@ Koşum Windows x64, Python 3.13.17, SQLite 3.50.4, Node 24.22.3 ve yerel Microso
 | G02 | Yerel PASS | `test_t15` tam derleme eşliğini ve silinen nesnenin kanıt, kenar, chunk, FTS, dense vektör ve cache'ten çıkmasını gösterdi. |
 | G03 | Yerel PASS | GPU/SKY ayrımı, HTTP kimliği/issuer/audience/süre ve proje scope'u, ACL-before-limit, cursor bağlama ve güvenli şema reddi. |
 | G04 | Yerel kısmi | Parametreli SQL, literal FTS, ZIP yolu/bağ/limit, DTD, şema ve yetki negatifleri geçti. [Güvenlik kabul matrisinin](../sozlesmeler/guvenlik-kabul.csv) tüm senaryoları koşulmadı. |
-| G05 | Yerel kısmi | GPU/SKY DDL ve bağımlılık örnekleri, Java/TS fixture'ları, gerçek GPU ODI. GPU ODI hash'i `d98cdf5c…`, güvenli yapısal çıktı 2.915.457 byte. 7.597 varlık ve 12.183 yapısal başvuru üretildi. 35 referans ve expression lineage kapsamda çözümsüz kaldı. SKY ODI, tam zorunlu repo korpusu ve kurum proxy/binding doğrulaması açık. |
-| G06 | Sentetik PASS | 24/24 exact Top1 ve 24/24 açılabilir kanıt. Yerel SQLite p95 exact 0,587 ms, tek adım grafik 0,255 ms. Ölçüm HTTP ve model süresini kapsamıyor. [Koşum verisi](../dogrulama/urun/retrieval.json). |
-| G07 | NOT_RUN | Kurum uzman etiketli Recall@10/MRR korpusu ve gerçek embedding parmak izi/ölçüsü doğrulanmadı. Sentetik dense karşılaştırma T12'de geçti. |
+| G05 | Yerel kısmi | GPU/SKY yapısal kaynakları ve 153 mapping içeren gerçek GPU ODI 11g pilotu derlendi. Web–backend eşleşmesi, dinamik SQL ve ODI ifade ilişkilerindeki kapsam açıkları sürüyor. GPU 11g ODI kabul örneğidir. SKY export'u SKY'ya özgü ODI içeriğini sınamak için gerekir. |
+| G06 | Yerel yapısal PASS | GPU ve SKY adaylarında ayrı ayrı 24/24 tam ad araması ilk doğru sonucu ve kaynak kanıtını verdi. Örnekler katalogdan seçildi. Uzman etiketli gerçek soru seti açık. [GPU koşumu](../dogrulama/urun/gpu-pilot.json), [SKY koşumu](../dogrulama/urun/sky-master-pilot.json). |
+| G07 | Canlı örnek PASS, kalite kabulü NOT_RUN | Kurum Embedding-IT ile 1.024 boyut ve sentetik ODI hibrit sıralaması doğrulandı. Gerçek uzman etiketli Recall@10/MRR korpusu ile kalıcı deployment kimliği doğrulaması açık. |
 | G08 | NOT_RUN | Aday açıklama şeması, izinli kanıt ve scope kontrolü mock ile geçti. Gerçek DeepSeek/Qwen açıklama doğruluğu ve alan uzmanı incelemesi açık. |
 | G09 | Yerel PASS | Fixture maliyet formülü, eksik kullanımın NULL kalması, timeout sonrası OUTCOME_UNKNOWN, retry bağlantısı ve bütçe bitince ağ çağrısı olmaması. Gerçek fatura uzlaştırması açık. |
 | G10 | Yerel PASS | Lease expiry, stale-worker fencing, checkpoint, idempotent enqueue, iptal, devam ve Last-Event-ID. Snapshot edinimi HTTP isteği dışında worker'da yürüdü. |
-| G11 | Yerel PASS | Edge'de yedi ekran, açık/koyu tema, dört audit alanı, tablo/liste/kart, modal Escape, klavye ile filtre ve 320 px taşma kontrolü. Tam erişilebilirlik sertifikasyonu ve kurum tarayıcı matrisi açık. |
-| G12 | LiteLLM PASS / diğerleri açık | OpenCode ile eşleşen HTTPS gateway'de yönetim ve query smoke 6/6 PASS. Bitbucket token ile kurum SSO issuer, audience ve yetki doğrulaması bekleniyor. |
+| G11 | Yerel PASS | Edge'de yedi ekran, üstte tek proje seçimi, sade kaynak formu, tablo görünümü, dört audit alanı, modal Escape, klavye ile filtre ve 320 px taşma kontrolü. Kurum tarayıcı matrisi ve tam erişilebilirlik değerlendirmesi açık. |
+| G12 | LiteLLM PASS / diğerleri açık | Yönetim ve sorgu smoke 6/6 PASS. Windows Git üzerinden SKY `master` dalları okundu. Cortex Bitbucket bağlantı profili ve kurum SSO yetkileri ayrı doğrulama gerektiriyor. |
 | G13 | Yerel PASS / kurum NOT_RUN | İmzalı sentetik release eşleşmesi, yanlış proje, eksik kaynak, yanlış release, pointer hatası ve aynı içeriği güvenle tekrar deneme. Kurum release makbuzu, gerçek runtime receipt ve PROD doğrulaması açık. |
 
 ## Yeniden çalıştırma
@@ -78,3 +78,21 @@ Yayın hata verdiğinde mevcut pointer, uygulama release'i ve makbuz eşleşmesi
 Pip Audit ve npm audit koşumunda taranan sabit sürümler için bilinen açık bildirilmedi. [Yönetim SBOM](../dogrulama/urun/management.cdx.json), [runtime SBOM](../dogrulama/urun/runtime.cdx.json), [UI SBOM](../dogrulama/urun/ui.cdx.json), [npm audit](../dogrulama/urun/ui-audit.json).
 
 Runtime Dockerfile'ı yalnız runtime kodunu, ortak salt okuma kodunu ve iki JSON sözleşmesini kopyalar. GitLab CI tanımı yönetim/runtime testleri ve UI derlemesini içerir. Yerel ortamda Docker/Podman ve kurum CI runner'ı bulunmadığından container ve pipeline çalıştırma kontrolleri NOT_RUN kaldı.
+
+## SKY entegrasyonu ve gerçek DDL pilotu
+
+Yetkili kurum kaynağıyla eşleşen yerel `sky-db` checkout'undan `9891bd89` commit'i sabitlendi. Commit içindeki 3.558 yapısal aday dosya incelendi. Windows yol eşlemesinde çakışan 13 grubun 26 dosyası farklı içerik taşıdığı için pilot girdisine alınmadı. Kalan 3.532 dosya yönetim API'sinden yüklenip worker ile derlendi. Aday paket bütünlük, FTS, kanıt ve kapsam kontrollerinden geçti.
+
+İlk derlemede aynı 24 exact aramanın 8'i doğru sonucu ve kaynak kanıtını verdi. İkinci derlemede 24'ü de geçti. Oracle parser, `ENABLE` son eki, geçici tablo başlığı ve `SUPPLEMENTAL LOG GROUP` içeren dışa aktarımlarda yapısal tablo ve kolon bilgilerini koruyor. Constraint durumu ve tamamlayıcı log bilgisi kapsam sınırında kalıyor. Parser kümesi ve cache sürümü güncellendi.
+
+Son pakette 1.571 tablo, 34.086 kolon ve 35.657 kanıt var. Yönetim API'si yanlış proje kapsamını, yanlış audience değerini, süresi geçmiş tokenı ve kimliksiz isteği reddetti. Paket GPU runtime profiliyle açılmadı. SKY backend ve frontend eksikliği ile `sky-db` kısmi kapsamı nedeniyle onay isteği reddedildi. SKY ODI kaynağı sağlanmadı. Bu örnekleme uzman etiketli doğal dil kabul korpusu kapsamına girmez.
+
+İlk pilotta Bitbucket yapılandırmasındaki HTTPS origin onaylı kaynak kataloğuyla eşleşti. Cortex bağlantı denemesi sunucunun sertifika zinciri doğrulamasında durdu (`verify_code=20`). Kurum SSO issuer, audience ve açık anahtar ayarları bulunamadı. JWT kontrolleri yerel test ihraççısından alınan anahtarla çalıştırıldı. [İlk SKY pilot veri kaydı](../dogrulama/urun/sky-pilot.json).
+
+Sonraki koşumda Windows Git, sistem sertifika deposuyla Bitbucket `master` dallarını doğruladı. Backend ile UI yerel checkout'ları tamamlandı. `sky-db` için güncel `origin/master` revizyonu pakete girdi ve mevcut çalışma dosyaları korundu. Aday 56 doğrulanmış Spring endpoint kaydı ve 249 doğrulanmış frontend bileşeni içeriyor. Web çağrısının backend'e bağlanması, parser kapsam açıkları ve SKY ODI kaynağı işletim kabulünde açık. Cortex sunucu bağlantı profili ayrı doğrulama gerektiriyor. [SKY master pilot veri kaydı](../dogrulama/urun/sky-master-pilot.json).
+
+## GPU entegrasyonu ve SKY ile kapsam testi
+
+GPU adayında `gpu-db` revizyonu `da9b8ac0`, GPU ve Partner backend/UI kaynakları için ortak `gpu-fusion` revizyonu `d799938a` kullanıldı. `SmartExport_for_11g.xml` içerik SHA-256'sıyla sabitlendi. Test yönetim kaydında Partner backend ve UI GPU bileşeni olarak tanımlandı. Arşivler seçili Git revizyonlarından üretildi. Pakette arşiv SHA-256'ları, koşum kaydında bunlara karşılık gelen Git revizyonları yer alıyor.
+
+GPU paketi 153 ODI interface dahil 46.604 varlık ve 58.781 kanıt içeriyor. Yerel JWT kontrolleri iki yönde karşı proje erişimini reddetti. Salt okunur katalog testinde seçili GPU mapping'i SKY paketinde, seçili SKY tablosu GPU paketinde bulunmadı. GPU adayı, parser kapsam açıkları nedeniyle onay kapısını geçmedi. `SmartExport_for_12c.xml` ayrı mapping sınıfları taşıyor ve 11g sürüm kontrolünde reddedildi. 12c için ayrıca bir derleyici adaptörü gerekiyor. [GPU pilot veri kaydı](../dogrulama/urun/gpu-pilot.json).

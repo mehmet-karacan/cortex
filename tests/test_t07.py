@@ -33,3 +33,17 @@ class CodeTests(unittest.TestCase):
         result = analyze_source("class A { void a( }", "A.java")
         self.assertEqual(result.entities, [])
         self.assertEqual(result.gaps, ["CODE_SYNTAX_UNRESOLVED"])
+
+    def test_same_named_jsx_declarations_keep_separate_locations(self):
+        output = analyze_source(
+            'function Panel(){ function Item(){ return <b>Nested</b> } return <Item/> } '
+            'function Item(){ return <b>Top level</b> }',
+            "pages/index.jsx",
+        )
+        self.assertEqual(output.gaps, [])
+        self.assertEqual(output.entities[0].name, "pages/index.jsx#Panel")
+        items = [entry for entry in output.entities if entry.display == "Item"]
+        self.assertEqual(len(items), 2)
+        self.assertEqual(len({entry.key for entry in items}), 2)
+        self.assertEqual({entry.proof.locator["line_start"] for entry in items}, {1})
+        self.assertLess(items[0].proof.locator["column_start"], items[1].proof.locator["column_start"])

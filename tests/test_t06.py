@@ -1,6 +1,6 @@
 import unittest
 
-from packages.compiler.odi import analyze_odi
+from packages.compiler.odi import analyze_odi, sanitize_odi
 
 
 def object_xml(kind, **fields):
@@ -41,3 +41,22 @@ class OdiTests(unittest.TestCase):
         result = analyze_odi(f"<a>{row}{row}</a>")
         self.assertIn("ODI_DUPLICATE_IDENTITIES", result.gaps)
         self.assertFalse(result.entities)
+
+    def test_newer_export_header_rejects_overlapping_11g_objects(self):
+        row = object_xml("SnpTable", ITable=1, TableName="SharedName")
+        for header in ('RepositoryVersion="05.02.02.09" OdiVersion="12.2.1"',
+                       'RepositoryVersion="05.02.02.09"', 'OdiVersion="12.2.1"'):
+            with self.subTest(header=header):
+                xml = f'<SunopsisExport><Admin {header}/>{row}</SunopsisExport>'
+                result = analyze_odi(xml)
+                self.assertEqual(result.gaps, ["ODI_VERSION_UNSUPPORTED"])
+                self.assertFalse(result.entities)
+                with self.assertRaisesRegex(ValueError, "^ODI_VERSION_UNSUPPORTED$"):
+                    sanitize_odi(xml.encode())
+
+    def test_11g_export_header_is_accepted(self):
+        row = object_xml("SnpTable", ITable=1, TableName="LegacyName")
+        xml = (f'<SunopsisExport><Admin RepositoryVersion="04.03.04.02" '
+               f'OdiVersion="11.1.1.9.0 - 27/04/2015"/>{row}</SunopsisExport>')
+        result = analyze_odi(sanitize_odi(xml.encode()))
+        self.assertEqual([entity.name for entity in result.entities], ["SnpTable.1"])

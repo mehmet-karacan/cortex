@@ -12,13 +12,14 @@ function meaning(label: string, Icon: LucideIcon, tone = 'info', align?: Meaning
 }
 
 export const fields: Record<string, Meaning> = {
-  overview: meaning('Genel Bakış', Monitor), sources: meaning('Projeler ve Kaynaklar', FolderGit2),
+  overview: meaning('Genel Bakış', Monitor), sources: meaning('Kaynaklar', FolderGit2),
   jobs: meaning('Derleme İşleri', ListTree, 'violet'), usage: meaning('Model Kullanımı', Activity, 'teal'),
   packages: meaning('Bilgi Paketleri', Box, 'violet'), catalog: meaning('Bilgi Kataloğu', Search),
   settings: meaning('Ayarlar', Settings2, 'soft'),
   id: meaning('Kimlik', Hash, 'info', 'center'), display_name: meaning('Ad', FileText, 'soft'),
   source_key: meaning('Kaynak', FolderGit2), component_id: meaning('Bileşen', Box, 'violet'),
-  repository_ref: meaning('Depo', FolderGit2), subpath: meaning('Alt Yol', FolderGit2),
+  source_name: meaning('Dosya veya Depo', FolderGit2),
+  repository_ref: meaning('Depo', FolderGit2), subpath: meaning('Depodaki Klasör', FolderGit2),
   default_branch: meaning('Varsayılan Dal', GitBranch, 'violet'),
   last_observed_revision: meaning('Sabit Revizyon', GitBranch, 'violet', 'center'),
   kind: meaning('Tür', FileText, 'soft'), status: meaning('Durum', Activity, 'info', 'center'),
@@ -44,9 +45,12 @@ export const fields: Record<string, Meaning> = {
   authentication: meaning('Kimlik Doğrulama', KeyRound, 'warning'),
   last_test_status: meaning('Bağlantı Kontrolü', Activity, 'info', 'center'),
   test_status: meaning('Model Kontrolü', Activity, 'info', 'center'),
+  call_profile: meaning('Profil', Settings2, 'soft', 'center'),
   declared_input_limit: meaning('Beyan Edilen Sınır', Hash, 'info', 'right'),
   verified_input_limit: meaning('Doğrulanan Sınır', Hash, 'info', 'right'),
   enabled: meaning('Etkin', BadgeCheck, 'success', 'center'), blocked: meaning('Engelli', CircleAlert, 'warning', 'center'),
+  management_configured: meaning('Yönetim Ayarı', Settings2, 'soft', 'center'),
+  query_configured: meaning('Sorgu Ayarı', Settings2, 'soft', 'center'),
   operation: meaning('İşlem', Activity), view: meaning('Görüntüle', Eye),
   created_by: meaning('Oluşturan', UserPlus, 'success'),
   created_at: meaning('Oluşturulma Zamanı', CalendarPlus, 'info', 'center'),
@@ -60,6 +64,15 @@ export const fields: Record<string, Meaning> = {
   database: meaning('Veritabanı', Database, 'teal'), schema: meaning('Mantıksal Şema', GitBranch, 'violet'),
   connection: meaning('Bağlantı', Cable), server: meaning('Sunucu', Server), trigger: meaning('Tetikleyici', Zap, 'warning'),
   removed: meaning('Silinen', Trash2, 'danger'), evidence: meaning('Kanıt', FileText, 'soft'),
+}
+
+export const jobStages: Record<string, string> = {
+  snapshot: 'Kaynak Hazırlığı', parse: 'Ayrıştırma ve Kanıt', index: 'Metin İndeksi',
+  validate: 'Paket Doğrulaması', package: 'Bilgi Paketi', embedding: 'Embedding Denemesi',
+}
+
+export const sourceKinds: Record<string, string> = {
+  ddl_export: 'DDL Export', odi_export: 'ODI Export', document: 'Belge', git: 'Bitbucket',
 }
 
 export const statuses: Record<string, Meaning> = {

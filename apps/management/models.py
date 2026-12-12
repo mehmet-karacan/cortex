@@ -61,6 +61,14 @@ def from_environment(profile, transport=None):
     )
 
 
+def environment_configured(profile):
+    try:
+        with from_environment(profile):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 class LiteLLM:
     def __init__(self, *, base, origin, key, ca_file=None, transport=None):
         if https_origin(base, allow_context=True) != https_origin(origin):

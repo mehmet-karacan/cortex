@@ -18,7 +18,7 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v1"
+COMPILER = "cortex-structural-v3"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -190,8 +190,9 @@ def _compile_source(database, project, source, analyze_file, cache):
     return snapshot_item, meaningful, source.required and state != "SUPPORTED"
 
 
-def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache):
+def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache, on_stage):
     items, limits, blocked = [], [], 0
+    on_stage("parse")
     for source in sorted(sources, key=lambda entry: entry.key):
         if project != "gpu" and source.component.casefold().startswith("partner"):
             raise ValueError("COMPONENT_PROJECT_MISMATCH")
@@ -211,7 +212,9 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         {"id": scope, "requires_all": json.loads(value)}
         for scope, value in database.execute("SELECT id,required_scopes_json FROM visibility_policy ORDER BY id")
     ]
+    on_stage("index")
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
+    on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)
     return {
@@ -225,7 +228,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v1", "prompt_version": "none",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v3", "prompt_version": "none",
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": {"enabled": False, "provider": None, "model_id": None, "model_revision": None,
                                          "dimensions": None, "normalization": None, "preprocessing_version": None},
@@ -235,7 +238,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
 
 
 def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
-                  package_id=None, built_at=None, embedding=None, cache=None):
+                  package_id=None, built_at=None, embedding=None, cache=None, on_stage=None):
     keys = {source.key for source in sources}
     if project not in {"gpu", "sky"} or not keys or len(sources) != len(keys):
         raise ValueError("BUILD_INPUT_INVALID")
@@ -253,7 +256,7 @@ def build_package(destination, project, snapshot, sources, *, expected_sources=N
         with closing(sqlite3.connect(path)) as database, database:
             database.execute("PRAGMA foreign_keys=ON")
             manifest = _manifest(database, project, package_id or str(uuid4()), snapshot, sources, expected,
-                                 timestamp, analyze_file, cache)
+                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None))
             if embedding is not None:
                 manifest["provenance"]["model_profile"]["embedding"] = index_vectors(database, *embedding)
         manifest["artifacts"] = {"knowledge": dict(path=path.name, sha256=file_digest(path), bytes=path.stat().st_size),

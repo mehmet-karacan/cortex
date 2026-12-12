@@ -13,12 +13,16 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 
 from apps.management.events import job_events
+from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
-from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN
+from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, environment_configured
 from apps.management.pipeline import load_bitbucket, queue_build
 from apps.management.publication import approve
 from apps.management.queue import Queue
-from apps.management.registry import CREDENTIAL, KEY, REPO, new_connection, new_git_source, new_project, now, transaction, verify_project
+from apps.management.registry import (
+    CREDENTIAL, KEY, REPO, default_source_component, new_connection, new_git_source, new_project, now, transaction,
+    verify_project,
+)
 from packages.compiler.ingest import relative_path
 from packages.contracts import read_contract, read_manifest
 
@@ -29,6 +33,7 @@ RECORDS = {
     "sources": f"s.id,s.project_id,s.source_key,s.component_id,s.kind,s.connection_profile_id,s.repository_ref,"
                f"s.default_branch,s.subpath,s.input_handle,s.credential_ref,s.auto_build,s.required_for_publish,"
                f"s.resource_version,{','.join('s.' + field for field in AUDIT.split(','))},"
+               "COALESCE(s.repository_ref,json_extract(s.config_json,'$.filename'),s.source_key) AS source_name,"
                "(SELECT i.revision FROM source_snapshot_item i JOIN source_snapshot ss ON ss.id=i.source_snapshot_id "
                "WHERE i.source_config_id=s.id ORDER BY ss.created_at DESC LIMIT 1) AS last_observed_revision",
     "jobs": f"s.id,s.project_id,s.source_snapshot_id,s.status,s.stage,s.completed_units,s.total_units,s.error_code,"
@@ -210,16 +215,18 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         user, body = authorized(request, "source:manage"), await payload(request, "SourceInput")
         project, kind, timestamp = body["project_id"], body["kind"], now()
         subpath = body["subpath"] if body["subpath"] == "." else relative_path(body["subpath"])
+        inferred = default_source_component(kind, body.get("repository_ref"), subpath)
+        component = body.get("component_id") or inferred
+        source_key = body.get("source_key") or f"kaynak-{uuid4().hex}"
         if body.get("credential_ref") or body.get("input_handle") and kind == "git":
             raise ValueError("SOURCE_INPUT_INVALID")
         with transaction(path) as db:
             verified = verify_project(db, project, user.projects)
-            if body["component_id"].casefold().startswith("partner") and verified["code"] != "gpu":
+            if verified["code"] != "gpu" and (component.casefold().startswith("partner") or inferred.startswith("partner")):
                 raise PermissionError("COMPONENT_PROJECT_MISMATCH")
             if kind == "git":
-                key = new_git_source(db, project, user.subject, user.projects, profile=body["connection_profile_id"],
-                                     key=body["source_key"], component=body["component_id"],
-                                     repository=body["repository_ref"])
+                key = new_git_source(db, project, user.subject, user.projects, profile=body.get("connection_profile_id"),
+                                     key=source_key, component=component, repository=body.get("repository_ref") or "")
                 db.execute("UPDATE source_config SET default_branch=?,subpath=?,auto_build=?,required_for_publish=? "
                            "WHERE id=?", (body.get("default_branch"), subpath, body["auto_build"],
                                           body["required_for_publish"], key))
@@ -232,12 +239,14 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 ).fetchone()
                 if imported is None:
                     raise PermissionError("IMPORT_PROJECT_MISMATCH")
+                if not KEY.fullmatch(source_key) or not KEY.fullmatch(component):
+                    raise ValueError("SOURCE_CONFIG_INVALID")
                 key = str(uuid4())
                 db.execute(
                     "INSERT INTO source_config (id,project_id,source_key,kind,component_id,input_handle,config_json,"
                     "auto_build,required_for_publish,created_by,created_at,updated_by,updated_at) VALUES "
                     "(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (key, project, body["source_key"], kind, body["component_id"], imported["id"],
+                    (key, project, source_key, kind, component, imported["id"],
                      json.dumps({"filename": imported["relative_path"]}), body["auto_build"], body["required_for_publish"],
                      user.subject, timestamp, user.subject, timestamp),
                 )
@@ -276,8 +285,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 raise PermissionError("SOURCE_PROJECT_MISMATCH")
             if request.headers.get("if-match", "").strip('"') != str(existing["resource_version"]):
                 raise HTTPException(409, "VERSION_CONFLICT")
-            component = body["component_id"]
-            if body["kind"] != existing["kind"] or body["source_key"] != existing["source_key"] or body.get("credential_ref"):
+            component = body.get("component_id", existing["component_id"])
+            if (body["kind"] != existing["kind"] or body.get("source_key", existing["source_key"]) != existing["source_key"]
+                or body.get("credential_ref")):
                 raise ValueError("SOURCE_INPUT_INVALID")
             if not KEY.fullmatch(component) or component.casefold().startswith("partner") and verified["code"] != "gpu":
                 raise ValueError("COMPONENT_PROJECT_MISMATCH")
@@ -291,6 +301,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                                         (profile, project)).fetchone()
                 if not connection or body.get("input_handle"):
                     raise PermissionError("CONNECTION_PROJECT_MISMATCH")
+                if default_source_component("git", repository, subpath).startswith("partner") and verified["code"] != "gpu":
+                    raise PermissionError("COMPONENT_PROJECT_MISMATCH")
                 handle, config = None, "{}"
             else:
                 profile, repository = None, None
@@ -387,6 +399,25 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         queue.transition(job_id, user.subject, user.projects, "cancel")
         return job_state(job_id, user)
 
+    @app.post("/api/v1/projects/{project_id}/embedding-preview", status_code=202)
+    def start_embedding_preview(request: Request, project_id: str):
+        user = authorized(request, "job:create")
+        authorized(request, "usage:read")
+        request_key = request.headers.get("idempotency-key")
+        if request_key and not KEY.fullmatch(request_key):
+            raise HTTPException(422, "INPUT_INVALID")
+        job_id = enqueue_preview(queue, user, project_id, request_key)
+        return job_state(job_id, user)
+
+    @app.get("/api/v1/jobs/{job_id}/embedding-preview")
+    def embedding_preview(request: Request, job_id: str):
+        user = authorized(request, "usage:read")
+        with read_db() as db:
+            preview = read_preview(db, queue, job_id, user.projects)
+        if preview is None:
+            raise HTTPException(404, "EMBEDDING_PREVIEW_NOT_FOUND")
+        return preview
+
     @app.post("/api/v1/jobs/{job_id}/resume", status_code=202)
     def resume(request: Request, job_id: str):
         user = authorized(request, "job:create")
@@ -407,6 +438,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             queue._select(db, job_id, user.projects)
             rows = db.execute(
                 "SELECT c.id,c.task_id,c.attempt_no,c.model_alias,c.operation,c.status,c.input_tokens,c.output_tokens,"
+                "CASE t.task_key WHEN 'embedding-preview' THEN 'Yönetim' "
+                "WHEN 'embedding-preview-query' THEN 'Sorgu' END AS call_profile,"
                 "c.cached_input_tokens,c.reasoning_tokens,c.usage_status,c.cost_nano_usd,c.cost_status,c.duration_ms,"
                 "c.started_at,c.finished_at FROM model_call c JOIN task t ON c.task_id=t.id "
                 "WHERE t.job_id=? ORDER BY c.started_at,c.id LIMIT ? OFFSET ?", (job_id, limit+1, cursor),
@@ -418,11 +451,14 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def model_profiles(request: Request):
         authorized(request, "usage:read")
         models = {DEEPSEEK: 1048576, QWEN: 262144, EMBEDDING: 8192, "GLM-5.3-Flash-IT": None}
+        management, query = (environment_configured(profile) for profile in ("management", "query"))
         rows = []
         for alias, declared in models.items():
             prices = PRICE.get(alias, (150, 500, 30))
             rows.append(dict(model_alias=alias, operation="embedding" if alias == EMBEDDING else "completion",
                              enabled=False, blocked=alias not in PRICE, declared_input_limit=declared,
+                             management_configured=management and alias in PRICE,
+                             query_configured=query and alias in PRICE,
                              verified_input_limit=None, test_status="NOT_RUN", input_nano_usd_per_token=prices[0],
                              output_nano_usd_per_token=prices[1], cache_nano_usd_per_token=prices[2],
                              price_source="user_supplied_internal_config"))

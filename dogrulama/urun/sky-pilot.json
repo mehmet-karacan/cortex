@@ -1,0 +1,95 @@
+{
+  "project": "sky",
+  "source_key": "sky-db",
+  "git_revision": "9891bd89ea2ea780103e6fcb56a3f29f00e40232",
+  "input_sha256": "9b6776e8dcb5161229d89ac5a89b191bb6f0e7df6090f31586d9c2d6220b358e",
+  "package_id": "3ba4d37d-c8f2-480f-8c5a-c3f112272b0e",
+  "manifest_sha256": "172a067b0561498158e404dd58ce2174c33553ec1415294d8c6918ee9d4f936d",
+  "built_at": "2026-12-12T12:38:10.817481+00:00",
+  "included_structural_files": {
+    "ddl.sql": 2554,
+    "dependencies.json": 810,
+    "body.sql": 77,
+    "spec.sql": 91
+  },
+  "casefold_collision_files_excluded": 26,
+  "casefold_collision_groups_with_different_bytes": 13,
+  "parse_status": {
+    "PARSED": 1233,
+    "PARTIAL": 1065,
+    "UNSUPPORTED": 1234
+  },
+  "entities_by_kind": {
+    "column": 34086,
+    "table": 1571
+  },
+  "counts": {
+    "entity": 35657,
+    "evidence": 35657,
+    "relation": 34086,
+    "chunk": 35657
+  },
+  "coverage": {
+    "blocking_issue_count": 3,
+    "expected_source_keys": [
+      "sky-backend",
+      "sky-db",
+      "sky-frontend"
+    ],
+    "known_limitations": [
+      "DEPENDENCY_SCHEMA_UNSUPPORTED",
+      "DEPENDENCY_TARGET_UNRESOLVED",
+      "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+      "ORACLE_STATEMENT_UNSUPPORTED",
+      "ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED",
+      "ORACLE_SYNTAX_UNSUPPORTED",
+      "REFERENCE_UNRESOLVED",
+      "SOURCE_NOT_PROVIDED"
+    ],
+    "policy_id": "required-sources-v1",
+    "unresolved_count": 8272
+  },
+  "missing_required_sources": [
+    "sky-backend",
+    "sky-frontend"
+  ],
+  "odi": "NOT_PROVIDED",
+  "exact_top1": 24,
+  "exact_sample_size": 24,
+  "matching_source_evidence": 24,
+  "checks": {
+    "sky_scope": 200,
+    "gpu_scope_denied": 403,
+    "wrong_audience_denied": 401,
+    "expired_token_denied": 401,
+    "anonymous_denied": 401,
+    "incomplete_approval_denied": 422,
+    "catalog_without_proof_scope_denied": true,
+    "runtime_wrong_project_rejected": true
+  },
+  "approval_allowed": false,
+  "activation_allowed": false,
+  "sample_is_not_expert_gold": true,
+  "elapsed_seconds": 34.22,
+  "baseline": {
+    "compiler_version": "cortex-structural-v1",
+    "package_id": "f3e72db7-b5eb-4023-9c11-37ba03ab0510",
+    "exact_top1": 8,
+    "matching_source_evidence": 8,
+    "parse_status": {
+      "PARSED": 1233,
+      "PARTIAL": 75,
+      "UNSUPPORTED": 2224
+    }
+  },
+  "compiler_version": "cortex-structural-v2",
+  "bitbucket_connection": {
+    "status": "BLOCKED",
+    "tls_verify_code": 20,
+    "credentials_available": false
+  },
+  "institutional_sso": {
+    "status": "NOT_RUN",
+    "configuration_available": false
+  }
+}

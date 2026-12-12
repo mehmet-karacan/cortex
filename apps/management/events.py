@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 from fastapi import HTTPException
 from starlette.responses import StreamingResponse
@@ -21,6 +22,8 @@ def job_events(queue, request, job, project_codes, reauthorize):
     async def stream():
         nonlocal cursor
         batch = first
+        terminal = False
+        heartbeat_at = time.monotonic() + 15
         while not await request.is_disconnected():
             try:
                 reauthorize()
@@ -30,11 +33,14 @@ def job_events(queue, request, job, project_codes, reauthorize):
                 yield frame
             if batch:
                 cursor = batch[-1]["id"]
-                if batch[-1]["event_type"] in {"completed", "failed", "cancelled", "interrupted"}:
-                    break
+                terminal = batch[-1]["event_type"] in {"completed", "failed", "cancelled", "interrupted"}
             else:
-                yield ": heartbeat\n\n"
-                await asyncio.sleep(15)
+                if terminal:
+                    break
+                if time.monotonic() >= heartbeat_at:
+                    yield ": heartbeat\n\n"
+                    heartbeat_at = time.monotonic() + 15
+                await asyncio.sleep(0.75)
             batch = await asyncio.to_thread(queue.replay, job, project_codes, cursor)
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})

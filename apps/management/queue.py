@@ -13,11 +13,25 @@ MESSAGES = {
     "queued": "İş sıraya alındı.",
     "started": "Worker işi aldı.",
     "progress": "Doğrulanan iş birimi kaydedildi.",
+    "model_started": "Model çağrısı başladı.",
+    "model_finished": "Model çağrısı sonuçlandı.",
     "warning": "İptal isteği kaydedildi.",
     "failed": "İş tamamlanamadı.",
     "cancelled": "İş iptal edildi.",
     "completed": "İş tamamlandı.",
     "interrupted": "Worker bağlantısı kesildi.",
+}
+PROGRESS_MESSAGES = {
+    "SOURCE_STARTED": "Kaynak alınıyor ve dosyalar kontrol ediliyor.",
+    "SOURCE_READY": "Kaynak dosyaları envantere alındı.",
+    "SNAPSHOT_READY": "Kaynakların sabit kopyası hazır.",
+    "PARSE_STARTED": "Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.",
+    "INDEX_STARTED": "Metin arama indeksi oluşturuluyor.",
+    "VALIDATION_STARTED": "Paket bütünlüğü ve kanıt bağlantıları doğrulanıyor.",
+    "PACKAGE_READY": "Aday bilgi paketi kaydedildi.",
+    "EMBEDDING_INDEX_STARTED": "Sentetik ODI kanıtları Embedding-IT ile vektöre çevriliyor.",
+    "EMBEDDING_QUERY_STARTED": "Sorgu vektörü üretiliyor ve arama sonuçları karşılaştırılıyor.",
+    "EMBEDDING_PREVIEW_READY": "Boyut, vektör örneği ve arama sonuçları hazır.",
 }
 
 
@@ -28,12 +42,12 @@ class Lease:
     token: int
 
 
-def _event(db, job, event, stamp, task=None):
-    state = db.execute("SELECT completed_units,total_units FROM job WHERE id=?", (job,)).fetchone()
+def _event(db, job, event, stamp, task=None, *, code=None, details=None):
+    state = db.execute("SELECT completed_units,total_units,stage,status FROM job WHERE id=?", (job,)).fetchone()
     db.execute(
         "INSERT INTO job_event (job_id,event_key,task_id,event_type,message_code,safe_params_json,emitted_at) "
         "VALUES (?,?,?,?,?,?,?)",
-        (job, str(uuid4()), task, event, event.upper(), json.dumps(dict(state)), stamp),
+        (job, str(uuid4()), task, event, code or event.upper(), json.dumps(dict(state) | (details or {})), stamp),
     )
 
 
@@ -127,6 +141,15 @@ class Queue:
                        (self._time(duration), stamp, lease.job))
             return state["status"] == "RUNNING"
 
+    def progress(self, lease, stage, code, *, task=None, details=None):
+        with transaction(self.path) as db:
+            stamp = self._time()
+            if self._owned(db, lease, stamp)["status"] != "RUNNING":
+                return
+            db.execute("UPDATE job SET stage=?,updated_by=?,updated_at=? WHERE id=?",
+                       (stage, lease.owner, stamp, lease.job))
+            _event(db, lease.job, "progress", stamp, task, code=code, details=details)
+
     def checkpoint(self, lease, *, key, kind, fingerprint, output_bytes, completed, total):
         checksum = hashlib.sha256(output_bytes).hexdigest()
         with transaction(self.path) as db:
@@ -212,7 +235,8 @@ class Queue:
             ).fetchall()
             return [
                 dict(id=row["id"], job_id=job, task_id=row["task_id"], event_type=row["event_type"],
-                     message_code=row["message_code"], message=MESSAGES[row["event_type"]],
+                     message_code=row["message_code"],
+                     message=PROGRESS_MESSAGES.get(row["message_code"], MESSAGES[row["event_type"]]),
                      emitted_at=row["emitted_at"], **json.loads(row["safe_params_json"]))
                 for row in rows
             ]

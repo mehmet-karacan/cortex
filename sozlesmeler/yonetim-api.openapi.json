@@ -1297,6 +1297,32 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/embedding-preview": {
+      "post": {
+        "operationId": "startEmbeddingPreview",
+        "parameters": [{ "in": "path", "name": "project_id", "required": true, "schema": { "type": "string" } }],
+        "summary": "Sabit sentetik ODI embedding denemesini sıraya alır.",
+        "x-required-permission": "job:create",
+        "description": "Ayrıca usage:read gerekir. İki model çağrısı, geçici vektör paketi ve kalıcı kullanım kaydı üretir.",
+        "responses": {
+          "202": { "description": "Deneme işi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } },
+          "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/embedding-preview": {
+      "get": {
+        "operationId": "getEmbeddingPreview",
+        "parameters": [{ "in": "path", "name": "job_id", "required": true, "schema": { "type": "string" } }],
+        "summary": "Bir embedding denemesinin durumunu ve sonucunu döndürür.",
+        "x-required-permission": "usage:read",
+        "responses": {
+          "200": { "description": "Sentetik embedding denemesi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EmbeddingPreview" } } } },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/api/v1/model-profiles": {
       "get": {
         "operationId": "listModelProfiles",
@@ -1559,12 +1585,14 @@
           "source_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Yeni kayıtta boş bırakılırsa sunucu üretir. Düzenlemede mevcut anahtar korunur."
           },
           "component_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Yeni kayıtta kaynak türü ve ilgili depo/alt dizinden belirlenir. Düzenlemede mevcut değer korunur."
           },
           "kind": {
             "enum": [
@@ -1621,8 +1649,6 @@
         },
         "required": [
           "project_id",
-          "source_key",
-          "component_id",
           "kind",
           "subpath",
           "auto_build",
@@ -1647,6 +1673,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
+          },
+          "source_name": {
+            "type": "string",
+            "description": "Kullanıcının seçtiği dosya veya tanımladığı depo adı."
           },
           "component_id": {
             "type": "string",
@@ -1737,6 +1767,7 @@
         "required": [
           "id",
           "project_id",
+          "source_name",
           "source_key",
           "component_id",
           "kind",
@@ -1929,6 +1960,12 @@
             "type": "string",
             "maxLength": 240
           },
+          "stage": { "type": "string" },
+          "status": { "enum": ["QUEUED", "RUNNING", "CANCELLING", "CANCELLED", "SUCCEEDED", "FAILED", "INTERRUPTED"] },
+          "source_number": { "type": "integer", "minimum": 1 },
+          "source_total": { "type": "integer", "minimum": 1 },
+          "source_kind": { "enum": ["git", "ddl_export", "odi_export", "document"] },
+          "file_count": { "type": "integer", "minimum": 0 },
           "completed_units": {
             "type": "integer",
             "minimum": 0
@@ -1975,6 +2012,7 @@
             "type": "integer",
             "minimum": 1
           },
+          "call_profile": { "enum": ["Yönetim", "Sorgu", null] },
           "model_alias": {
             "type": "string",
             "minLength": 1,
@@ -2470,6 +2508,38 @@
           "next_cursor"
         ]
       },
+      "EmbeddingPreview": {
+        "type": "object",
+        "required": ["status", "error_code", "result"],
+        "properties": {
+          "status": { "type": "string" },
+          "error_code": { "type": ["string", "null"] },
+          "result": {
+            "type": ["object", "null"],
+            "properties": {
+              "model": { "type": "string" },
+              "dimensions": { "type": "integer" },
+              "indexed_count": { "type": "integer" },
+              "query": { "type": "string" },
+              "lexical": { "type": "array", "items": { "type": "string" } },
+              "matches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["label", "input", "similarity", "sample_values"],
+                  "properties": {
+                    "label": { "type": "string" },
+                    "input": { "type": "string" },
+                    "similarity": { "type": "number" },
+                    "sample_values": { "type": "array", "items": { "type": "number" } }
+                  }
+                }
+              }
+            },
+            "required": ["model", "dimensions", "indexed_count", "query", "lexical", "matches"]
+          }
+        }
+      },
       "ModelProfile": {
         "type": "object",
         "additionalProperties": false,
@@ -2488,6 +2558,8 @@
           "enabled": {
             "type": "boolean"
           },
+          "management_configured": { "type": "boolean" },
+          "query_configured": { "type": "boolean" },
           "blocked": {
             "type": "boolean"
           },

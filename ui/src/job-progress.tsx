@@ -1,0 +1,82 @@
+import { useEffect, useState } from 'react'
+import { formatDateTime, type Row } from './grid'
+import { jobStages, Semantic, sourceKinds } from './semantic'
+
+type JobEvent = {
+  id: number
+  event_type: string
+  message: string
+  emitted_at: string
+  stage?: string
+  status?: string
+  source_number?: number
+  source_total?: number
+  source_kind?: string
+  file_count?: number
+}
+
+const eventStatuses: Record<string, string> = {
+  queued: 'QUEUED', started: 'RUNNING', warning: 'CANCELLING', completed: 'SUCCEEDED',
+  failed: 'FAILED', cancelled: 'CANCELLED', interrupted: 'INTERRUPTED',
+}
+const terminal = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED'])
+const eventTypes = [...Object.keys(eventStatuses), 'progress', 'model_started', 'model_finished']
+
+function eventMessage(event: JobEvent) {
+  if (!event.source_kind) return event.message
+  const kind = sourceKinds[event.source_kind] ?? event.source_kind
+  const count = event.file_count === undefined ? '' : ` · ${event.file_count.toLocaleString('tr-TR')} dosya`
+  return `Kaynak ${event.source_number}/${event.source_total} · ${kind}${count}. ${event.message}`
+}
+
+export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => void }) {
+  const jobId = String(job.id)
+  const [events, setEvents] = useState<JobEvent[]>([])
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    const stream = new EventSource(`/api/v1/jobs/${encodeURIComponent(jobId)}/events`)
+    let cursor = 0
+    let finished = false
+    const receive = (message: MessageEvent<string>) => {
+      const event = JSON.parse(message.data) as JobEvent
+      if (event.id <= cursor) return
+      cursor = event.id
+      finished = terminal.has(event.status ?? eventStatuses[event.event_type])
+      setEvents(previous => [event, ...previous.slice(0, 39)])
+      setNotice('')
+    }
+    for (const type of eventTypes) stream.addEventListener(type, receive as EventListener)
+    stream.onopen = () => setNotice('')
+    stream.onerror = () => {
+      if (finished) {
+        stream.close()
+        onSettled()
+      } else {
+        setNotice(stream.readyState === EventSource.CLOSED
+          ? 'Derleme akışına bağlanılamadı. İş kaydını yeniden açın.'
+          : 'Bağlantı kesildi. Olay akışı yeniden bağlanıyor.')
+      }
+    }
+    return () => stream.close()
+  }, [jobId, onSettled])
+
+  const latest = events[0]
+  const status = latest?.status ?? (latest && eventStatuses[latest.event_type]) ?? String(job.status)
+  const stage = latest?.stage ?? String(job.stage)
+  return <section className="job-progress" aria-labelledby="job-progress-title">
+    <div className="job-progress-heading">
+      <h2 id="job-progress-title"><Semantic field="stage" label="Tarama Akışı" /></h2>
+      <Semantic status field={status} />
+    </div>
+    <p className="job-progress-current" role="status">
+      <strong>{jobStages[stage] ?? stage}</strong>
+      <span>{notice || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
+    </p>
+    {events.length > 0 && <ol className="job-events" aria-label="Son derleme olayları" tabIndex={0}>
+      {events.map(event => <li key={event.id}>
+        <time dateTime={event.emitted_at}>{formatDateTime(event.emitted_at)}</time>
+        <span>{eventMessage(event)}</span>
+      </li>)}
+    </ol>}
+  </section>
+}

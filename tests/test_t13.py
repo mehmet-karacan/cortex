@@ -1,11 +1,15 @@
 import tempfile
 import unittest
+from threading import Event, Thread
 from pathlib import Path
+from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 
 from apps.management.api import Principal, create_app
 from apps.management.pipeline import worker_build
+from apps.management.models import LiteLLM
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
 from apps.management.worker import run_once
@@ -76,6 +80,14 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(event.status_code, 200)
         self.assertIn("event: completed", event.text)
         self.assertNotIn("event: queued", event.text)
+        rows = queue.replay(job, {"gpu"})
+        self.assertEqual([entry["message_code"] for entry in rows if entry["event_type"] == "progress"], [
+            "SOURCE_STARTED", "SOURCE_READY", "SNAPSHOT_READY", "PARSE_STARTED", "INDEX_STARTED",
+            "VALIDATION_STARTED", "PACKAGE_READY",
+        ])
+        self.assertEqual(rows[3]["file_count"], 1)
+        self.assertNotIn("ddl.sql", event.text)
+        self.assertEqual(self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=self.headers).json()["items"], [])
         packages = self.client.get("/api/v1/packages", params={"project_id": self.gpu}, headers=self.headers).json()
         package = packages["items"][0]
         m = read_manifest(self.root / "packages" / package["package_id"] / "manifest.json")
@@ -91,6 +103,79 @@ class ManagementTests(unittest.TestCase):
                                    headers=self.headers | {"If-Match": "1", "Origin": "https://another.test"})
         self.assertEqual(response.status_code, 403)
 
+    def test_source_name_and_internal_identifiers_are_derived(self):
+        def receipt(filename):
+            response = self.client.post("/api/v1/imports", headers=self.headers,
+                data={"project_id": self.gpu, "kind": "ddl_export"},
+                files={"file": (filename, b"CREATE TABLE GPU.SIMPLE(ID NUMBER);", "text/plain")})
+            self.assertEqual(response.status_code, 202)
+            return response.json()["input_handle"]
+
+        body = {"project_id": self.gpu, "kind": "ddl_export", "subpath": ".",
+                "auto_build": False, "required_for_publish": True, "input_handle": receipt("Örnek.sql")}
+        response = self.client.post("/api/v1/sources", headers=self.headers, json=body)
+        self.assertEqual(response.status_code, 201, response.text)
+        source = response.json()
+        self.assertEqual((source["source_name"], source["component_id"]), ("Örnek.sql", "db"))
+        self.assertRegex(source["source_key"], r"^kaynak-[0-9a-f]{32}$")
+        response = self.client.put(f"/api/v1/sources/{source['id']}", headers=self.headers | {"If-Match": "1"},
+                                   json=body | {"input_handle": receipt("Yeni.sql")})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["source_key"], source["source_key"])
+        self.assertEqual(response.json()["source_name"], "Yeni.sql")
+
+        connection = self.client.post("/api/v1/connections", headers=self.headers, json={
+            "project_id": self.gpu, "label": "Yerel Bitbucket", "server_profile": "kurum-bitbucket",
+            "authentication": "user_token",
+        })
+        self.assertEqual(connection.status_code, 201, connection.text)
+        git = self.client.post("/api/v1/sources", headers=self.headers, json={
+            "project_id": self.gpu, "kind": "git", "repository_ref": "GPU/gpu-fusion", "subpath": "partner-ui/src",
+            "connection_profile_id": connection.json()["id"], "auto_build": False, "required_for_publish": True,
+        })
+        self.assertEqual(git.status_code, 201, git.text)
+        self.assertEqual((git.json()["source_name"], git.json()["component_id"]), ("GPU/gpu-fusion", "partner-ui"))
+
+    def test_embedding_preview_audits_both_profiles_and_does_not_publish(self):
+        calls = []
+
+        def connect(profile):
+            def respond(request):
+                from packages.contracts import parse_json
+                payload = parse_json(request.content)
+                self.assertEqual(payload["model"], "Embedding-IT")
+                self.assertEqual(request.url.path, "/embeddings")
+                calls.append((profile, len(payload["input"])))
+                rows = []
+                for index, value in enumerate(payload["input"]):
+                    axis = 0 if "Fatura" in value or "Ödenen" in value else 1
+                    vector = [0.0] * 1024
+                    vector[axis] = 1.0
+                    rows.append({"index": index, "embedding": vector})
+                return httpx.Response(200, json={"data": rows, "usage": {"prompt_tokens": 20}})
+
+            return LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
+                           transport=httpx.MockTransport(respond))
+
+        start = f"/api/v1/projects/{self.gpu}/embedding-preview"
+        self.assertEqual(self.client.post(f"/api/v1/projects/{self.sky}/embedding-preview", headers=self.headers).status_code, 403)
+        headers = self.headers | {"idempotency-key": "synthetic-preview"}
+        queued = self.client.post(start, headers=headers)
+        self.assertEqual(queued.status_code, 202)
+        job = queued.json()["id"]
+        self.assertEqual(self.client.post(start, headers=headers).json()["id"], job)
+        queue = Queue(self.db)
+        with patch("apps.management.embedding_preview.from_environment", side_effect=connect):
+            run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
+        self.assertEqual(calls, [("management", 4), ("query", 2)])
+        result = self.client.get(f"/api/v1/jobs/{job}/embedding-preview", headers=headers).json()["result"]
+        self.assertEqual((result["dimensions"], result["indexed_count"], result["lexical"]), (1024, 3, []))
+        self.assertTrue(result["matches"][0]["label"].startswith("Fatura"))
+        usage = self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=headers).json()["items"]
+        self.assertEqual([(row["call_profile"], row["input_tokens"]) for row in usage], [("Yönetim", 20), ("Sorgu", 20)])
+        packages = self.client.get("/api/v1/packages", headers=headers, params={"project_id": self.gpu}).json()
+        self.assertEqual(packages["items"], [])
+
 
 if __name__ == "__main__":
     import uvicorn
@@ -101,4 +186,16 @@ if __name__ == "__main__":
         application, gpu, _sky = fixture(db, root, assets=Path("ui/dist"))
         with TestClient(application) as local:
             upload_source(local, gpu)
-        uvicorn.run(application, host="127.0.0.1", port=8765, access_log=False, proxy_headers=False)
+        queue, stop = Queue(db), Event()
+
+        def worker():
+            while not stop.wait(0.25):
+                run_once(queue, "fixture-worker", lambda lease, cancelled: worker_build(queue, root, lease, cancelled))
+
+        thread = Thread(target=worker, daemon=True)
+        thread.start()
+        try:
+            uvicorn.run(application, host="127.0.0.1", port=8765, access_log=False, proxy_headers=False)
+        finally:
+            stop.set()
+            thread.join()

@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 from uuid import uuid4
 
+from apps.management.registry import new_project, transaction
 from packages.contracts.sqlite_schema import create_database
 
 
@@ -22,6 +23,9 @@ def main():
     try:
         if arguments.operation == "init":
             create_database(arguments.database, "management")
+            with transaction(arguments.database) as db:
+                for code in ("gpu", "sky"):
+                    new_project(db, code, code.upper(), "kurulum", {code})
         elif arguments.operation == "serve":
             from apps.management.local import serve
             serve(arguments.database, arguments.workspace, arguments.port)

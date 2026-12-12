@@ -83,3 +83,13 @@ def new_git_source(database, project, actor, project_codes, *, profile, key, com
         (source_id, project, key, component, profile, repository, actor, timestamp, actor, timestamp),
     )
     return source_id
+
+
+def default_source_component(kind, repository, subpath):
+    if kind != "git":
+        return {"ddl_export": "db", "odi_export": "odi", "document": "document"}[kind]
+    slug = (repository or "").split("/")[-1].casefold().removesuffix(".git")
+    folder = subpath.split("/", 1)[0].casefold()
+    if slug == "gpu-fusion" and folder in {"gpu-backend", "gpu-ui", "partner-backend", "partner-ui"}:
+        return folder
+    return {"sky-microservis": "backend", "sky-spring-ui": "frontend"}.get(slug, slug if KEY.fullmatch(slug) else "git")

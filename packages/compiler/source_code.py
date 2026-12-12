@@ -1,4 +1,6 @@
 import re
+from collections import defaultdict
+from dataclasses import replace
 from functools import lru_cache
 
 import tree_sitter_java
@@ -118,11 +120,13 @@ def analyze_java(root, result):
 
 
 def analyze_web(root, result, source_path):
+    declarations = defaultdict(list)
     for node in nodes(root):
         if node.type == "function_declaration":
             label = text(node.child_by_field_name("name"))
             if label[:1].isupper() and any(child.type.startswith("jsx_") for child in nodes(node)):
                 component = Entity("frontend_component", f"{source_path}#{label}", label, proof(node, label))
+                declarations[component.name].append((len(result.entities), node.start_point.column + 1))
                 result.entities.append(component)
         if node.type != "call_expression":
             continue
@@ -140,6 +144,15 @@ def analyze_web(root, result, source_path):
         result.entities.append(Entity("frontend_component", label, address, proof(node, address),
                                       {"http_method": "GET", "route": route}, "CANDIDATE"))
         result.gaps.append("WEB_ROUTE_BINDING_UNRESOLVED")
+
+    for matches in declarations.values():
+        if len(matches) == 1:
+            continue
+        for index, column in matches:
+            component = result.entities[index]
+            locator = component.proof.locator | {"column_start": column}
+            name = f"{component.name}:{locator['line_start']}:{column}"
+            result.entities[index] = replace(component, name=name, proof=replace(component.proof, locator=locator))
 
 
 def analyze_source(body, source_path):

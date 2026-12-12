@@ -1,7 +1,7 @@
-import { Button, Empty, Modal, Radio, Spin, Table } from 'antd'
+import { Button, Empty, Modal, Table } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useMemo, useState } from 'react'
-import { Semantic, fields, statuses } from './semantic'
+import { Semantic, fields, jobStages, sourceKinds, statuses } from './semantic'
 
 export type Row = Record<string, unknown>
 export const audit = ['created_by', 'created_at', 'updated_by', 'updated_at']
@@ -12,6 +12,8 @@ const dateTime = new Intl.DateTimeFormat('tr-TR', {
 const count = new Intl.NumberFormat('tr-TR')
 const usd = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 9 })
 
+export const formatDateTime = (value: string) => dateTime.format(new Date(value))
+
 function valueAt(field: string, value: unknown) {
   if (value === null || value === undefined || value === '') return <span className="muted">Bilinmiyor</span>
   if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır'
@@ -21,7 +23,9 @@ function valueAt(field: string, value: unknown) {
   if (typeof value === 'string') {
     if (Object.hasOwn(statuses, value)) return <Semantic status field={value} />
     if (field === 'kind' && Object.hasOwn(fields, value)) return <Semantic field={value} />
-    if (field.endsWith('_at') && !Number.isNaN(Date.parse(value))) return dateTime.format(new Date(value))
+    if (field === 'kind' && Object.hasOwn(sourceKinds, value)) return sourceKinds[value]
+    if (field === 'stage' && Object.hasOwn(jobStages, value)) return jobStages[value]
+    if (field.endsWith('_at') && !Number.isNaN(Date.parse(value))) return formatDateTime(value)
     return value
   }
   return '—'
@@ -37,14 +41,14 @@ type Props = {
   rows: Row[]
   keys: string[]
   loading?: boolean
+  emptyText?: string
   actions?: (row: Row, close: () => void) => React.ReactNode
   onOpen?: (row: Row) => void
   onClose?: () => void
   detailContent?: (row: Row) => React.ReactNode
 }
 
-export function DataGrid({ rows, keys, loading, actions, onOpen, onClose, detailContent }: Props) {
-  const [mode, setMode] = useState('table')
+export function DataGrid({ rows, keys, loading, emptyText, actions, onOpen, onClose, detailContent }: Props) {
   const [detail, setDetail] = useState<Row | null>(null)
   const close = () => { setDetail(null); onClose?.() }
   const show = (row: Row) => { setDetail(row); onOpen?.(row) }
@@ -64,22 +68,11 @@ export function DataGrid({ rows, keys, loading, actions, onOpen, onClose, detail
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [keys, onOpen])
   return <section className="grid-panel" aria-label="Kayıtlar">
-    <div className="grid-bar"><strong>Kayıtlar</strong><Radio.Group
-      aria-label="Kayıt görünümü" value={mode} onChange={event => setMode(event.target.value)}
-      options={[{ label: 'Tablo', value: 'table' }, { label: 'Liste', value: 'list' }, { label: 'Kart', value: 'card' }]}
-      optionType="button"
-    /></div>
-    {mode === 'table' ? <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
+    <div className="grid-bar"><strong>Kayıtlar</strong></div>
+    <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
       scroll={{ x: 'max-content' }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-      locale={{ emptyText: <Empty description="Kayıt bulunamadı" /> }}
-    /> : loading ? <div className="grid-state"><Spin /></div> : rows.length ? (
-      <div className={mode === 'card' ? 'cards' : 'list'}>
-        {rows.map(row => <article className="record" key={rowKey(row)}>
-          <RecordFields record={row} keys={keys} />
-          <Button onClick={() => show(row)}><Semantic field="view" /></Button>
-        </article>)}
-      </div>
-    ) : <Empty description="Kayıt bulunamadı" />}
+      locale={{ emptyText: <Empty description={emptyText ?? 'Kayıt bulunamadı'} /> }}
+    />
     <Modal title="Kayıt Ayrıntısı" open={detail !== null} footer={null} onCancel={close} destroyOnHidden>
       {detail && <>
         <RecordFields record={detail} keys={keys} />

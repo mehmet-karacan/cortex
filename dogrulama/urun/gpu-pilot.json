@@ -1,0 +1,234 @@
+{
+  "project": "gpu",
+  "built_at": "2026-12-12T12:52:20.359477+00:00",
+  "package_id": "85b7ee7e-668a-4851-af5b-2b3c59115bcb",
+  "manifest_sha256": "10add11a3957b05a3a051430d9a0861f0511e1dece38342819bc5c6e3ca3097e",
+  "sky_reference_package_id": "3ba4d37d-c8f2-480f-8c5a-c3f112272b0e",
+  "sky_reference_manifest_sha256": "172a067b0561498158e404dd58ce2174c33553ec1415294d8c6918ee9d4f936d",
+  "sources": {
+    "gpu-db": {
+      "kind": "ddl_export",
+      "repo": "gpu-db",
+      "git_revision": "da9b8ac06ebece1769e99a2ba39a21d3290d154b",
+      "upload_sha256": "436bd27320f4779a0842cef1108f31e230f87b9e79e7752ee88339d71e3b5029",
+      "included": {
+        ".sql": 1998,
+        ".json": 494
+      },
+      "omitted": {}
+    },
+    "gpu-backend": {
+      "kind": "document",
+      "repo": "gpu-fusion",
+      "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+      "upload_sha256": "d691e23d7d6a5a0bf4112a0f365373ac8341a4bdef8f94f28632ef8ffa99a79a",
+      "included": {
+        ".java": 1187
+      },
+      "omitted": {}
+    },
+    "gpu-ui": {
+      "kind": "document",
+      "repo": "gpu-fusion",
+      "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+      "upload_sha256": "71ec621eb1c7ca597539412ecd465f9165970b76c312d5cef7a3d696330106c2",
+      "included": {
+        ".tsx": 388,
+        ".ts": 320
+      },
+      "omitted": {
+        "GENERATED_EXCLUDED": 1
+      }
+    },
+    "partner-backend": {
+      "kind": "document",
+      "repo": "gpu-fusion",
+      "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+      "upload_sha256": "70fdce6f2068410e9844446183c6dd3b5f4ae70f1e5be1149b5a946114a77945",
+      "included": {
+        ".java": 7
+      },
+      "omitted": {}
+    },
+    "partner-ui": {
+      "kind": "document",
+      "repo": "gpu-fusion",
+      "git_revision": "d799938a3f92c53123070df1f124343bc9716a1f",
+      "upload_sha256": "0906b4c010efd5a9fc6256357bfb1e1d58447a226368d59a776a18a7b45b833b",
+      "included": {
+        ".ts": 68,
+        ".tsx": 67
+      },
+      "omitted": {
+        "GENERATED_EXCLUDED": 1
+      }
+    },
+    "gpu-odi": {
+      "kind": "odi_export",
+      "upload_sha256": "b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e",
+      "odi_version": "11.1.1.9.0",
+      "repository_version": "04.03.04.02"
+    }
+  },
+  "compiler_version": "cortex-structural-v2",
+  "coverage": {
+    "blocking_issue_count": 5,
+    "expected_source_keys": [
+      "gpu-backend",
+      "gpu-db",
+      "gpu-odi",
+      "gpu-ui",
+      "partner-backend",
+      "partner-ui"
+    ],
+    "known_limitations": [
+      "CODE_SYNTAX_UNRESOLVED",
+      "DEPENDENCY_SCHEMA_UNSUPPORTED",
+      "DEPENDENCY_TARGET_UNRESOLVED",
+      "JAVA_SIGNATURE_UNRESOLVED",
+      "ODI_EXPRESSION_LINEAGE_UNRESOLVED",
+      "ODI_REFERENCES_UNRESOLVED",
+      "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+      "ORACLE_STATEMENT_UNSUPPORTED",
+      "ORACLE_SYNTAX_UNSUPPORTED",
+      "REFERENCE_UNRESOLVED",
+      "SECRET_EXCLUDED",
+      "SPRING_ROUTE_UNRESOLVED",
+      "WEB_DYNAMIC_HTTP_UNRESOLVED",
+      "WEB_ROUTE_BINDING_UNRESOLVED"
+    ],
+    "policy_id": "required-sources-v1",
+    "unresolved_count": 4564
+  },
+  "production_status": "unverified",
+  "odi_12c": {
+    "sha256": "a29eee08d76d248748a6b4736f620d43cbdf8eeafdbc4d7cf241d2a3a6eaf5c7",
+    "odi_version": "12.2.1",
+    "repository_version": "05.02.02.09",
+    "status": "ODI_VERSION_UNSUPPORTED",
+    "mapping_objects_in_export": 26
+  },
+  "checks": {
+    "gpu_other_sources_denied": 403,
+    "sky_other_sources_denied": 403,
+    "anonymous_denied": 401,
+    "wrong_audience_denied": 401,
+    "expired_token_denied": 401,
+    "odi12_upload_denied": 422,
+    "partner_sky_assignment_denied": 403,
+    "sky_gpu_source_job_denied": 403,
+    "sky_gpu_package_denied": 403,
+    "incomplete_approval_denied": 422,
+    "gpu_package_rejects_sky": true,
+    "sky_package_rejects_gpu": true,
+    "catalog_without_source_scope_denied": true,
+    "gpu_mapping_absent_in_sky": true,
+    "sky_table_sample_absent_in_gpu": true
+  },
+  "build_status": "SUCCEEDED",
+  "approval_allowed": false,
+  "activation_allowed": false,
+  "sample_type": "deterministic_exact_structural",
+  "embedding_used": false,
+  "model_used": false,
+  "elapsed_seconds": 42.84,
+  "components": [
+    "gpu-backend",
+    "gpu-db",
+    "gpu-odi",
+    "gpu-ui",
+    "partner-backend",
+    "partner-ui"
+  ],
+  "parse_status": {
+    "gpu-backend": {
+      "PARSED": 924,
+      "PARTIAL": 41,
+      "UNSUPPORTED": 222
+    },
+    "gpu-db": {
+      "PARSED": 1007,
+      "PARTIAL": 472,
+      "UNSUPPORTED": 1013
+    },
+    "gpu-odi": {
+      "PARTIAL": 1
+    },
+    "gpu-ui": {
+      "PARSED": 81,
+      "PARTIAL": 6,
+      "UNSUPPORTED": 621
+    },
+    "partner-backend": {
+      "PARSED": 7
+    },
+    "partner-ui": {
+      "PARSED": 20,
+      "PARTIAL": 1,
+      "UNSUPPORTED": 114
+    }
+  },
+  "entities_by_kind": {
+    "backend_class": 972,
+    "backend_method": 8117,
+    "column": 28738,
+    "endpoint": 12,
+    "frontend_component": 116,
+    "odi_column": 4660,
+    "odi_datastore": 186,
+    "odi_mapping": 153,
+    "odi_package": 103,
+    "odi_scenario": 119,
+    "odi_step": 2319,
+    "odi_variable": 53,
+    "table": 1056
+  },
+  "entities_by_component": {
+    "gpu-backend": {
+      "backend_class": 965,
+      "backend_method": 8105,
+      "endpoint": 12
+    },
+    "gpu-db": {
+      "column": 28738,
+      "table": 1056
+    },
+    "gpu-odi": {
+      "odi_column": 4660,
+      "odi_datastore": 186,
+      "odi_mapping": 153,
+      "odi_package": 103,
+      "odi_scenario": 119,
+      "odi_step": 2319,
+      "odi_variable": 53
+    },
+    "gpu-ui": {
+      "frontend_component": 95
+    },
+    "partner-backend": {
+      "backend_class": 7,
+      "backend_method": 12
+    },
+    "partner-ui": {
+      "frontend_component": 21
+    }
+  },
+  "counts": {
+    "entity": 46604,
+    "relation": 48991,
+    "evidence": 58781,
+    "source_file": 4530
+  },
+  "exact_and_matching_source_evidence_by_component": {
+    "gpu-db": 4,
+    "gpu-odi": 4,
+    "gpu-backend": 4,
+    "gpu-ui": 4,
+    "partner-backend": 4,
+    "partner-ui": 4
+  },
+  "odi_sample_verified_edges": {
+    "writes": 1,
+    "reads": 1
+  }
+}

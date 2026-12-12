@@ -114,3 +114,41 @@ OpenCode ayarlarında tek uygun HTTPS LiteLLM sağlayıcısı bulundu. Adres ve 
 ### Repo dışı LiteLLM yapılandırması
 
 Yerel giriş dosyasındaki LiteLLM gateway adresi OpenCode yapılandırmasıyla eşleşti. Yönetim ve query anahtarlarıyla DeepSeek ve Qwen sentetik JSON yanıtı, Embedding-IT ise 1.024 boyutlu sonlu vektör döndürdü. Sonuç 6/6 PASS. İzinli HTTPS origin eklenerek Cortex'in repo dışı dosyası oluşturuldu. Süreç ortamındaki anahtarlar kullanılmadan Cortex yükleyicisiyle dosya geri okuma kontrolü geçti. Bitbucket kimliği giriş dosyasında bulunmadığı için ağ denemesi yapılmadı.
+
+### TLCSKY-11585 SKY gerçek kaynak pilotu
+
+Yerel `sky-db` commit'i `9891bd89` ile 3.532 dosya yönetim API'si, worker ve paket doğrulayıcıdan geçti. İlk koşumda Oracle DDL kaynaklı 16 exact eksik bulundu. Dört regresyon vakası eklendi. Oracle `ENABLE`, geçici tablo ve tamamlayıcı log grubu desteğiyle aynı arşivde exact Top1 ve kaynak kanıtı sonucu 8/24'ten 24/24'e çıktı. Yönetim ortamında 51 test, ayrı runtime ortamında 10 test geçti. Runtime koşumu yönetimde ayrılan üç MCP testini de kapsadı.
+
+13 yol çakışmasına ait 26 dosya, kalan parser kapsam açıkları ve yerelde bulunmayan SKY backend/frontend kaynakları nedeniyle paket onayı reddedildi. SKY ODI sağlanmadı. Bitbucket TLS zinciri doğrulaması geçmedi ve erişim kimliği mevcut değildi. Kurum SSO ve uzman kalite ölçümü NOT_RUN. Yerel pilotun doğrulanmış sonuçları [sky-pilot.json](../dogrulama/urun/sky-pilot.json) dosyasındadır.
+
+### GPU gerçek kaynak pilotu ve proje ayrımı
+
+12 Aralık 2026 tarihli ODI 11g export'u ve yerel `gpu-db` ile `gpu-fusion` arşivleri yönetim API'sinden yüklendi. Worker altı kaynak ve 4.530 dosyadan GPU aday paketi üretti. Paket bütünlüğü, FTS indeksi ve kaynak kanıtları doğrulandı. Altı bileşenin her birinde dört exact örnek ilk sırada doğru varlığı ve kaynak kanıtını döndürdü. Bir ODI mapping örneğinin okuma ve yazma ilişkileri XML kanıtıyla doğrulandı.
+
+GPU ve SKY için yerel imzalı JWT'lerle karşılıklı proje erişimi ve paket açma reddi doğrulandı. Partner bileşenini SKY'a ekleme isteği 403 döndürdü. GPU adayının onay isteği beş zorunlu kaynaktaki kapsam açıkları nedeniyle 422 döndürdü. Gerçek ODI 12c export'u yüklemede 422 döndürdü. İki ODI sürüm regresyonu dahil yönetim ortamında 53, runtime ortamında 10 test geçti. Örnekler katalogdan seçildi. Uzman sorgu seti, LiteLLM içerik koşumu ve kurum SSO bu pilotta NOT_RUN. [GPU koşum kaydı](../dogrulama/urun/gpu-pilot.json).
+
+### SKY `master` kaynaklarının birlikte derlenmesi
+
+Bitbucket `master` revizyonları Windows Git üzerinden sertifika doğrulamasıyla alındı. `sky-microservis` `1ab7f230`, `sky-spring-ui` `3b47d079` ve `sky-db` `b045b648` revizyonlarından 5.287 dosya yönetim API'si, worker ve paket doğrulayıcıdan geçti. Aynı UI dosyasındaki iki ayrı bildirim aynı katalog kimliğini ürettiği için ilk derleme durdu. Çakışan bildirimler satır ve sütunla ayrıldı, mevcut tekil kimlikler korundu ve parser cache sürümü güncellendi.
+
+Yeni adayda 24 exact sorgunun 24'ü ilk sırada doğru kaynağı ve kanıtı döndürdü. Bir Spring route ilişkisinin kaynak kanıtı ve GPU/SKY erişim reddi doğrulandı. Üç kaynaktaki parser kapsam açıkları nedeniyle adayın onay isteği 422 döndürdü. Yönetim ortamında 54 ve runtime ortamında 10 test geçti. SKY ODI sağlanmadı. [SKY master koşum kaydı](../dogrulama/urun/sky-master-pilot.json).
+
+### GPU ODI ve embedding ekran demosu
+
+Yerel ve yalıtılmış yönetim oturumu gerçek GPU 11g export'unu yükledi ve normal worker ile 153 mapping ile 19.770 kaynak kanıtı çıkardı. Örnek mapping'in okuma ve yazma ilişkileri XML kanıtıyla doğrulandı. Aday paketin bütünlük kontrolü geçti. Model çağrısı sayısı sıfır, manifestte embedding kapalıydı. Tarayıcıda kaynak kaydı, tamamlanmış derleme ve etkileşimli eğitim ekranı görüldü.
+
+Sentetik örnek pakette kanıt parçalarından vektör dizini ve hibrit sıralama çalıştırıldı. Bir sorguda metin indeksi sonuç döndürmezken hibrit arama beklenen tabloyu getirdi. İkinci sorguda tam tablo adı, diğer tablonun daha yüksek vektör benzerliğine rağmen ilk sırada kaldı. Bu demo gerçek ODI içeriği için model çağrısı veya semantik kalite kabulü içermiyor.
+
+### Yönetim ekranında tarama akışı
+
+SSE akışı kaynak alma, dosya sayısı, sabit kaynak kopyası, ayrıştırma, metin indeksi, doğrulama ve paket kaydını gösterir. İş ayrıntısından geçmiş olaylar yeniden açılır. Model Kullanımı boş işin nedenini gösterir. Yönetim kayıtlarında tablo ve ayrıntı penceresi kullanılır. Edge testinde tarama düğmesi, gerçek yerel worker, olay paneli ve model çağrısı olmayan iş doğrulandı. Tarayıcıda GPU ODI 11g kaynağıyla başlatılan yeni tarama, panelde sıraya alınmadan aday paket kaydına ve tamamlanmaya kadar izlendi. Edge 3/3, yönetim 54/54 ve runtime 10/10 test geçti.
+
+### Kurum embedding modeliyle ekran denemesi
+
+12 Aralık 2026 tarihinde mevcut yerel LiteLLM ortam ayarlarıyla yönetim ve sorgu profili smoke toplam 6/6 geçti. Model Kullanımı ekranından başlatılan sentetik ODI denemesi üç mapping için geçici vektör paketi üretti. Embedding-IT iki çağrıda 1.024 boyutlu sonuç verdi. Ortak örnek metin, iki profilin deneme için aynı vektör uzayında çalıştığını kontrol etmekte kullanıldı. Yönetim çağrısı 78, sorgu çağrısı 23 girdi tokenı kaydetti. Ekranda ölçülen süreler sırasıyla 212 ve 152 ms idi.
+
+“Ödenen ücret hangi iş akışına kaydedilir?” sorgusunda metin indeksi eşleşme bulmadı. Hibrit arama ilk sırada fatura tahsilatı mapping'ini getirdi ve kosinüs benzerliği 0,53029 ölçüldü. Tarayıcıda gönderilen sentetik metin, normalize vektörün ilk altı değeri ve iki kullanım kaydı görüldü. Kurum kaynağı kalite korpusu ile kalıcı deployment kimliği bu denemenin kapsamı dışındadır. Yönetim 55/55, runtime 10/10 ve Edge 3/3 test geçti.
+
+### Tek proje seçimi ve kaynak ekleme
+
+Üst çubuktaki tek proje seçiminden GPU ve SKY arasında geçiş doğrulandı. Kaynak formundan DDL dosyası teknik kimlik girmeden yüklendi ve kayıt dosya adıyla listelendi. API kontrolünde dosya değişikliğinde mevcut kaynak kimliği korundu. Bitbucket kaydında depo adı ve GPU Partner alt dizininden bileşen üretildi. Bu kontrol Bitbucket erişim bağlantısını açmadı. Yeni yönetim veritabanı kurulumunda GPU ve SKY proje kayıtları oluştu. Yönetim 56/56 ve Edge 4/4 test geçti.

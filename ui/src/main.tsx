@@ -1,18 +1,20 @@
 import { Alert, App as AntApp, Button, ConfigProvider, Form, Input, Modal, Select, Spin, theme } from 'antd'
 import trTR from 'antd/locale/tr_TR'
 import { ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Sun, Upload } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, queryPath, type Listing } from './api'
-import { audit, DataGrid, type Row } from './grid'
-import { Semantic, fields } from './semantic'
+import { EmbeddingPreview } from './embedding-preview'
+import { audit, DataGrid, formatDateTime, type Row } from './grid'
+import { JobProgress } from './job-progress'
+import { Semantic, fields, jobStages, sourceKinds } from './semantic'
 import './styles.css'
 
 const pages = ['overview', 'sources', 'jobs', 'usage', 'packages', 'catalog', 'settings'] as const
 type Page = typeof pages[number]
 const descriptions: Record<Page, string> = {
   overview: 'Seçili projenin kaynaklarını, işlerini ve yayın durumunu izleyin.',
-  sources: 'Kaynak girdilerini ve sabitlenen revizyonları yönetin.',
+  sources: 'Seçili projeye dosya yükleyin veya Bitbucket deposu ekleyin.',
   jobs: 'Derleme aşamalarını ve kalıcı iş kayıtlarını inceleyin.',
   usage: 'Model denemelerini, token kullanımını ve tutar durumunu inceleyin.',
   packages: 'Aday ve onaylanmış paketlerin doğrulama durumunu inceleyin.',
@@ -21,9 +23,9 @@ const descriptions: Record<Page, string> = {
 }
 const titles: Record<Page, string[]> = {
   overview: ['id', 'stage', 'status', 'completed_units', ...audit],
-  sources: ['source_key', 'component_id', 'kind', 'repository_ref', 'default_branch', 'last_observed_revision', ...audit],
+  sources: ['source_name', 'kind', 'subpath', 'default_branch', 'last_observed_revision', ...audit],
   jobs: ['id', 'stage', 'status', 'completed_units', 'total_units', 'last_event_id', 'error_code', ...audit],
-  usage: ['model_alias', 'attempt_no', 'status', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens',
+  usage: ['model_alias', 'call_profile', 'operation', 'attempt_no', 'status', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens',
     'cost_nano_usd', 'usage_status', 'cost_status', 'duration_ms', 'started_at', 'finished_at'],
   packages: ['package_id', 'status', 'production_status', 'activation_allowed', 'blocking_issues', 'created_at'],
   catalog: ['entity_id', 'display_name', 'qualified_name', 'kind', 'verification_status', 'evidence_ids'],
@@ -33,7 +35,8 @@ const endpoints: Record<Exclude<Page, 'usage'>, string> = {
   overview: '/jobs', sources: '/sources', jobs: '/jobs', packages: '/packages',
   catalog: '/catalog', settings: '/connections',
 }
-const profiles = ['model_alias', 'operation', 'enabled', 'blocked', 'test_status', 'declared_input_limit', 'verified_input_limit']
+const profiles = ['model_alias', 'operation', 'management_configured', 'query_configured', 'enabled', 'blocked',
+  'test_status', 'declared_input_limit', 'verified_input_limit']
 
 function useList(route: string | undefined, refresh: number) {
   const [data, setData] = useState<Listing>()
@@ -61,38 +64,49 @@ function useList(route: string | undefined, refresh: number) {
   return { data, error, loading, more }
 }
 
-function ActionDialog({ page, project, onClose, refresh, edit }: {
-  page: Page | 'project'; project: string; onClose: () => void; refresh: () => void; edit?: Row
+function ActionDialog({ page, project, onClose, refresh, edit, onJobStarted }: {
+  page: Page; project: string; onClose: () => void; refresh: () => void; edit?: Row
+  onJobStarted?: (job: Row) => void
 }) {
   const [form] = Form.useForm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [file, setFile] = useState<File>()
+  const requestKey = useRef<string | undefined>(undefined)
   const sources = useList(page === 'jobs' ? queryPath('/sources', { project_id: project, limit: '100' }) : undefined, 0)
   const connections = useList(page === 'sources' ? queryPath('/connections', { project_id: project, limit: '100' }) : undefined, 0)
   const kind = Form.useWatch('kind', form)
-  const caption = page === 'project' ? 'Proje Ekle' :
-    page === 'jobs' ? 'Derleme Başlat' : page === 'settings' ? 'Bağlantı Ekle' : edit ? 'Kaynağı Düzenle' : 'Kaynak Ekle'
+  const caption = page === 'jobs' ? 'Taramayı Başlat' :
+    page === 'settings' ? 'Bağlantı Ekle' : edit ? 'Kaynağı Düzenle' : 'Kaynak Ekle'
   const submit = async (values: Record<string, unknown>) => {
     setBusy(true); setError('')
     try {
-      if (page === 'project') await api('/projects', { method: 'POST', body: JSON.stringify(values) })
-      if (page === 'jobs') await api('/jobs', { method: 'POST', body: JSON.stringify({
-        project_id: project, source_ids: values.source_ids, build_mode: values.build_mode,
-      }) })
+      if (page === 'jobs') {
+        requestKey.current ??= crypto.randomUUID()
+        const job = await api<Row>('/jobs', { method: 'POST', headers: { 'Idempotency-Key': requestKey.current },
+          body: JSON.stringify({ project_id: project, source_ids: values.source_ids, build_mode: values.build_mode }),
+        })
+        onJobStarted?.(job)
+      }
       if (page === 'settings') await api('/connections', { method: 'POST', body: JSON.stringify({
         project_id: project, server_profile: 'kurum-bitbucket', ...values,
       }) })
       if (page === 'sources') {
-        let handle = edit?.input_handle ?? null
-        if (kind !== 'git' && file) {
+        const isGit = values.kind === 'git'
+        let handle = isGit ? null : edit?.input_handle ?? null
+        if (!isGit && file) {
           const data = new FormData()
-          data.set('file', file); data.set('project_id', project); data.set('kind', String(kind))
+          data.set('file', file); data.set('project_id', project); data.set('kind', String(values.kind))
           handle = (await api<{ input_handle: string }>('/imports', { method: 'POST', body: data })).input_handle
         }
-        if (kind !== 'git' && !handle) throw new Error('Bir kaynak dosyası seçin.')
-        const options = { project_id: project, subpath: '.', auto_build: false, required_for_publish: true,
-          ...values, input_handle: handle }
+        if (!isGit && !handle) throw new Error('Bir kaynak dosyası seçin.')
+        const options = { project_id: project, kind: values.kind, auto_build: edit?.auto_build ?? false,
+          required_for_publish: edit?.required_for_publish ?? true,
+          ...(isGit ? { connection_profile_id: values.connection_profile_id,
+            repository_ref: String(values.repository_ref ?? '').trim(),
+            default_branch: String(values.default_branch ?? '').trim() || null,
+            subpath: String(values.subpath ?? '').trim() || '.' } : { subpath: '.', input_handle: handle }),
+        }
         await api(edit ? '/sources/' + edit.id : '/sources', {
           method: edit ? 'PUT' : 'POST', body: JSON.stringify(options),
           headers: edit ? { 'If-Match': String(edit.resource_version) } : undefined,
@@ -101,23 +115,20 @@ function ActionDialog({ page, project, onClose, refresh, edit }: {
       refresh(); onClose()
     } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) }
   }
-  return <Modal open title={caption} okText="Kaydet" cancelText="Vazgeç" onCancel={onClose}
+  return <Modal open title={caption} okText={page === 'jobs' ? 'Taramayı Başlat' : 'Kaydet'} cancelText="Vazgeç" onCancel={onClose}
     onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden>
     {error && <Alert type="error" title={error} role="alert" />}
     <Form form={form} layout="vertical" onFinish={submit}
-      initialValues={{ kind: 'ddl_export', authentication: 'user_token', component_id: 'core', build_mode: 'full',
-        ...(edit ? { kind: edit.kind, source_key: edit.source_key, component_id: edit.component_id,
+      initialValues={{ kind: 'ddl_export', authentication: 'user_token', build_mode: 'full',
+        ...(edit ? { kind: edit.kind,
           default_branch: edit.default_branch, subpath: edit.subpath, repository_ref: edit.repository_ref,
           connection_profile_id: edit.connection_profile_id } : {}) }}>
-      {page === 'project' && <>
-        <Form.Item name="code" label="Proje" rules={[{ required: true, message: 'Proje seçin.' }]}>
-          <Select options={['gpu', 'sky'].map(value => ({ value, label: value.toUpperCase() }))} />
-        </Form.Item>
-        <Form.Item name="display_name" label="Proje Adı" rules={[{ required: true, message: 'Proje adı girin.' }]}><Input /></Form.Item>
-      </>}
       {page === 'jobs' && <><Form.Item name="source_ids" label="Kaynaklar"
         rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
-        <Select mode="multiple" options={sources.data?.items.map(row => ({ label: String(row.source_key), value: String(row.id) }))} />
+        <Select mode="multiple" optionFilterProp="label" options={sources.data?.items.map(row => ({
+          value: String(row.id), label: `${row.source_name}${row.kind === 'git' && row.subpath !== '.' ? ` · ${row.subpath}` : ''}`
+            + ` · ${sourceKinds[String(row.kind)] ?? row.kind}`,
+        }))} />
       </Form.Item><Form.Item name="build_mode" label="Derleme Türü"><Select options={[
         { value: 'full', label: 'Tam Derleme' }, { value: 'reuse_validated_cache', label: 'Doğrulanmış Sonuçları Kullan' },
       ]} /></Form.Item></>}
@@ -129,24 +140,22 @@ function ActionDialog({ page, project, onClose, refresh, edit }: {
         ]} /></Form.Item>
       </>}
       {page === 'sources' && <>
-        <Form.Item name="source_key" label="Kaynak Anahtarı" rules={[{ required: true, message: 'Kaynak anahtarı girin.' }]}>
-          <Input disabled={Boolean(edit)} />
+        <Form.Item name="kind" label="Kaynak Türü" rules={[{ required: true, message: 'Kaynak türünü seçin.' }]}>
+          <Select disabled={Boolean(edit)} options={Object.entries(sourceKinds).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
-        <Form.Item name="component_id" label="Bileşen" rules={[{ required: true, message: 'Bileşen girin.' }]}><Input /></Form.Item>
-        <Form.Item name="kind" label="Kaynak Türü"><Select disabled={Boolean(edit)} options={[
-          { value: 'ddl_export', label: 'DDL Export' }, { value: 'odi_export', label: 'ODI Export' },
-          { value: 'document', label: 'Belge' }, { value: 'git', label: 'Bitbucket' },
-        ]} /></Form.Item>
         {kind === 'git' ? <>
           <Form.Item name="connection_profile_id" label="Bağlantı" rules={[{ required: true, message: 'Bağlantı seçin.' }]}>
             <Select options={connections.data?.items.map(row => ({ value: String(row.id), label: String(row.label) }))} />
           </Form.Item>
           <Form.Item name="repository_ref" label="Depo (PROJE/depo)" rules={[{ required: true, message: 'Depo yolunu girin.' }]}><Input /></Form.Item>
-          <Form.Item name="default_branch" label="Varsayılan Dal"><Input /></Form.Item>
-          <Form.Item name="subpath" label="Alt Yol"><Input placeholder="." /></Form.Item>
+          <Form.Item name="default_branch" label="Dal (isteğe bağlı)"><Input placeholder="Deponun varsayılan dalı" /></Form.Item>
+          <Form.Item name="subpath" label="Depodaki klasör (isteğe bağlı)"><Input placeholder="Tüm depo" /></Form.Item>
         </> : <label className="upload"><Upload size={17} />Kaynak Dosyası
           <input type="file" accept=".zip,.sql,.ddl,.xml,.txt,.md,.json" onChange={event => setFile(event.target.files?.[0])} />
         </label>}
+        {edit && kind !== 'git' && !file && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
+        <Alert type="info" title="Tarama Cortex ayrıştırıcılarıyla çalışır."
+          description="Cortex kaynağın yapısını okur ve kanıtları çıkarır. Embedding-IT ise Model Kullanımı ekranındaki ayrı denemede metni arama için vektöre çevirir." />
       </>}
     </Form>
   </Modal>
@@ -190,51 +199,60 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
   const [query, setQuery] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(true)
   const [reload, setReload] = useState(0)
-  const [selectedJob, setSelectedJob] = useState('')
+  const [selectedJobId, setSelectedJobId] = useState('')
+  const [trackedJob, setTrackedJob] = useState<Row>()
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [previewError, setPreviewError] = useState('')
   const [dialog, setDialog] = useState(false)
   const [editing, setEditing] = useState<Row>()
   const [publish, setPublish] = useState<Row>()
   const [actionError, setActionError] = useState('')
-  const [jobEvent, setJobEvent] = useState('')
-  const [eventStream, setEventStream] = useState<EventSource | null>(null)
   const [proofs, setProofs] = useState<Row[]>([])
   const [proofController, setProofController] = useState<AbortController | null>(null)
-  useEffect(() => () => { eventStream?.close() }, [eventStream])
   useEffect(() => () => { proofController?.abort() }, [proofController])
+  const jobOptions = useList(page === 'usage' ? queryPath('/jobs', { project_id: project, limit: '100' }) : undefined, reload)
+  const usageJobs = jobOptions.data?.items.toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at))) ?? []
+  const selectedJob = selectedJobId || String(usageJobs[0]?.id ?? '')
+  const usageJob = usageJobs.find(row => row.id === selectedJob) ?? (trackedJob?.id === selectedJob ? trackedJob : undefined)
+  const previewSelected = usageJob?.stage === 'embedding'
   const path = page === 'usage' ? (selectedJob ? '/jobs/' + selectedJob + '/model-calls?limit=100' : undefined)
     : queryPath(endpoints[page], { project_id: project, limit: '100', ...(page === 'catalog' ? { query } : {}) })
   const list = useList(path, reload)
-  const jobOptions = useList(page === 'usage' ? queryPath('/jobs', { project_id: project, limit: '100' }) : undefined, reload)
   const sourceTotals = useList(page === 'overview' ? queryPath('/sources', { project_id: project, limit: '100' }) : undefined, reload)
   const activation = useList(page === 'overview' ? queryPath('/activations', { project_id: project }) : undefined, reload)
   const profileList = useList(page === 'settings' ? '/model-profiles' : undefined, reload)
   const rows = list.data?.items.filter(row => page === 'catalog' || !query || titles[page].some(
     field => String(row[field] ?? '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
   )) ?? []
-  const reset = () => setReload(value => value + 1)
-  const change = async (route: string, close: () => void) => {
+  const reset = useCallback(() => setReload(value => value + 1), [])
+  async function startPreview() {
+    setPreviewError(''); setPreviewBusy(true)
+    try {
+      const row = await api<Row>(`/projects/${encodeURIComponent(project)}/embedding-preview`, {
+        method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() },
+      })
+      setSelectedJobId(String(row.id))
+      setTrackedJob(row)
+      reset()
+    } catch (reason) { setPreviewError((reason as Error).message) }
+    finally { setPreviewBusy(false) }
+  }
+  const change = async (route: string, close: () => void, follow = false) => {
     setActionError('')
-    try { await api(route, { method: 'POST' }); close(); reset() }
+    try {
+      const response = await api<Row>(route, { method: 'POST' })
+      if (follow) setTrackedJob(response)
+      close(); reset()
+    }
     catch (reason) { setActionError((reason as Error).message) }
   }
   const jobActions = (row: Row, close: () => void) => <>
-    {['QUEUED', 'RUNNING'].includes(String(row.status)) && <Button danger onClick={() => change('/jobs/' + row.id + '/cancel', close)}>İptal Et</Button>}
-    {['FAILED', 'INTERRUPTED'].includes(String(row.status)) && <Button onClick={() => change('/jobs/' + row.id + '/resume', close)}>Devam Et</Button>}
+    <Button onClick={() => { setTrackedJob(row); close() }}>Akışı İzle</Button>
+    {['QUEUED', 'RUNNING'].includes(String(row.status)) && <Button danger onClick={() => change('/jobs/' + row.id + '/cancel', close, true)}>İptal Et</Button>}
+    {['FAILED', 'INTERRUPTED'].includes(String(row.status)) && <Button onClick={() => change('/jobs/' + row.id + '/resume', close, true)}>Devam Et</Button>}
   </>
   function openRecord(row: Row) {
     setActionError('')
-    if ((page === 'jobs' || page === 'overview') && ['QUEUED', 'RUNNING', 'CANCELLING'].includes(String(row.status))) {
-      const stream = new EventSource('/api/v1/jobs/' + row.id + '/events')
-      for (const event of ['progress', 'interrupted', 'started', 'completed', 'failed', 'cancelled']) {
-        stream.addEventListener(event, value => {
-          const data = JSON.parse((value as MessageEvent).data)
-          setJobEvent(data.message)
-          if (['interrupted', 'completed', 'failed', 'cancelled'].includes(event)) { stream.close(); reset() }
-        })
-      }
-      stream.onerror = () => { setJobEvent('Olay akışı kesildi. Güncel iş kaydını yenileyin.'); stream.close() }
-      setEventStream(stream)
-    }
     if (page === 'catalog' && Array.isArray(row.evidence_ids) && row.evidence_ids.length) {
       const controller = new AbortController()
       setProofController(controller)
@@ -245,11 +263,13 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
     }
   }
   const alert = list.error || jobOptions.error || profileList.error
+  const usageEmpty = !selectedJob ? 'Bu projede derleme işi bulunamadı.'
+    : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
   return <>
     <header className="page-title">
       <div><h1><Semantic field={page} /></h1><p>{descriptions[page]}</p></div>
       {['sources', 'jobs', 'settings'].includes(page) && <Button type="primary" onClick={() => setDialog(true)} icon={<Plus size={17} />}>
-        {page === 'sources' ? 'Kaynak Ekle' : page === 'jobs' ? 'Derleme Başlat' : 'Bağlantı Ekle'}
+        {page === 'sources' ? 'Kaynak Ekle' : page === 'jobs' ? 'Taramayı Başlat' : 'Bağlantı Ekle'}
       </Button>}
     </header>
     <section className="filters" aria-label="Filtreler">
@@ -261,7 +281,10 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
       </div>
       {filtersOpen && <form id="filters" onSubmit={event => { event.preventDefault(); setQuery(filter.trim()) }}>
         {page === 'usage' && <Select aria-label="Derleme İşi" placeholder="Derleme İşi" value={selectedJob || undefined}
-          onChange={setSelectedJob} options={jobOptions.data?.items.map(row => ({ label: String(row.id), value: String(row.id) }))} />}
+          onChange={setSelectedJobId} options={usageJobs.map(row => ({
+            label: `${formatDateTime(String(row.created_at))} · ${jobStages[String(row.stage)] ?? row.stage} · ${String(row.id).slice(0, 8)}`,
+            value: String(row.id),
+          }))} />}
         <Input aria-label="Arama Metni" value={filter} onChange={event => setFilter(event.target.value)}
           allowClear placeholder={page === 'catalog' ? 'Nesne adı veya terim' : 'Kayıtlarda ara'} />
         <Button type="primary" htmlType="submit">Sorgula</Button>
@@ -277,12 +300,23 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
     </div>}
     {alert && <Alert type="error" title={alert} role="alert" />}
     {page === 'catalog' && list.data?.available === false && <Alert type="warning" title="Etkin bilgi paketi bulunamadı." role="status" />}
-    {page === 'usage' && !selectedJob && <Alert type="info" title="Model denemeleri için bir derleme işi seçin." />}
-    <DataGrid key={page} rows={rows} keys={titles[page]} loading={list.loading} onOpen={openRecord}
-      onClose={() => { setEventStream(null); setProofController(null); setProofs([]); setJobEvent(''); setActionError('') }}
+    {page === 'usage' && <section className="job-progress" aria-label="Embedding denemesi başlat">
+      <div className="job-progress-heading">
+        <p>Üç sentetik ODI mapping ile kurum modelinde vektör üretimini ve aramayı dene. Deneme iki model çağrısı yapar.</p>
+        <Button onClick={startPreview} loading={previewBusy}>Embedding’i Dene</Button>
+      </div>
+      {previewError && <Alert type="error" title={previewError} role="alert" />}
+    </section>}
+    {trackedJob && (page !== 'usage' || trackedJob.id === selectedJob) &&
+      <JobProgress key={`${trackedJob.id}:${trackedJob.last_event_id}`} job={trackedJob} onSettled={reset} />}
+    {page === 'usage' && previewSelected && <EmbeddingPreview key={selectedJob} job={selectedJob} revision={reload} />}
+    {page === 'usage' && usageJob && !previewSelected && list.data?.items.length === 0 && <Alert type="info"
+      title="Standart tarama kaynakları ayrıştırır ve kanıtları çıkarır. Bu akış embedding veya başka bir model çağrısı başlatmaz." />}
+    <DataGrid key={page} rows={rows} keys={titles[page]} loading={list.loading || (page === 'usage' && jobOptions.loading)}
+      emptyText={page === 'usage' ? usageEmpty : undefined} onOpen={openRecord}
+      onClose={() => { setProofController(null); setProofs([]); setActionError('') }}
       detailContent={() => <>
         {actionError && <Alert title={actionError} type="error" role="alert" />}
-        {jobEvent && <Alert title={jobEvent} type="info" role="status" />}
         {proofs.map(row => <div className="proof" key={String(row.evidence_id)}>
           <Semantic field="evidence" /><p>{String(row.relative_path)}</p><code>{String(row.excerpt)}</code>
         </div>)}
@@ -296,7 +330,8 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
     {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
     {page === 'settings' && <section className="model-settings"><h2>Model Profilleri</h2>
       <DataGrid rows={profileList.data?.items ?? []} keys={profiles} loading={profileList.loading} /></section>}
-    {dialog && <ActionDialog project={project} page={page} edit={editing} onClose={() => { setDialog(false); setEditing(undefined) }} refresh={reset} />}
+    {dialog && <ActionDialog project={project} page={page} edit={editing} onJobStarted={setTrackedJob}
+      onClose={() => { setDialog(false); setEditing(undefined) }} refresh={reset} />}
     {publish && <ActivationDialog record={publish} project={project} onClose={() => setPublish(undefined)}
       onDone={() => { setPublish(undefined); reset() }} />}
   </>
@@ -311,9 +346,7 @@ function Cortex() {
   const [page, setPage] = useState<Page>(locationPage)
   const [dark, setDark] = useState(false)
   const [project, setProject] = useState('')
-  const [showNew, setShowNew] = useState(false)
-  const [refresh, setRefresh] = useState(0)
-  const projects = useList('/projects', refresh)
+  const projects = useList('/projects', 0)
   const availableProject = projects.data?.items.find(row => row.id === project)?.id ?? projects.data?.items[0]?.id
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
   useEffect(() => {
@@ -333,7 +366,8 @@ function Cortex() {
           <div className="brand"><img src="/brand/innova-logo.svg" alt="İnnova" /><b>Cortex</b></div>
           <div className="top-tools">
             <Select aria-label="Proje Seç" virtual={false} value={availableProject ? String(availableProject) : undefined} onChange={setProject}
-              placeholder="Proje Seç" options={projects.data?.items.map(row => ({ label: String(row.display_name), value: String(row.id) }))} />
+              placeholder="Proje Seç" disabled={!projects.data?.items.length}
+              options={projects.data?.items.map(row => ({ label: String(row.display_name), value: String(row.id) }))} />
             <Button icon={dark ? <Sun size={18}/> : <Moon size={18}/>}
               aria-label={dark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'} onClick={() => setDark(!dark)} />
           </div>
@@ -343,10 +377,7 @@ function Cortex() {
         <main id="main">
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
             availableProject ? <Screen key={String(availableProject) + page} page={page} project={String(availableProject)} navigate={navigate} /> :
-              <><h1>Projeler ve Kaynaklar</h1><Alert type="info" title="Erişilebilir proje kaydı bulunamadı." />
-                <Button type="primary" icon={<Plus size={16}/>} onClick={() => setShowNew(true)}>Proje Ekle</Button></>}
-          {page === 'sources' && Boolean(availableProject) && <Button onClick={() => setShowNew(true)} icon={<Plus size={16}/>}>Proje Ekle</Button>}
-          {showNew && <ActionDialog page="project" project="" refresh={() => setRefresh(value => value + 1)} onClose={() => setShowNew(false)} />}
+              <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı." />}
         </main>
       </div>
     </AntApp>

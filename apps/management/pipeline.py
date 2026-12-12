@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from apps.management.bitbucket import Bitbucket
 from apps.management.cache import ParserCache
+from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.queue import _event, job_key
 from apps.management.registry import now, transaction, verify_project
 from apps.management.settings import resolve
@@ -146,12 +147,16 @@ def _acquire_snapshot(queue, root, lease, stopped):
         db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
                    (now(), intake["id"]))
     acquisitions = {}
-    for row in records:
+    for position, row in enumerate(records, 1):
         if stopped.is_set():
             return
+        details = {"source_number": position, "source_total": len(records), "source_kind": row["kind"]}
+        queue.progress(lease, "snapshot", "SOURCE_STARTED", task=intake["id"], details=details)
         revision, files = _acquire(root, row, profiles.get(row["id"]))
         _save_object(root / "snapshots", inventory_hash(files), canonical([asdict(item) for item in files]).encode())
         acquisitions[row["id"]] = revision, files
+        queue.progress(lease, "snapshot", "SOURCE_READY", task=intake["id"],
+                       details=details | {"file_count": len(files)})
     fingerprint = identity([(row["source_key"], row["resource_version"], row["component_id"], row["kind"],
                              bool(row["required_for_publish"])) for row in records])
     with transaction(queue.path) as db:
@@ -175,12 +180,21 @@ def _acquire_snapshot(queue, root, lease, stopped):
                    (snapshot, lease.owner, stamp, lease.job))
         db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,finished_at=? WHERE id=?",
                    (snapshot, stamp, intake["id"]))
-        _event(db, lease.job, "progress", stamp, intake["id"])
+        _event(db, lease.job, "progress", stamp, intake["id"], code="SNAPSHOT_READY")
 
 
 def worker_build(queue, root, lease, cancelled):
     with transaction(queue.path) as db:
         state = queue._owned(db, lease, queue._time())
+        preview = {row["task_key"]: dict(row) for row in db.execute(
+            "SELECT id,task_key,status FROM task WHERE job_id=? AND task_key IN (?,?)",
+            (lease.job, PREVIEW_TASK, QUERY_TASK),
+        )}
+        if preview:
+            project = db.execute("SELECT code FROM project WHERE id=?", (state["project_id"],)).fetchone()[0]
+    if preview:
+        run_preview(queue, lease, cancelled, project, preview)
+        return
     if state["source_snapshot_id"] is None:
         _acquire_snapshot(queue, root, lease, cancelled)
     if cancelled.is_set():
@@ -202,7 +216,9 @@ def worker_build(queue, root, lease, cancelled):
         ).fetchall()
     if prior:
         from apps.management.publication import validate_candidate
+        queue.progress(lease, "validate", "VALIDATION_STARTED")
         validate_candidate(root / "packages" / prior["package_id"], project, prior["manifest_sha256"])
+        queue.progress(lease, "package", "PACKAGE_READY")
         return
     if len(config) != 64 or not all(char in "0123456789abcdef" for char in config):
         raise ValueError("SNAPSHOT_POLICY_INVALID")
@@ -234,8 +250,10 @@ def worker_build(queue, root, lease, cancelled):
         cache = ParserCache(queue.path, root / "parser-cache", state["project_id"], dependencies)
     package = str(uuid4())
     destination = root / "packages" / package
+    progress_codes = {"parse": "PARSE_STARTED", "index": "INDEX_STARTED", "validate": "VALIDATION_STARTED"}
     manifest = build_package(destination, project, state["source_snapshot_id"], sources, package_id=package,
-                             expected_sources=set(plan["expected"]) | {source.key for source in sources}, cache=cache)
+                             expected_sources=set(plan["expected"]) | {source.key for source in sources}, cache=cache,
+                             on_stage=lambda stage: queue.progress(lease, stage, progress_codes[stage]))
     if cancelled.is_set():
         return
     manifest_hash = file_digest(destination / "manifest.json")
@@ -255,6 +273,6 @@ def worker_build(queue, root, lease, cancelled):
                     canonical({"sha256": manifest_hash}), timestamp, timestamp))
         db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,updated_by=?,updated_at=? WHERE id=?",
                    (lease.owner, timestamp, lease.job))
-        _event(db, lease.job, "progress", timestamp, task)
+        _event(db, lease.job, "progress", timestamp, task, code="PACKAGE_READY")
     if cache and manifest["coverage"]["blocking_issue_count"] == 0:
         cache.invalidate_missing()

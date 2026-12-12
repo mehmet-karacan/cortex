@@ -1,0 +1,180 @@
+{
+  "project": "sky",
+  "built_at": "2026-12-12T13:15:56.291701+00:00",
+  "package_id": "c5484c94-3409-4144-9a4d-15d5d328adaf",
+  "manifest_sha256": "de09b1557be15b6079b91f855c0741ed87e4358e9bcbf71be79d53ccf48be532",
+  "git_read_transport": "https_schannel_tls_verified",
+  "sources": {
+    "sky-db": {
+      "repo": "sky-db",
+      "git_revision": "b045b6486ec6e0379bfbf411f9086364654b951d",
+      "git_branch": "master",
+      "component_id": "db",
+      "kind": "ddl_export",
+      "upload_sha256": "2b3fc3e22ba8d464c46105a63db705ed37df1927ec9906583d8c73df1b01b3dd",
+      "included": {
+        ".sql": 2722,
+        ".json": 810
+      },
+      "excluded": {
+        "casefold_collision_files": 26,
+        "casefold_collision_groups": 13,
+        "casefold_collision_groups_with_different_bytes": 13
+      }
+    },
+    "sky-backend": {
+      "repo": "sky-microservis",
+      "git_revision": "1ab7f2304a90869bea4c28cdaec6756f98a9b8c8",
+      "git_branch": "master",
+      "component_id": "backend",
+      "kind": "document",
+      "upload_sha256": "b25c4142adfc097df2664b89fa2a92b19f2ef3714836c8b8645c3c2488efee06",
+      "included": {
+        ".java": 1449
+      },
+      "excluded": {
+        "backend_javascript_outside_selection": 4977
+      }
+    },
+    "sky-frontend": {
+      "repo": "sky-spring-ui",
+      "git_revision": "3b47d079f686168b194302aa3595440b5fa8ac72",
+      "git_branch": "master",
+      "component_id": "frontend",
+      "kind": "document",
+      "upload_sha256": "984f971077da88dd45ff60735b07cebd4e49cd9f9d4ea55ef709df58a48b8bde",
+      "included": {
+        ".js": 302,
+        ".tsx": 2,
+        ".ts": 2
+      },
+      "excluded": {
+        "environment_configuration": 2
+      }
+    }
+  },
+  "sky_db_local_checkout_preserved": true,
+  "build_status": "SUCCEEDED",
+  "compiler_version": "cortex-structural-v3",
+  "counts": {
+    "entity": 42770,
+    "relation": 39958,
+    "evidence": 42770,
+    "source_file": 5287
+  },
+  "stats_by_source": {
+    "sky-db": {
+      "exact_top1": 8,
+      "matching_source_evidence": 8,
+      "entities_by_kind_and_status": [
+        {
+          "kind": "column",
+          "status": "VERIFIED",
+          "count": 34092
+        },
+        {
+          "kind": "table",
+          "status": "VERIFIED",
+          "count": 1571
+        }
+      ],
+      "parse_status": {
+        "PARSED": 1233,
+        "PARTIAL": 1065,
+        "UNSUPPORTED": 1234
+      }
+    },
+    "sky-backend": {
+      "exact_top1": 8,
+      "matching_source_evidence": 8,
+      "entities_by_kind_and_status": [
+        {
+          "kind": "backend_class",
+          "status": "VERIFIED",
+          "count": 986
+        },
+        {
+          "kind": "backend_method",
+          "status": "VERIFIED",
+          "count": 5810
+        },
+        {
+          "kind": "endpoint",
+          "status": "VERIFIED",
+          "count": 56
+        }
+      ],
+      "parse_status": {
+        "PARSED": 940,
+        "PARTIAL": 44,
+        "UNSUPPORTED": 465
+      }
+    },
+    "sky-frontend": {
+      "exact_top1": 8,
+      "matching_source_evidence": 8,
+      "entities_by_kind_and_status": [
+        {
+          "kind": "frontend_component",
+          "status": "CANDIDATE",
+          "count": 6
+        },
+        {
+          "kind": "frontend_component",
+          "status": "VERIFIED",
+          "count": 249
+        }
+      ],
+      "parse_status": {
+        "PARSED": 56,
+        "PARTIAL": 162,
+        "UNSUPPORTED": 88
+      }
+    }
+  },
+  "verified_graph_edges_by_kind": {
+    "contains": 34092,
+    "declares": 5810,
+    "routes_to": 56
+  },
+  "coverage": {
+    "blocking_issue_count": 3,
+    "expected_source_keys": [
+      "sky-backend",
+      "sky-db",
+      "sky-frontend"
+    ],
+    "known_limitations": [
+      "DEPENDENCY_SCHEMA_UNSUPPORTED",
+      "DEPENDENCY_TARGET_UNRESOLVED",
+      "JAVA_SIGNATURE_UNRESOLVED",
+      "ORACLE_CONSTRAINT_STATE_UNSUPPORTED",
+      "ORACLE_STATEMENT_UNSUPPORTED",
+      "ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED",
+      "ORACLE_SYNTAX_UNSUPPORTED",
+      "REFERENCE_UNRESOLVED",
+      "SECRET_EXCLUDED",
+      "SPRING_ROUTE_UNRESOLVED",
+      "WEB_DYNAMIC_HTTP_UNRESOLVED",
+      "WEB_ROUTE_BINDING_UNRESOLVED"
+    ],
+    "policy_id": "required-sources-v1",
+    "unresolved_count": 9354
+  },
+  "checks": {
+    "gpu_sky_package_denied": 403,
+    "sky_gpu_sources_denied": 403,
+    "gpu_sky_sources_denied": 403,
+    "sky_coverage_approval_denied": 422,
+    "runtime_wrong_project_denied_both_ways": true,
+    "catalog_without_proof_scope_denied": true,
+    "backend_route_with_evidence": true,
+    "frontend_same_name_declarations_with_distinct_evidence": true
+  },
+  "sample_type": "deterministic_exact_structural",
+  "odi": "NOT_PROVIDED",
+  "approval_allowed": false,
+  "activation_allowed": false,
+  "model_used": false,
+  "elapsed_seconds": 48.25
+}
