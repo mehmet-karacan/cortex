@@ -1,0 +1,123 @@
+"""GPU ODI adayındaki fiziksel ilişkileri ham export kimlikleriyle karşılaştırır."""
+
+import argparse
+import json
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from defusedxml.ElementTree import iterparse
+
+from apps.management.publication import validate_candidate
+from packages.compiler.build import Source, build_package
+from packages.compiler.ingest import Limits, import_file
+from packages.knowledge import file_digest, open_package
+from packages.knowledge.catalog import Catalog
+
+
+IDS = dict(SnpModel="IMod", SnpTable="ITable", SnpCol="ICol", SnpContext="IContext", SnpLschema="ILschema",
+           SnpPschema="IPschema", SnpPop="IPop", SnpSourceTab="ISourceTab", SnpDataSet="IDataSet", SnpPopCol="IPopCol",
+           SnpMapExpr="IMapExpr", SnpMapExprRef="IMapExprRef", SnpMapAttr="IMapAttr", SnpMapRef="IMapRef",
+           SnpMapConn="IMapConn", SnpMapCp="IMapCp", SnpMapComp="IMapComp", SnpPhyNode="IPhyNode",
+           SnpExecUnit="IExecUnit", SnpDeploySpec="IDeploySpec")
+FIELDS = set(IDS.values()) | {"IConnect", "LschemaName", "SchemaName", "TechIntName", "ResName", "ContextCode", "OptCtxCode",
+                            "IOwnerMapping", "IRefId", "IOwnerMapComp", "IOwnerMapCp", "IOwnerMapExpr", "IOwnerMapAttr",
+                            "IRefMapAttr", "IStartMapCp", "IEndMapCp", "IOwnerDs", "ITxtMap", "AdapterIntfType"}
+SCOPES = ("catalog:read", "catalog:source.read")
+
+
+def _index(path):
+    records = {}
+    with path.open("rb") as stream:
+        for _, node in iterparse(stream, forbid_dtd=True, forbid_entities=True, forbid_external=True):
+            if node.tag != "Object":
+                continue
+            kind = node.get("class", "").rsplit(".", 1)[-1]
+            if kind in IDS or kind in {"SnpPschemaCont", "SnpPopMapping"}:
+                row = {field.get("name"): (field.text or "").strip() for field in node.findall("Field")
+                       if field.get("name") in FIELDS}
+                names = (("IContext", "ILschema") if kind == "SnpPschemaCont" else
+                         ("IPopCol", "IDataSet") if kind == "SnpPopMapping" else (IDS[kind],))
+                values = tuple(row.get(name) for name in names)
+                if all(values):
+                    key = (kind, *values)
+                    if key in records:
+                        raise ValueError("ODI_ACCEPTANCE_DUPLICATE")
+                    records[key] = row
+            node.clear()
+    return records
+
+
+def _require(condition, code):
+    if not condition:
+        raise ValueError(code)
+
+
+def audit(database, manifest, original):
+    counts = Counter()
+    for name, data, identifier in database.execute("SELECT qualified_name,properties_json,id FROM entity WHERE kind='odi_physical_datastore'"):
+        row = json.loads(data)
+        ctx, schema, table = (row[field] for field in ("context_id", "physical_schema_id", "datastore_id"))
+        source = original["SnpTable", table]
+        model = original["SnpModel", source["IMod"]]
+        logical, = [key[1] for key, fields in original.items() if key[0] == "SnpLschema" and fields.get("LschemaName") == model["LschemaName"]]
+        _require(original["SnpPschemaCont", ctx, logical]["IPschema"] == schema and model["TechIntName"] == "ORACLE",
+                 "ODI_PHYSICAL_BINDING_MISMATCH")
+        _require(name == f"physical_table.{ctx}.{schema}.{table}", "ODI_PHYSICAL_KEY_MISMATCH")
+        counts["physical_datastores"] += 1
+        sample = identifier
+    query = ("SELECT a.qualified_name,b.qualified_name,e.locator_json FROM relation r JOIN entity a ON a.id=r.from_entity_id "
+             "JOIN entity b ON b.id=r.to_entity_id JOIN relation_evidence re ON re.relation_id=r.id "
+             "JOIN evidence e ON e.id=re.evidence_id WHERE a.kind='odi_physical_column' AND b.kind='odi_physical_column' "
+             "AND r.kind='transforms_to' AND r.verification_status='VERIFIED'")
+    for origin, target, proof in database.execute(query):
+        _, ctx1, _, src_table, src_col = origin.split(".")
+        _, ctx2, _, dst_table, dst_col = target.split(".")
+        stored = json.loads(proof)
+        _require(ctx1 == ctx2 and original["SnpCol", src_col]["ITable"] == src_table
+                 and original["SnpCol", dst_col]["ITable"] == dst_table, "ODI_COLUMN_BINDING_MISMATCH")
+        kind = stored["xml_class"]
+        source = original[kind, *stored["native_key"]]
+        if kind == "SnpMapExprRef":
+            expression = original["SnpMapExpr", source["IOwnerMapExpr"]]
+            for attribute, column in ((source["IRefMapAttr"], src_col), (expression["IOwnerMapAttr"], dst_col)):
+                native = original["SnpMapAttr", attribute]["IMapRef"]
+                _require(original["SnpMapRef", native]["IRefId"] == column, "ODI_12C_NATIVE_ATTRIBUTE_MISMATCH")
+        else:
+            output = original["SnpPopCol", source["IPopCol"]] if kind == "SnpPopMapping" else source
+            _require(output["ICol"] == dst_col, "ODI_11G_NATIVE_ATTRIBUTE_MISMATCH")
+        counts["physical_column_proofs"] += 1
+    _require(counts["physical_datastores"] and counts["physical_column_proofs"], "ODI_EMPTY_LINEAGE")
+    allowed = Catalog(manifest, database, SCOPES)
+    _require(allowed.entity(sample) is not None, "ODI_VISIBLE_LINEAGE_MISSING")
+    denied = Catalog(manifest, database, SCOPES[:1])
+    _require(denied.entity(sample) is None, "ODI_LINEAGE_VISIBILITY_MISMATCH")
+    counts.update(dict(database.execute("SELECT 'verified_'||kind,count(*) FROM relation WHERE verification_status='VERIFIED' "
+                                        "AND kind IN ('reads_physical','writes_physical','transforms_to','feeds_expression','uses_expression',"
+                                        "'used_in_condition') GROUP BY kind")))
+    return dict(counts)
+
+
+def verify(path):
+    original = _index(path)
+    with path.open("rb") as stream:
+        member = import_file(stream, "export.xml", Limits(file=64 * 1024**2), kind="odi_export")
+    with TemporaryDirectory(prefix="cortex-odi-lineage-") as directory:
+        output = Path(directory) / "candidate"
+        source = Source("gpu-odi", "odi_export", "odi", member.sha256, (member,), SCOPES)
+        build_package(output, "gpu", "gpu-odi-lineage", (source,))
+        manifest = validate_candidate(output, "gpu", file_digest(output / "manifest.json"))
+        _, database = open_package(output, "gpu")
+        with closing(database):
+            counts = audit(database, manifest, original)
+            parser = database.execute("SELECT parser_id FROM source_file").fetchone()[0]
+        return dict(input_sha256=member.sha256, profile=parser, counts=counts, coverage=manifest["coverage"],
+                    qualified_scope="local_export_topology", package_validated=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exports", nargs="+", type=Path)
+    args = parser.parse_args()
+    print(json.dumps([verify(path) for path in args.exports], indent=2, ensure_ascii=False))

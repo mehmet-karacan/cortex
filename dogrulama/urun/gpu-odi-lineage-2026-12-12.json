@@ -1,0 +1,57 @@
+[
+  {
+    "input_sha256": "b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e",
+    "profile": "odi-11g-v3",
+    "counts": {
+      "physical_datastores": 165,
+      "physical_column_proofs": 1503,
+      "verified_reads_physical": 275,
+      "verified_transforms_to": 2703,
+      "verified_used_in_condition": 546,
+      "verified_writes_physical": 131
+    },
+    "coverage": {
+      "blocking_issue_count": 1,
+      "expected_source_keys": [
+        "gpu-odi"
+      ],
+      "known_limitations": [
+        "ODI_EXPRESSION_LINEAGE_UNRESOLVED",
+        "ODI_PHYSICAL_LINEAGE_UNRESOLVED",
+        "ODI_REFERENCES_UNRESOLVED"
+      ],
+      "policy_id": "required-sources-v1",
+      "unresolved_count": 3
+    },
+    "qualified_scope": "local_export_topology",
+    "package_validated": true
+  },
+  {
+    "input_sha256": "a29eee08d76d248748a6b4736f620d43cbdf8eeafdbc4d7cf241d2a3a6eaf5c7",
+    "profile": "odi-12c-v3",
+    "counts": {
+      "physical_datastores": 38,
+      "physical_column_proofs": 200,
+      "verified_feeds_expression": 321,
+      "verified_reads_physical": 22,
+      "verified_transforms_to": 500,
+      "verified_uses_expression": 401,
+      "verified_writes_physical": 21
+    },
+    "coverage": {
+      "blocking_issue_count": 1,
+      "expected_source_keys": [
+        "gpu-odi"
+      ],
+      "known_limitations": [
+        "ODI_EXPRESSION_LINEAGE_UNRESOLVED",
+        "ODI_PHYSICAL_LINEAGE_UNRESOLVED",
+        "ODI_REFERENCES_UNRESOLVED"
+      ],
+      "policy_id": "required-sources-v1",
+      "unresolved_count": 3
+    },
+    "qualified_scope": "local_export_topology",
+    "package_validated": true
+  }
+]

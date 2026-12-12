@@ -71,6 +71,15 @@ Tam model pilotu için Yönetim worker bütçesini ve `CORTEX_BUILD_EMBEDDING_EN
 
 PDF ayrıştırıcısı metin katmanını sayfa konumuyla kaydeder. Görüntü tabanlı dosyalarda metin bulunamazsa bu durum kaynağa yazılır. Kütüphane yalnız Yönetim bağımlılıklarında bulunur. [pypdf okuma sınırları](https://pypdf.readthedocs.io/en/stable/user/security.html)
 
+## GPU ODI ve PL/SQL devam kabulü
+
+| GPU export profili | Fiziksel veri deposu | Fiziksel okuma | Fiziksel yazma | Fiziksel kolon ilişki kanıtı |
+|---|---:|---:|---:|---:|
+| 11g | 165 | 275 | 131 | 1.503 |
+| 12c | 38 | 22 | 21 | 200 |
+
+Fiziksel veri deposu kimliği modelin mantıksal şemasını, verilen bağlamı ve o bağlamdaki fiziksel şema kaydını kullanır. 11g kolonları aynı dataset içindeki kaynak alias ve kolon kimliğiyle çözülür. 12c’de connector yönü, mapping sahipliği, native attribute ve fiziksel dağıtım tanımı birlikte denetlenir. Belirsiz ifadeler ve eksik bağlam bağları kapsam açığı olarak kalır. Kayıtlar yerel export topolojisini kanıtlar. Fiziksel Oracle sunucusu ile ayrı DDL arşivinin aynı kurulum olduğu, kurum metadatası olmadan çıkarılmaz. [Gerçek GPU koşumu](../dogrulama/urun/gpu-odi-lineage-2026-12-12.json), [Oracle ODI topoloji belgeleri](https://docs.oracle.com/middleware/122126/odi/develop/GUID-41F2F7CB-E092-48E0-BFA2-C811B3C8538E.htm)
+
 ## Yeniden çalıştırma
 
 GPU ODI yapısal kabulünü tekrarlamak için `$OdiExport` değişkenini yetkili yerel 11g export yoluna ayarlayın. Betik ham kayıtlarla geçici paketi karşılaştırır ve toplu sonuçları yazdırır.

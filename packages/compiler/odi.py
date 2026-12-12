@@ -12,10 +12,12 @@ from sqlglot.errors import SqlglotError
 
 from packages.compiler.ingest import SIGNATURE
 from packages.compiler.model import Analysis, Entity, Proof, Reference
+from packages.compiler.odi_lineage import add_lineage
 
 
 SPECS = {
     "SnpTable": (("ITable",), "odi_datastore", "TableName"),
+    "SnpModel": (("IMod",), "odi_model", "ModName"),
     "SnpCol": (("ICol",), "odi_column", "ColName"),
     "SnpPop": (("IPop",), "odi_mapping", "PopName"),
     "SnpPackage": (("IPackage",), "odi_package", "PackName"),
@@ -28,6 +30,7 @@ SPECS = {
     "SnpSourceTab": (("ISourceTab",), None, None),
     "SnpPopCol": (("IPopCol",), None, None),
     "SnpPopMapping": (("IPopCol", "IDataSet"), None, None),
+    "SnpPopClause": (("IPopClause",), "odi_clause", None),
     "SnpTxtHeader": (("ITxt",), None, None),
     "SnpJoin": (("IJoin",), None, None),
     "SnpJoinCol": (("IJoin", "Pos"), None, None),
@@ -49,14 +52,28 @@ SPECS_12 = SPECS | {
     "SnpMapConn": (("IMapConn",), "odi_connector", "Name"),
     "SnpMapAttr": (("IMapAttr",), "odi_mapping_attribute", "Name"),
     "SnpMapExpr": (("IMapExpr",), "odi_expression", None),
+    "SnpMapRef": (("IMapRef",), None, None),
+    "SnpMapExprRef": (("IMapExprRef",), None, None),
+    "SnpDeploySpec": (("IDeploySpec",), "odi_deployment_spec", "Name"),
+    "SnpExecUnit": (("IExecUnit",), "odi_execution_unit", "Name"),
+    "SnpPhyNode": (("IPhyNode",), "odi_physical_node", "Name"),
+    "SnpPhyExpr": (("IPhyExpr",), None, None),
 }
 LEGACY_ONLY = {"SnpPop", "SnpSourceTab", "SnpDataSet", "SnpPopCol", "SnpPopMapping"}
 NUMBERS = {"ITable", "IDataSet", "IPop", "IPackage", "ScenNo", "OkNextStep", "KoNextStep",
            "ICol", "IPopCol", "ISourceTab", "ITxtMap", "ITableFk", "ITablePk", "IColFk", "IColPk",
            "IConnect", "IContext", "ILschema", "IPschema", "IAgent", "ILagent", "ITrt", "DefITxt", "ColITxt",
-           "IOwnerMapping", "IOwnerMapComp", "IOwnerMapCp", "IStartMapCp", "IEndMapCp", "IOwnerMapAttr"}
+           "IOwnerMapping", "IOwnerMapComp", "IOwnerMapCp", "IStartMapCp", "IEndMapCp", "IOwnerMapAttr",
+           "IMod", "ISrcSet", "ITable1", "ITable2", "ITxtSql", "IMapRef", "IRefId", "IOwnerMapExpr", "IRefMapAttr",
+           "IScopingMapCp", "IExecUnit", "IOwnerDs", "ILschemaRef", "IMapComp", "IMapCp", "IMapExpr", "IOwnerPhyNode"}
 NUMERIC = re.compile(r"[0-9]{1,18}")
 TEXT_FIELDS = {"SnpTxtHeader": "Txt", "SnpMapExpr": "Txt"}
+LINEAGE_FIELDS = {
+    "SnpTable": {"ResName"}, "SnpModel": {"LschemaName", "TechIntName"}, "SnpContext": {"ContextCode"},
+    "SnpPop": {"OptCtxCode", "LschemaName"}, "SnpSourceTab": {"SrcTabAlias", "LschemaName"},
+    "SnpPopClause": {"ClauseType"}, "SnpMapRef": {"AdapterName", "AdapterIntfType"}, "SnpMapComp": {"TypeName"},
+    "SnpMapCp": {"Direction"},
+}
 logging.getLogger("sqlglot").disabled = True
 
 
@@ -117,7 +134,8 @@ def _collect(source):
         if kind in specs:
             keys, _role, label_field = specs[kind]
             fields = {}
-            selected = set(keys) | NUMBERS | ({label_field} if label_field else set())
+            labels = LINEAGE_FIELDS.get(kind, set()) | ({label_field} if label_field else set())
+            selected = set(keys) | NUMBERS | labels
             text_field = TEXT_FIELDS.get(kind)
             for field in node.findall("Field"):
                 name = field.get("name")
@@ -127,7 +145,7 @@ def _collect(source):
                     text = (field.text or "").strip()
                     if NUMERIC.fullmatch(text):
                         fields[name] = str(int(text))
-                    elif name == label_field and len(text) <= 256 and text.isprintable() and not SIGNATURE.search(text):
+                    elif name in labels and len(text) <= 256 and text.isprintable() and not SIGNATURE.search(text):
                         fields[name] = text
             identity = tuple(fields.get(key, "") for key in keys)
             if all(identity):
@@ -158,7 +176,7 @@ def analyze_stream(source):
         result.gaps.append("ODI_DUPLICATE_IDENTITIES")
     entities = {}
     specs = SPECS_12 if profile == "12c" else SPECS
-    result.parser = f"odi-{profile}-v2"
+    result.parser = f"odi-{profile}-v3"
 
     def proof(key, excerpt, field=None):
         locator = {"xml_class": key[0], "native_key": list(key[1:])}
@@ -230,12 +248,14 @@ def analyze_stream(source):
         elif profile == "12c" and kind == "SnpMapAttr":
             link(key, ("SnpMapCp", fields.get("IOwnerMapCp")), key, "contains", "IOwnerMapCp")
         elif profile == "12c" and kind == "SnpMapExpr" and fields.get("IOwnerMapAttr") not in {None, "0"}:
-            link(key, ("SnpMapAttr", fields["IOwnerMapAttr"]), key, "maps_to", "IOwnerMapAttr")
+            link(key, key, ("SnpMapAttr", fields["IOwnerMapAttr"]), "maps_to", "IOwnerMapAttr")
         elif profile == "12c" and kind == "SnpMapConn":
             owner = fields.get("IOwnerMapping")
             start, end = (("SnpMapCp", fields.get(field)) for field in ("IStartMapCp", "IEndMapCp"))
             parents = [records.get(("SnpMapComp", records.get(port, {}).get("IOwnerMapComp")), {}) for port in (start, end)]
-            if owner and all(parent.get("IOwnerMapping") == owner for parent in parents):
+            if (owner and all(parent.get("IOwnerMapping") == owner for parent in parents)
+                and records.get(start, {}).get("Direction") in {None, "O"}
+                and records.get(end, {}).get("Direction") in {None, "I"}):
                 link(key, start, end, "maps_to", "IStartMapCp/IEndMapCp")
                 link(key, ("SnpMapping", owner), key, "contains", "IOwnerMapping")
             else:
@@ -268,10 +288,7 @@ def analyze_stream(source):
         result.gaps.append("ODI_LAYOUT_UNSUPPORTED")
     if counters["unresolved"]:
         result.gaps.append("ODI_REFERENCES_UNRESOLVED")
-    if any(key[0] == "SnpPopMapping" for key in records):
-        result.gaps.append("ODI_EXPRESSION_LINEAGE_UNRESOLVED")
-    if profile == "12c":
-        result.gaps.append("ODI_12C_PHYSICAL_LINEAGE_UNRESOLVED")
+    add_lineage(profile, records, entities, result, counters)
     return result, counters
 
 

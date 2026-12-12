@@ -78,9 +78,72 @@ class OdiTests(unittest.TestCase):
         sanitized = sanitize_odi(raw)
         self.assertNotIn("hidden-literal", sanitized)
         result = analyze_odi(sanitized)
-        self.assertEqual(result.parser, "odi-12c-v2")
+        self.assertEqual(result.parser, "odi-12c-v3")
         self.assertEqual(len([link for link in result.relations if link.origin == ("odi_connector_port", "SnpMapCp.30")]), 1)
         self.assertIn("ODI_REFERENCES_UNRESOLVED", result.gaps)
         expression = next(entity.proof.excerpt for entity in result.entities if entity.kind == "odi_expression")
         self.assertIn("SOURCE.KEY", expression)
         self.assertIn("?", expression)
+
+    def test_11g_physical_column_lineage_needs_mapping_context(self):
+        tagged = object_xml
+        rows = [tagged("SnpContext", IContext=1, ContextCode="DEV"),
+                tagged("SnpLschema", ILschema=2, LschemaName="LOGICAL"),
+                tagged("SnpConnect", IConnect=3, ConName="SERVER", Pass="excluded-password"),
+                tagged("SnpPschema", IPschema=4, IConnect=3, SchemaName="APP"),
+                tagged("SnpPschemaCont", IContext=1, ILschema=2, IPschema=4),
+                tagged("SnpModel", IMod=5, ModName="MODEL", LschemaName="LOGICAL", TechIntName="ORACLE"),
+                tagged("SnpTable", ITable=6, IMod=5, ResName="T_IN", TableName="INPUT"),
+                tagged("SnpTable", ITable=7, IMod=5, ResName="T_OUT", TableName="OUTPUT"),
+                tagged("SnpCol", ICol=8, ITable=6, ColName="ID"), tagged("SnpCol", ICol=9, ITable=7, ColName="ID"),
+                tagged("SnpPop", IPop=10, ITable=7, OptCtxCode="DEV", LschemaName="LOGICAL"),
+                tagged("SnpDataSet", IDataSet=11, IPop=10),
+                tagged("SnpSourceTab", ISourceTab=12, IDataSet=11, ITable=6, SrcTabAlias="SRC", LschemaName="LOGICAL"),
+                tagged("SnpPopCol", IPopCol=13, IPop=10, ICol=9),
+                tagged("SnpPopMapping", IPopCol=13, IDataSet=11, ISourceTab=12, ITxtMap=14),
+                tagged("SnpTxtHeader", ITxt=14, Txt="NVL(SRC.ID, 'secret-literal')")]
+        for context, expected in (("DEV", True), ("OTHER", False)):
+            with self.subTest(context=context):
+                xml = ("<Root>" + "".join(rows).replace('name="OptCtxCode">DEV', f'name="OptCtxCode">{context}') + "</Root>")
+                sanitized = sanitize_odi(xml.encode())
+                self.assertNotIn("excluded-password", sanitized)
+                self.assertNotIn("secret-literal", sanitized)
+                result = analyze_odi(sanitized)
+                self.assertTrue(any(r.origin == ("odi_column", "SnpCol.8") and r.target == ("odi_column", "SnpCol.9")
+                                    for r in result.relations))
+                self.assertEqual(any(r.origin[0] == r.target[0] == "odi_physical_column" for r in result.relations), expected)
+
+    def test_12c_expression_checks_datastore_owner_and_deployment(self):
+        rows = ['<Admin RepositoryVersion="05.02.02.09" OdiVersion="12.2.1"/>']
+        objects = [
+            ("SnpContext", {"IContext": 1}), ("SnpConnect", {"IConnect": 2}),
+            ("SnpLschema", {"ILschema": 3, "LschemaName": "LOGICAL"}),
+            ("SnpPschema", {"IPschema": 4, "IConnect": 2, "SchemaName": "APP"}),
+            ("SnpPschemaCont", {"IContext": 1, "ILschema": 3, "IPschema": 4}),
+            ("SnpModel", {"IMod": 5, "LschemaName": "LOGICAL", "TechIntName": "ORACLE"}),
+            ("SnpMapping", {"IMapping": 6}), ("SnpMapping", {"IMapping": 99}),
+            ("SnpDeploySpec", {"IDeploySpec": 7, "IOwnerMapping": 6, "IMapRef": 8}),
+            ("SnpExecUnit", {"IExecUnit": 9, "IOwnerDs": 7, "ILschemaRef": 10}),
+        ]
+        for key, target, kind in [(8, 1, "IContext"), (10, 3, "ILogicalSchema"),
+                                  (11, 21, "IDataStore"), (12, 22, "IDataStore"),
+                                  (13, 23, "IColumn"), (14, 24, "IColumn")]:
+            objects.append(("SnpMapRef", {"IMapRef": key, "IRefId": target, "IOwnerMapping": 6,
+                                          "AdapterName": "ODI", "AdapterIntfType": kind}))
+        for table, column, reference, attr_ref, component, port, attribute in ((21, 23, 11, 13, 31, 41, 51), (22, 24, 12, 14, 32, 42, 52)):
+            objects.extend([("SnpTable", {"ITable": table, "IMod": 5, "ResName": f"T{table}"}),
+                            ("SnpCol", {"ICol": column, "ITable": table, "ColName": "ID"}),
+                            ("SnpMapComp", {"IMapComp": component, "IOwnerMapping": 6, "IMapRef": reference, "TypeName": "DATASTORE"}),
+                            ("SnpMapCp", {"IMapCp": port, "IOwnerMapComp": component}),
+                            ("SnpMapAttr", {"IMapAttr": attribute, "IOwnerMapCp": port, "IMapRef": attr_ref}),
+                            ("SnpPhyNode", {"IPhyNode": component, "IMapCp": port, "IMapComp": component, "IExecUnit": 9, "IOwnerDs": 7})])
+        objects.extend([("SnpMapConn", {"IMapConn": 61, "IStartMapCp": 41, "IEndMapCp": 42, "IOwnerMapping": 6}),
+                        ("SnpMapExpr", {"IMapExpr": 62, "IOwnerMapAttr": 52, "Txt": "SOURCE.ID"}),
+                        ("SnpMapExprRef", {"IMapExprRef": 63, "IOwnerMapExpr": 62, "IRefMapAttr": 51})])
+        rows.extend(object_xml(kind, **fields) for kind, fields in objects)
+        well_formed = "<Root>" + "".join(rows) + "</Root>"
+        wrong = well_formed.replace('name="IRefId">24', 'name="IRefId">23')
+        for xml, expected in ((well_formed, 1), (wrong, 0)):
+            result = analyze_odi(sanitize_odi(xml.encode()))
+            physical = [edge for edge in result.relations if edge.kind == "transforms_to" and edge.origin[0] == "odi_physical_column"]
+            self.assertEqual(len(physical), expected)
