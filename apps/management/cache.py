@@ -12,6 +12,10 @@ from packages.compiler.model import Analysis, Entity, Proof, Reference, canonica
 from packages.contracts import parse_json
 
 
+PREVIOUS_PARSER_COMPILER = "cortex-structural-v8"
+CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"}
+
+
 class ParserCache:
     def __init__(self, database, directory: Path, project_id, dependencies_fingerprint):
         self.database = database
@@ -24,7 +28,8 @@ class ParserCache:
     @staticmethod
     def _load(data):
         def entity(item):
-            return Entity(**(item | {"proof": Proof(**item["proof"])}))
+            return Entity(**(item | {"proof": Proof(**item["proof"]),
+                                     "context_proofs": tuple(Proof(**row) for row in item.get("context_proofs", ()))}))
 
         def reference(item):
             return Reference(**(item | {"proof": Proof(**item["proof"]),
@@ -35,7 +40,9 @@ class ParserCache:
     def analyze(self, source, file, analyze_file):
         if file.text is None:
             return analyze_file(file, source.kind)
-        dependency = identity(COMPILER, POLICY, REDACTION, self.dependencies_fingerprint,
+        # Diğer adaptörlerin 02B cache kimliği aynı kalır.
+        compiler = COMPILER if Path(file.path).suffix.lower() in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
+        dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))
         self.used.add(key)

@@ -8,6 +8,7 @@ from apps.management.analysis_claims import (
     CLAIM_FIELDS, CONTRACT_RELATION, ClaimContract, RelationCandidates, ReviewContract,
     parse_claims, parse_reviews, publish_claims,
 )
+from apps.management.analysis_engine import analysis_targets
 from apps.management.models import ModelFault
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import Limits, inspect
@@ -67,6 +68,16 @@ def proofs(database, identifiers):
 
 
 class ClaimProtocolTests(unittest.TestCase):
+    def test_source_signals_preserve_unit_evidence_and_exact_edge_scope(self):
+        batch = {"units": [{"id": "U1", "entities": ["N1"], "evidence_ids": ["E1", "E2"]}],
+                 "evidence": {"E1": {"code": "if count >= 5"}, "E2": {"code_from": "E1"}},
+                 "links": [{"origin": "N1", "target": "N2", "kind": "reads", "evidence_ids": ["E2"],
+                            "target_evidence_ids": ["E3"]},
+                           {"origin": "N4", "target": "N2", "kind": "reads", "evidence_ids": ["E1"]}]}
+        self.assertEqual(analysis_targets(batch), [{"unit_id": "U1", "conditions": ["E1", "E2"], "transformations": [],
+                                                    "links": [{"origin": "N1", "target": "N2", "kind": "reads",
+                                                               "evidence": ["E2"], "target_evidence": []}]}])
+
     def setUp(self):
         self.checksum = "1" * 64
         self.batch = {

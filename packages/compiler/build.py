@@ -19,7 +19,7 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v8"
+COMPILER = "cortex-structural-v9"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -188,6 +188,9 @@ def _compile_source(database, project, source, analyze_file, cache):
                  canonical(record.properties), record.state),
             )
             database.execute("INSERT INTO entity_evidence VALUES (?,?,'definition')", (record_id, evidence))
+            for context in record.context_proofs:
+                context_id = _proof(database, file_id, path, context, source.scopes, "PARSER")
+                database.execute("INSERT OR IGNORE INTO entity_evidence VALUES (?,?,'context')", (record_id, context_id))
             chunk = database.execute(
                 "INSERT INTO chunk (entity_id,visibility_scope,chunk_key,title,body,content_hash,verification_status) "
                 "VALUES (?,?,?,?,?,?,?)",
@@ -354,7 +357,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v6",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v7",
                        "prompt_version": enrichment.get("prompt_version", "none"),
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": vectors or {"enabled": False, "provider": None, "model_id": None, "model_revision": None,

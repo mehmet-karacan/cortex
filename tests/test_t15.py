@@ -4,10 +4,12 @@ import unittest
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
-from apps.management.cache import ParserCache
+from apps.management.cache import PREVIOUS_PARSER_COMPILER, ParserCache
 from apps.management.registry import new_project, transaction
 from packages.compiler.build import analyze, build_package
+from packages.compiler.ingest import Limits, inspect
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
 from packages.knowledge.vectors import EmbeddingProfile
@@ -15,6 +17,39 @@ from tests.test_t08 import ddl_source
 
 
 class CacheTests(unittest.TestCase):
+    def test_context_proof_parser_revision_invalidates_only_changed_adapters(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dbpath = root / "management.sqlite"
+            create_database(dbpath, "management")
+            with transaction(dbpath) as db:
+                project = new_project(db, "gpu", "GPU", "fixture", {"gpu"})
+            source = ddl_source("CREATE PROCEDURE APP.P IS BEGIN EXECUTE IMMEDIATE stmt; END;")
+            sql = source.files[0]
+            java = inspect("Sample.java", b"import expected.Type; class Sample {}", Limits())
+            document = inspect("readme.md", b"# Scope\n\nDescribe the contract.", Limits())
+
+            def previous(file, kind):
+                parsed = analyze(file, kind)
+                parsed.entities[:] = [replace(entity, context_proofs=()) for entity in parsed.entities]
+                return parsed
+
+            with patch("apps.management.cache.COMPILER", PREVIOUS_PARSER_COMPILER):
+                stale = ParserCache(dbpath, root / "cache", project, "version1")
+                for file in (sql, java, document):
+                    stale.analyze(source, file, previous)
+
+            current = ParserCache(dbpath, root / "cache", project, "version1")
+            for file in (sql, java):
+                parsed = current.analyze(source, file, analyze)
+                self.assertTrue(parsed.entities[0].context_proofs)
+            self.assertEqual(current.hits, 0)
+            current.analyze(source, document, analyze)
+            self.assertEqual(current.hits, 1)
+            reloaded = current.analyze(source, java, analyze)
+            self.assertEqual(current.hits, 2)
+            self.assertEqual(reloaded.entities[0].context_proofs[0].locator["context_kind"], "java_explicit_imports")
+
     def test_current_snapshot_matches_full_build_and_drops_all_deleted_derivatives(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

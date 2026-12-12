@@ -436,10 +436,31 @@ def _statement_end(tokens, start):
                  if tokens[index].token_type == TokenType.SEMICOLON), len(tokens))
 
 
+IMMEDIATE_KEYWORD = re.compile(r"\s*(?P<keyword>IMMEDIATE)\b", re.IGNORECASE | re.ASCII)
+
+
 class _PlsqlScope:
     def __init__(self, text, tokens, result, part):
         self.text, self.tokens, self.result, self.part = text, tokens, result, part
         self.breaks = [match.end() for match in re.finditer(r"\r\n?|\n", text)]
+        self.dynamic = defaultdict(list)
+
+    def dynamic_site(self, index, owner):
+        token = self.tokens[index]
+        start = token.end + 1
+        # Oracle komut tokenlayıcısı kalan satırı tek STRING olarak verir. Yalnız sabit başlık okunur.
+        if not (match := IMMEDIATE_KEYWORD.match(self.text, start, start + 128)):
+            return
+        proofs = self.dynamic[owner.key]
+        if len(proofs) >= 64:
+            self.result.gaps.append("ORACLE_DYNAMIC_SITE_LIMIT")
+            return
+        line_end = bisect_right(self.breaks, match.start("keyword")) + 1
+        proof = Proof({"line_start": token.line, "line_end": line_end,
+                       "context_kind": "oracle_dynamic_sql"},
+                      "Dinamik SQL hedefi statik olarak çözülemedi.")
+        if proof not in proofs:
+            proofs.append(proof)
 
     def member(self, mark, parent, nesting):
         tokens, result = self.tokens, self.result
@@ -553,6 +574,7 @@ class _PlsqlScope:
                 continue
             if word == "EXECUTE":
                 self.result.gaps.append("ORACLE_DYNAMIC_SQL_UNRESOLVED")
+                self.dynamic_site(index, owner)
             if word == "BEGIN":
                 declaring = False
                 frames.append("BEGIN")
@@ -631,7 +653,8 @@ def _plsql_unit(text, tokens, start, kind):
     if opening == len(tokens) or _word(tokens[opening]) not in {"AS", "IS", "BEGIN"}:
         return Analysis(result.parser, gaps=["ORACLE_ROUTINE_BODY_UNRESOLVED"])
     cursor = opening if _word(tokens[opening]) == "BEGIN" else opening + 1
-    end, closed = _PlsqlScope(text, tokens, result, part).region(cursor, root, True, 0)
+    scopes = _PlsqlScope(text, tokens, result, part)
+    end, closed = scopes.region(cursor, root, True, 0)
     if not closed:
         _unbound_scope(result, 0, 0)
         result.gaps.append("ORACLE_ROUTINE_BOUNDARY_UNRESOLVED")
@@ -641,6 +664,10 @@ def _plsql_unit(text, tokens, start, kind):
         result.gaps.append("ORACLE_NAMESPACE_UNRESOLVED")
     if end < len(tokens):
         result.gaps.append("ORACLE_MULTIPLE_UNITS_PARTIAL")
+    if scopes.dynamic:
+        result.entities[:] = [replace(entity, context_proofs=tuple(scopes.dynamic[entity.key]))
+                              if entity.state == "VERIFIED" and entity.key in scopes.dynamic else entity
+                              for entity in result.entities]
     return result
 
 
@@ -749,14 +776,15 @@ def _supplemental_log_group(tokens):
     )
 
 
-def _constraint_enable_start(element):
-    enable = len(element) - 1
-    tail = element[enable]
+def _constraint_state_start(element):
+    state = len(element) - 1
+    tail = element[state]
     if tail.token_type == TokenType.VAR and tail.text.upper() in {"VALIDATE", "NOVALIDATE"}:
-        enable -= 1
-    if enable < 2 or element[enable].token_type != TokenType.VAR or element[enable].text.upper() != "ENABLE":
+        state -= 1
+    if (state < 2 or element[state].token_type != TokenType.VAR
+            or element[state].text.upper() not in {"DISABLE", "ENABLE"}):
         return None
-    previous, modifier = element[enable - 1].token_type, element[enable - 2].token_type
+    previous, modifier = element[state - 1].token_type, element[state - 2].token_type
     if (
         (previous == TokenType.NULL and modifier == TokenType.NOT)
         or (previous == TokenType.INDEX and modifier == TokenType.USING)
@@ -765,11 +793,11 @@ def _constraint_enable_start(element):
             and any(
                 token.token_type not in {TokenType.IDENTIFIER, TokenType.STRING}
                 and token.text.upper() in {"CONSTRAINT", "PRIMARY KEY", "CHECK", "REFERENCES", "UNIQUE"}
-                for token in element[:enable]
+                for token in element[:state]
             )
         )
     ):
-        return element[enable].start
+        return element[state].start
 
 
 def _structural_oracle_ddl(text):
@@ -785,8 +813,8 @@ def _structural_oracle_ddl(text):
         if index in skipped:
             edits.extend((token.start, token.end + 1) for token in element)
             gaps.add("ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED")
-        elif (enable := _constraint_enable_start(element)) is not None:
-            edits.append((enable, element[-1].end + 1))
+        elif (state := _constraint_state_start(element)) is not None:
+            edits.append((state, element[-1].end + 1))
             gaps.add("ORACLE_CONSTRAINT_STATE_UNSUPPORTED")
         separator = tokens[stop]
         if separator.token_type == TokenType.COMMA and (index in skipped or index >= last_retained):
@@ -808,7 +836,7 @@ def analyze_ddl(text, *, detect_plsql=True):
         try:
             units = parse(text, read="oracle")
         except ParseError as error:
-            if not any(item.get("highlight", "").upper() in {"ENABLE", "GROUP", "VALIDATE", "NOVALIDATE"}
+            if not any(item.get("highlight", "").upper() in {"DISABLE", "ENABLE", "GROUP", "VALIDATE", "NOVALIDATE"}
                        for item in error.errors):
                 raise
             normalized_ddl, uncovered = _structural_oracle_ddl(text)

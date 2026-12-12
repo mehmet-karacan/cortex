@@ -78,6 +78,22 @@ class OracleTests(unittest.TestCase):
         self.assertFalse(output.entities)
         self.assertEqual(output.gaps, ["ORACLE_SYNTAX_UNSUPPORTED"])
 
+    def test_oracle_mixed_constraint_states_keep_declared_table_and_offsets(self):
+        output = analyze_ddl(
+            'CREATE TABLE APP.T (\n'
+            '  ID NUMBER NOT NULL ENABLE,\n'
+            '  "DISABLE" VARCHAR2(20) DEFAULT \'DISABLE\',\n'
+            '  CONSTRAINT T_PK PRIMARY KEY (ID) DISABLE\n'
+            ');'
+        )
+        self.assertEqual([entity.name for entity in output.entities], ["APP.T", "APP.T.ID", "APP.T.DISABLE"])
+        self.assertEqual([entity.proof.locator["line_start"] for entity in output.entities], [1, 2, 3])
+        self.assertEqual({link.kind for link in output.relations}, {"contains"})
+        self.assertEqual(output.gaps, ["ORACLE_CONSTRAINT_STATE_UNSUPPORTED"])
+        invalid = analyze_ddl("CREATE TABLE APP.T (ID NUMBER DISABLE NOVALIDATE);")
+        self.assertFalse(invalid.entities)
+        self.assertEqual(invalid.gaps, ["ORACLE_SYNTAX_UNSUPPORTED"])
+
     def test_distinct_schema_and_quoted_identifiers(self):
         output = analyze_ddl('CREATE TABLE "MiX".t ("a" NUMBER,a NUMBER); CREATE TABLE B.t (a NUMBER);')
         self.assertFalse(output.gaps)
@@ -119,6 +135,23 @@ class OracleTests(unittest.TestCase):
         self.assertNotIn("ORACLE_MULTIPLE_UNITS_PARTIAL", body.gaps)
         self.assertEqual(body.entities[-2].name, "OTHER.Z")
         self.assertEqual(body.entities[-2].proof.locator["line_start"], 3)
+
+    def test_dynamic_sql_proof_records_site_without_interpreting_text(self):
+        body = analyze_ddl("""CREATE PROCEDURE APP.RUN_TASK IS
+BEGIN
+    EXECUTE IMMEDIATE 'DELETE FROM PRIVATE_TABLE';
+    EXECUTE
+         IMMEDIATE runtime_target;
+END;
+""")
+        context = body.entities[0].context_proofs
+        self.assertEqual([proof.locator for proof in context], [
+            {"line_start": 3, "line_end": 3, "context_kind": "oracle_dynamic_sql"},
+            {"line_start": 4, "line_end": 5, "context_kind": "oracle_dynamic_sql"},
+        ])
+        self.assertTrue(all("PRIVATE_TABLE" not in proof.excerpt for proof in context))
+        self.assertFalse(body.relations)
+        self.assertEqual(body.gaps.count("ORACLE_DYNAMIC_SQL_UNRESOLVED"), 2)
 
     def test_plsql_keeps_scope_and_target_columns_across_nested_routine(self):
         text = """CREATE OR REPLACE PACKAGE BODY APP.OPS AS

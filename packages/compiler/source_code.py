@@ -72,18 +72,28 @@ def annotation_mapping(node, imports):
 
 def analyze_java(root, result):
     imports = set()
+    import_spans = []
     namespace = ""
     for child in root.named_children:
         if child.type == "package_declaration":
             namespace = text(child.named_children[0])
-        elif child.type == "import_declaration" and text(child).startswith("import " + SPRING):
-            imports.add(text(child).removeprefix("import " + SPRING).removesuffix(";"))
+        elif child.type == "import_declaration":
+            if text(child).startswith("import " + SPRING):
+                imports.add(text(child).removeprefix("import " + SPRING).removesuffix(";"))
+            if tuple(node.type for node in child.children) == ("import", "scoped_identifier", ";"):
+                first, last = child.start_point.row + 1, child.end_point.row + 1
+                if import_spans and last - import_spans[-1][0] < 48:
+                    import_spans[-1] = import_spans[-1][0], last
+                elif len(import_spans) < 4 and last - first < 48:
+                    import_spans.append((first, last))
+    import_proofs = tuple(Proof({"line_start": first, "line_end": last, "context_kind": "java_explicit_imports"},
+                               "Açık Java tür içe aktarımları") for first, last in import_spans)
     for unit in root.named_children:
         if unit.type != "class_declaration":
             continue
         label = text(unit.child_by_field_name("name"))
         name = ".".join(filter(None, [namespace, label]))
-        entity = Entity("backend_class", name, label, proof(unit, name))
+        entity = Entity("backend_class", name, label, proof(unit, name), context_proofs=import_proofs)
         result.entities.append(entity)
         bases = annotation_mapping(unit, imports)
         base = "" if not bases else (bases[0][1] if len(bases) == 1 and bases[0][0] == "RequestMapping" else None)

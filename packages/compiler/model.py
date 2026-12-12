@@ -25,6 +25,7 @@ class Entity:
     proof: Proof
     properties: dict = field(default_factory=dict)
     state: str = "VERIFIED"
+    context_proofs: tuple[Proof, ...] = ()
 
     @property
     def key(self):

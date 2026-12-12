@@ -1,5 +1,11 @@
 # Doğrulama Sonuçları
 
+## Aşama 02C ilk doğrulama — 13.12.2026
+
+- Oracle, kaynak kodu ve önbellek regresyonlarında 33 test geçti. Dinamik SQL kanıtı ve Java import konumu gerçek proje planında görüldü. Önceki uygun nesne ve ilişki–kanıt çiftlerinin tamamı sabit kaynak karşılaştırmasında korundu.
+- Yönetim ile ayrı runtime ortamında 135 ve 12 test geçti. 5 yönetim testi atlandı. UI build, 9 genel Edge senaryosu, 1 bütçe ve analiz senaryosu ve 2 gerçek GPU/SKY senaryosu geçti.
+- v4 ile önceki beş gerçek vakanın yeniden koşumu iki modelde de reasoning sınırına takıldı. v5 tanı ve odaklı kanıt testleri dahil 21 analiz testi geçti. Canlı kalite durumu [02C kabul kaydında](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu) izlenir.
+
 ## Aşama 02B koşumları — 12.12.2026
 
 - Yönetim ortamında `python -m unittest discover -q` ile 122 test geçti ve 5 test atlandı. Ayrı runtime ortamında sözleşme, kanıt ve salt okunur MCP testlerinden 12'si geçti.

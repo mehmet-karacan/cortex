@@ -1,5 +1,6 @@
 """Seçili snapshot'ın kanıta bağlı uzman, sentez ve doğrulama akışı."""
 
+import re
 from collections import Counter, defaultdict, deque
 from itertools import chain, islice
 from pathlib import PurePosixPath
@@ -19,8 +20,9 @@ from packages.contracts import parse_json
 
 
 LEGACY_PROMPT = "cortex-evidence-roles-v3"
-PROMPT = "cortex-evidence-roles-v4"
-ANALYSIS_VERSIONS = {LEGACY_PROMPT, PROMPT}
+CALIBRATION_PROMPT = "cortex-evidence-roles-v4"
+PROMPT = "cortex-evidence-roles-v5"
+ANALYSIS_VERSIONS = {LEGACY_PROMPT, CALIBRATION_PROMPT, PROMPT}
 MODEL_SCOPES = {"catalog:read", "catalog:source.read"}
 TERMINAL_GUARDS = {"MODEL_CANCELLED", "MODEL_CHECKPOINT_MISMATCH", "MODEL_CHECKPOINT_INVALID", "MODEL_REPORTED_BUDGET_EXCEEDED",
                    "BUILD_BUDGET_CEILING_EXCEEDED", "BUILD_BUDGET_CEILINGS_INVALID"}
@@ -32,6 +34,8 @@ REASONING_ALLOWANCE = {
     DEEPSEEK: {"analysis": 1250, "synthesis": 850, "verification": 750, "discovery": 400},
     QWEN: {"analysis": 950, "synthesis": 850, "verification": 800, "discovery": 480},
 }
+CONDITION = re.compile(r"\b(?:if|where|when|having|case)\b|(?:<=|>=|!=|<>|==)", re.I)
+TRANSFORMATION = re.compile(r"\b(?:round|coalesce|decode|nvl|sum|cast|trunc|greatest|least)\s*\(|:=", re.I)
 
 
 def envelope(instruction, inputs, limit):
@@ -84,6 +88,30 @@ def review_proof(identifier, original, context):
         if (proof["source"], proof["path"], proof["source_hash"]) == (source["source"], source["path"], source["source_hash"]):
             proof = proof | {key: source[key] for key in ("code", "code_line_start", "code_line_end") if key in source}
     return proof
+
+
+def analysis_targets(batch):
+    targets = []
+    proofs = batch["evidence"]
+    for unit in batch["units"]:
+        allowed = set(unit["evidence_ids"])
+        conditions, transformations = [], []
+        for ref in unit["evidence_ids"]:
+            proof = proofs[ref]
+            context = proofs.get(proof.get("code_from"), proof)
+            snippet = context.get("code", "") + " " + proof.get("excerpt", "")
+            if CONDITION.search(snippet):
+                conditions.append(ref)
+            if TRANSFORMATION.search(snippet):
+                transformations.append(ref)
+        links = [{"origin": link["origin"], "target": link["target"], "kind": link["kind"],
+                  "evidence": sorted(allowed.intersection(link["evidence_ids"])),
+                  "target_evidence": sorted(allowed.intersection(link.get("target_evidence_ids", ())))}
+                 for link in batch["links"] if link["origin"] in unit["entities"] and allowed.intersection(link["evidence_ids"])]
+        if conditions or transformations or links:
+            targets.append({"unit_id": unit["id"], "conditions": conditions[:4], "transformations": transformations[:4],
+                            "links": links[:4]})
+    return targets
 
 
 def fair_batches(batches):
@@ -221,6 +249,13 @@ class AnalysisEngine:
         reasoning = REASONING_ALLOWANCE.get(alias, {}).get(role, 1000)
         visible = {"analysis": 240 + 150 * items, "synthesis": 180 + 55 * items,
                    "verification": 55 + 46 * items, "discovery": 75 + 25 * items}[role]
+        if self.prompt_version == PROMPT and role == "analysis":
+            reasoning = {DEEPSEEK: 2700, QWEN: 2800}.get(alias, 1700)
+            return min(4096, reasoning + 250 + 200 * items)
+        if self.prompt_version == PROMPT and role == "verification":
+            reasoning = {DEEPSEEK: 1350, QWEN: 1550}.get(alias, 1000)
+        if self.prompt_version == PROMPT and role == "synthesis":
+            reasoning = max(1150, reasoning)
         return min(3072, reasoning + visible)
 
     def spec(self, key, role, alias, instruction, payload, check, context_id, items=1):
@@ -294,11 +329,16 @@ class AnalysisEngine:
         instruction = COMPACT_CLAIMS_INSTRUCTION
         if role == "analysis":
             payload["source_role"] = source_role
-            if self.prompt_version == PROMPT:
+            if self.prompt_version != LEGACY_PROMPT:
                 instruction += (" Önce kod veya ifade penceresindeki koşulu, sabiti ve sonucu denetle. "
                                 "Açık filtre, atama veya formülde business_rule ya da transformation türünü seç. "
                                 "Bir ilişki iddiasında çağrı veya okuma kanıtını ve verilmişse hedef tanım kanıtını kullan. "
                                 "Aynı görünen adlarda canonical uç kodu ve kaynak kapsamını kontrol et.")
+            if self.prompt_version == PROMPT:
+                payload["analysis_targets"] = analysis_targets(payload["batch"])
+                instruction += (" Analiz hedeflerindeki referanslar kaynakta görülen koşul, dönüşüm ve bağları işaretler. "
+                                "Önce bu referansları incele. Birim için hem iş kuralı hem bağ varsa iki ayrı kayıt üret. "
+                                "Tek başına genel bir özetle geçme. Koşul ve sonucu açıkça belirt.")
         else:
             payload.update(findings=contract.encode_findings(findings), scope=scope, covered_sources=batch["covered_sources"])
         items = len(batch["units"]) if role == "analysis" else len(findings)
@@ -321,7 +361,7 @@ class AnalysisEngine:
                 try:
                     if candidate_links:
                         batch = candidate_links.attach(batch)
-                        if self.prompt_version == PROMPT:
+                        if self.prompt_version != LEGACY_PROMPT:
                             batch = candidate_links.endpoint_context(batch)
                     hints = discovery if self.prompt_version == LEGACY_PROMPT else source_hints
                     spec = self.claim_spec(batch, "analysis", self.policy.specialist,

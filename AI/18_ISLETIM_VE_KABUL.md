@@ -92,6 +92,35 @@ GPU oracle seti 12 olumlu ve 2 olumsuz, SKY seti 13 olumlu ve 2 olumsuz vaka iç
 
 Q01 plan ve kapsam hedefi geçti, tam rol bütçesi açık. Q02 kontrollü worker doğrulaması geçti, canlı paralellik kanıtlanmadı. Q03/MA05 canlı kalite ve tam anlamsal koşum için açık. Q04 mevcut güvenlik testleri geçti. Q05 sonuçları doğrulama kaydındadır.
 
+## Aşama 02C gerçek model kalibrasyonu
+
+13.12.2026 · TLCSKY-11585 · Başlangıç `8179e3a`. 29 vakada 24 ayrı sabit kaynak dosyasının hash'i ve kaynak aralığı doğrulandı. Önceki beş başarısız vakanın kaynakları aynı kaldı.
+
+| İzinli model | Tahmini girdi / ölçülen girdi | İstenen çıktı / ölçülen çıktı | Reasoning / görünür çıktı karakteri | Sonlanma | Süre | Maliyet |
+|---|---:|---:|---:|---|---:|---:|
+| DeepSeek | 475 / 67 | 880 / 129 | 99 / 101 | `stop`, JSON geçti | 669 ms | 0,000174900 USD |
+| Qwen | 475 / 90 | 470 / 344 | 297 / 118 | `stop`, JSON geçti | 1.818 ms | 0,001104650 USD |
+
+Bu iki küçük çağrı kontrollü bir örnek üzerindeydi. Metadata iki izinli modelin erişimini gösterdi. Reasoning ayarı ilan edilmedi. Görünür JSON ve reasoning toplam çıktı bütçesi içindedir. Önceki koşumlarla birlikte ilk kalibrasyonun ölçülmüş toplamı 0,017927005 USD, sonucu belirsiz maliyet 0 ve eski örnek bütçenin bakiyesi 0,002072995 USD idi. Kullanıcı sonraki canlı kurum koşumuna açıkça yetki verdi. Sonraki koşumlar kalıcı varsayılanları değiştirmeden sonlu iş tavanlarıyla yürütülür.
+
+### Sabit yerel proje kapsamı
+
+| Proje | Dosya | Nesne | Mantıksal birim | Analiz parçası | Uzman iş paketi | Yapısal worker süresi |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU | 5.774 | 60.659 | 4.937 | 7.857 | 5.173 | 61,63 sn |
+| SKY | 8.104 | 46.611 | 3.752 | 6.244 | 5.165 | 45,47 sn |
+
+Sabit dosyalar 02B ile hash düzeyinde eşleşti. Önceki uygun nesnelerin ve ilişki–kanıt çiftlerinin tamamı korundu. Kaynak desteği GPU'da 769 nesne ve 7.294 ilişki–kanıt çifti, SKY'da 473 nesne ve 4.839 ilişki–kanıt çifti ekledi. Yeni kapsam dahil uzman iş paketi sayısı ilk 41.136 ve 35.079 değerlerine göre %87,42 ve %85,28 azaldı. Bu süreler yapısal worker koşumuna aittir. Modelle yapılan tam koşum ayrı ölçülür.
+
+### Önceki beş vaka için v4 karşılaştırması
+
+| Uzman | GPU eşleşme / çağrı / ölçülen tutar | SKY eşleşme / çağrı / ölçülen tutar |
+|---|---|---|
+| DeepSeek | 0/2 · 14 · 0,020346055 USD | 0/3 · 25 · 0,028906475 USD |
+| Qwen | 0/2 · 7 · 0,015789470 USD | 0/3 · 15 · 0,016433505 USD |
+
+İki uzmanın da beş hedef paketi `ANALYSIS_REASONING_EXHAUSTED` ile sonuçlandı. Beklenen kaynak koşulları ve bağ kanıtları istekte vardı. Hedef paketlerden doğrulamaya uygun uzman iddiası gelmedi. Diğer paketlerde oluşan iddia ve doğrulamalar bu beş vaka için kabul sayılmadı. Toplam 61 çağrı ve 0,081475505 USD ölçüldü. Sonucu belirsiz çağrı yoktu. Model çağrılarının zaman aralıklarında her worker'da en fazla iki ve eşzamanlı proje işleri arasında dört uzman isteği örtüştü. Bu gözlem üzerine v5 uzman ve inceleme çıktısına ek pay ayrıldı. Uzman, kaynakta bulunan koşul, dönüşüm ve kanonik bağ referanslarını girdinin başında ayrı alır. Hedef sıra bağımsız test oracle'ından üretilmez.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.

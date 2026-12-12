@@ -13,6 +13,18 @@ from packages.knowledge.catalog import Catalog
 
 
 class CodeTests(unittest.TestCase):
+    def test_java_explicit_import_context_does_not_infer_relationship(self):
+        result = analyze_source("""package demo;
+import static example.Functions.calc;
+import unrelated.*;
+import expected.space.Item;
+class Demo { Item item; }
+""", "Demo.java")
+        self.assertEqual(len(result.entities), 1)
+        (context,) = result.entities[0].context_proofs
+        self.assertEqual(context.locator, {"line_start": 4, "line_end": 4, "context_kind": "java_explicit_imports"})
+        self.assertFalse(result.relations)
+
     def test_spring_mapping_and_overloaded_method(self):
         result = analyze_source(
             'package demo; import org.springframework.web.bind.annotation.*;'

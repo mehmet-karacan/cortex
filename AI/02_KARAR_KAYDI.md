@@ -1,5 +1,11 @@
 # Karar Kaydı
 
+## Aşama 02C kalibrasyon ve kanıt kapsamı
+
+13.12.2026 tarihli küçük canlı denemede DeepSeek ve Qwen yapılandırılmış JSON üretti. Geçit metadata'sı reasoning ayarını açıkça bildirmedi. İstemci bu parametreyi göndermedi. Yeni analiz sözleşmesi her rol için beklenen görünür metni ayrıca hesaplar ve reasoning için ayrılan payı aynı çıktı sınırının içinde tutar. Önceki ücretli işler kendi istem sürümüyle devam eder.
+
+GPU ve SKY kabul girdileri sabit kaynak hash'lerine bağlı 29 gerçek vakadır. Oracle dinamik SQL ifadelerinde yalnız statik komut konumu kanıta eklenir. Java'da açık import konumu mevcut nesnenin bağlamında tutulur. Kaynakta görülen import bir çağrı veya çalışma zamanı ilişkisi olarak yayımlanmaz. Aynı proje ve doğrulanmış kanıt kapsamı yayın öncesinde korunur.
+
 ## Aşama 02B uygulama kararı — 12.12.2026
 
 Analiz birimlerinin kanıtı, tek sabit snapshot'a bağlı kompakt bir referans sözlüğüyle taşınır. Doğrulanmış aynı dosya yapısal bağları deterministik olarak muhasebeleştirilir. Kaynak, modül ve iş kuralı yoğunluğu uzman sırasını belirler. Kademeli sentez kayıtları alt iddia kimliklerini ve açık pencereleri tutar.
