@@ -1,11 +1,9 @@
 import json
 import unittest
 from contextlib import closing
-from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 from zipfile import ZipFile
 
 from apps.management.cache import ParserCache
@@ -87,9 +85,7 @@ class Policy {
         source = Source("fixture", "document", "fixture", "revision", (java, document), ("catalog:read",))
 
         def previous(file, kind):
-            parsed = analyze(file, kind)
-            parsed.entities[:] = [replace(entity, context_proofs=()) for entity in parsed.entities]
-            return parsed
+            return analyze(file, kind, java_condition_evidence=False)
 
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -97,10 +93,9 @@ class Policy {
             create_database(dbpath, "management")
             with transaction(dbpath) as database:
                 project = new_project(database, "gpu", "GPU", "fixture", {"gpu"})
-            with patch("apps.management.cache.JAVA_CONDITION_CACHE_REVISION", ""):
-                stale = ParserCache(dbpath, root / "cache", project, "fixture")
-                for file in (java, document):
-                    stale.analyze(source, file, previous)
+            stale = ParserCache(dbpath, root / "cache", project, "fixture", java_condition_evidence=False)
+            for file in (java, document):
+                stale.analyze(source, file, previous)
             current = ParserCache(dbpath, root / "cache", project, "fixture")
             method = next(item for item in current.analyze(source, java, analyze).entities if item.kind == "backend_method")
             self.assertEqual(current.hits, 0)

@@ -146,6 +146,16 @@ v5 GPU'da üç vaka aynı reasoning kesintisinden, üç vaka aynı belirsiz ağ 
 
 İki Java vakasında yöntem aralığı birden fazla koşul içeriyordu. Bu aralığa bağlanan iddialarda hangi dalın desteklendiği kesinleştirilemedi. v7, ayrıştırıcıdan her `if` koşulunun ayrı UTF-8 aralığını ve sığ bir dalın sonucunu alır. Kaynak hash'i ve aralık doğrulanır. Uzman ve sentezde koşullu iş kuralı tek dal kanıtına bağlanır. Bağımsız doğrulama verilen koşul ve sonucu birlikte inceler. Uzman ayrıca dinamik SQL ve açık import bağlamını alır. Kısa uzman ve keşif pencerelerine ölçülen kesintiler nedeniyle sonlu ek çıktı payı ayrıldı. Önceki sürümlerin istek politikaları korunur.
 
+v7 dört gerçek odak vakasında 34 çağrı ve 0,117290800 USD kullandı. Sonucu belirsiz çağrı gözlenmedi. SKY-JAVA-01 kesin dal kanıtıyla bağımsız incelemeden geçti. SKY-14 açık dinamik hedef eksiğini bildirdi. GPU-JAVA-01 ve GPU-NAMESPACE-01 için beklenen yayımlanmış sonuç oluşmadı. Ayrı yönetim regresyonunda önceki v6 Java işi yeni worker ile aynı plan kimliğinden devam etti. Dal kanıtı sürümü korunarak geçmiş model çağrıları yeniden yapılmadan ertelenen indeksleme tamamlandı.
+
+Yeni dal kanıtlarıyla tam yerel yapısal worker yeniden ölçüldü. GPU 7.959 parça ve 5.268 uzman paketi üretti. SKY 6.430 parça ve 5.347 uzman paketi üretti. İlk plan sayısına göre azalma %87,19 ve %84,76 oldu. Uygun nesne sayıları değişmedi. GPU'daki 85.526 ve SKY'daki 71.536 ilişki–kanıt çiftinin tamamı kaynak hash'i, konum ve ilişki kimliğiyle karşılaştırıldı ve korundu. Worker süreleri GPU 65,99 sn ve SKY 54,17 sn idi. Yapısal yeniden ölçüm sırasında model çağrısı oluşmadı.
+
+SKY v6 incelemesinde iki formülün kaynakta görünmesine karşın dönüşüm olarak yayımlanmadığı belirlendi. Birinde standart toplama ifadesi dönüşüm ipuçlarına hiç alınmamıştı. GPU kontrollü izinde dört koşul ipucunun aynı kaynak penceresine işaret ettiği görüldü. v8 SQL kanıtının ayrıştırıcı tarafından verilen kesin ifade aralığını öne alır, standart toplama fonksiyonlarını dönüşüm olarak işaretler ve aynı pencereye ait yinelenen ipuçlarını birleştirir. Kanonik okuma ve çağırma kanıtları yapısal bağlardan önce gelir. Qwen doğrulama grubu en çok dört iddia taşır. Uzman ve doğrulayıcı çıktı payı, ölçülen reasoning kesintileri için artırıldı. Koşum eşikleri ve bağımsız kaynak denetimi korunur.
+
+K04 kapsamında gerçek GPU/SKY paketleri ve gerçek yerel tablo DDL'si Edge'de sınandı. Ayrı, salt okunur Edge kontrolü gerçek SKY v6 adayında analizin kısmi durumunu, rol bazında kullanımı, kalan bütçeyi ve proje izolasyonunu doğruladı. 1.920 ve 320 pikselde ölçüm ve gezinme kontrol edildi. Arayüzün okuduğu 150 çağrı ve 0,317215745 USD, çalışma defteriyle eşleşti.
+
+v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Bu plan, harcama defterine yazılmış gerçek kullanım değildir. Tam koşumun açılması 29 vaka kalite kapısına bağlıdır.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.

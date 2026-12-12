@@ -114,7 +114,7 @@ def java_conditions(method):
     return tuple(contexts)
 
 
-def analyze_java(root, result):
+def analyze_java(root, result, *, condition_evidence=True):
     imports = set()
     import_spans = []
     namespace = ""
@@ -155,7 +155,7 @@ def analyze_java(root, result):
                 continue
             signature = f"{name}.{label}({','.join(types)})"
             method_entity = Entity("backend_method", signature, label, proof(method, signature),
-                                   context_proofs=java_conditions(method))
+                                   context_proofs=java_conditions(method) if condition_evidence else ())
             result.entities.append(method_entity)
             result.relations.append(Reference(entity.key, method_entity.key, "declares", method_entity.proof))
             mappings = annotation_mapping(method, imports)
@@ -215,7 +215,7 @@ def analyze_web(root, result, source_path):
             result.entities[index] = replace(component, name=name, proof=replace(component.proof, locator=locator))
 
 
-def analyze_source(body, source_path):
+def analyze_source(body, source_path, *, java_condition_evidence=True):
     suffix = source_path.rsplit(".", 1)[-1].lower()
     result = Analysis(f"tree-sitter-{suffix}-v1")
     if len(body) > 2_000_000:
@@ -225,7 +225,7 @@ def analyze_source(body, source_path):
     if root.has_error:
         result.gaps.append("CODE_SYNTAX_UNRESOLVED")
     elif suffix == "java":
-        analyze_java(root, result)
+        analyze_java(root, result, condition_evidence=java_condition_evidence)
     else:
         analyze_web(root, result, source_path)
     return result

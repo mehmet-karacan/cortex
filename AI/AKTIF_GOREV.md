@@ -4,7 +4,7 @@
 
 **TLCSKY-11585 · Açık.** Başlangıç `8179e3a`. Gerçek yerel GPU ve SKY kaynaklarının dondurulmuş 29 vakası ve tam seçili proje kapsamı normal Cortex yönetim, kuyruk, worker ve katalog akışında doğrulanır.
 
-13.12.2026 checkpoint'i. Beş önceki vaka DeepSeek ile canlı geçti. Geniş ilk koşum eşikleri karşılamadı. v6 daha uzun çağrı süresi ve kapsam odaklı çıktı ile SKY'da 6/13 olumlu ve 2/2 olumsuz sonuç üretti. Java dal kanıtı v7'de daraltıldı ve yerel regresyonları geçti. 29 vaka ve tam proje kabulü açık. [Canlı koşum kaydı](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu)
+13.12.2026 checkpoint'i. Beş önceki vaka DeepSeek ile canlı geçti. Geniş ilk koşum eşikleri karşılamadı. v6 SKY'da 6/13 olumlu ve 2/2 olumsuz sonuç üretti. Java dalı ve SQL ifadeleri için kesin kaynak konumu, toplama dönüşümü odağı ve daha küçük bağımsız doğrulama grubu yerel regresyonları geçti. Tam yapısal planda nesne ve kanıt kapsamı korundu. 29 canlı vaka ve tam anlamsal proje kabulü açık. [Canlı koşum kaydı](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu)
 
 | Kapı | Kabul ölçütü |
 |---|---|

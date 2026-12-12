@@ -46,7 +46,7 @@ class SourceAnalysis:
     gaps: list
 
 
-def analyze(file, kind):
+def analyze(file, kind, *, java_condition_evidence=True):
     suffix = Path(file.path).suffix.lower()
     filename = Path(file.path).name.casefold()
     if file.text is None:
@@ -56,7 +56,7 @@ def analyze(file, kind):
     if Path(file.path).name == "dependencies.json":
         return oracle.analyze_dependencies(file.text)
     if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
-        return source_code.analyze_source(file.text, file.path)
+        return source_code.analyze_source(file.text, file.path, java_condition_evidence=java_condition_evidence)
     if suffix == ".py":
         return adapters.python_source(file.text, file.path)
     if suffix in {".md", ".txt"}:

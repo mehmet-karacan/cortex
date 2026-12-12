@@ -198,6 +198,28 @@ class PlanTests(unittest.TestCase):
         verification = source_context.for_batch(batch, preferred_evidence=[sibling])["evidence"][sibling]
         self.assertEqual(verification["code"], evidence["code"])
 
+    def test_sql_context_clips_adjacent_statements_at_parser_offsets(self):
+        clause = "SELECT COUNT(*) FROM shop.orders WHERE private_label = 'restricted-value'"
+        sql = "-- Ölçüm\n" + clause + "; SELECT SUM(price) FROM shop.other;\n"
+        ddl = source("database", "db", {"rule.sql": sql}, kind="ddl_export")
+
+        def parser(_item, _kind):
+            first = sql.index(clause)
+            locator = {"line_start": 2, "line_end": 2, "sql_start": first, "sql_end": first + len(clause)}
+            return Analysis("fixture-sql", [Entity("routine", "count_orders", "Order count", Proof(locator, "Projection"))])
+
+        path = self.compile("sql-projection", [ddl], analyze_file=parser)
+        with closing(sqlite3.connect(path)) as db:
+            plan = build_plan(db, SNAPSHOT, {"database"}, SCOPES, sources=[ddl])
+        batch, = plan["batches"]
+        context = SourceContext([ddl])
+        exact, = context.for_batch(batch, exact_sql=True)["evidence"].values()
+        self.assertIn("SELECT COUNT(*) FROM shop.orders", exact["code"])
+        self.assertNotIn("SUM(price)", exact["code"])
+        self.assertNotIn("restricted-value", exact["code"])
+        broad, = context.for_batch(batch)["evidence"].values()
+        self.assertIn("SUM(price)", broad["code"])
+
     def test_java_context_preserves_exact_branch_and_masks_its_literal(self):
         java = source("backend", "java", {"Guard.java": (
             "// İzin ve ölçüm\nclass Guard {\n"

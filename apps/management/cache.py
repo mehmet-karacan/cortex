@@ -18,11 +18,12 @@ JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
 
 
 class ParserCache:
-    def __init__(self, database, directory: Path, project_id, dependencies_fingerprint):
+    def __init__(self, database, directory: Path, project_id, dependencies_fingerprint, *, java_condition_evidence=True):
         self.database = database
         self.directory = directory
         self.project_id = project_id
         self.dependencies_fingerprint = dependencies_fingerprint
+        self.java_condition_evidence = java_condition_evidence
         self.used = set()
         self.hits = 0
 
@@ -44,7 +45,7 @@ class ParserCache:
         # Diğer adaptörlerin 02B cache kimliği aynı kalır.
         suffix = Path(file.path).suffix.lower()
         compiler = COMPILER if suffix in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
-        if suffix == ".java" and JAVA_CONDITION_CACHE_REVISION:
+        if suffix == ".java" and self.java_condition_evidence:
             compiler = f"{compiler}/{JAVA_CONDITION_CACHE_REVISION}"
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))

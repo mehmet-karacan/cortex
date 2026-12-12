@@ -95,6 +95,22 @@ class ClaimProtocolTests(unittest.TestCase):
                                                     "links": [{"origin": "N1", "target": "N2", "kind": "reads",
                                                                "evidence": ["E2"], "target_evidence": []}]}])
 
+    def test_count_projection_and_static_read_take_priority_over_broad_context(self):
+        batch = {
+            "units": [{"id": "U1", "entities": ["N1"], "evidence_ids": ["E1", "E2", "E3"]}],
+            "evidence": {"E1": {"code": "SELECT COUNT(*) FROM orders WHERE valid = 1", "locator": {"clause": "where"}},
+                         "E2": {"code_from": "E1", "locator": {"clause": "source"}},
+                         "E3": {"code": "result := floor(total)"}},
+            "links": [{"origin": "N1", "target": "N4", "kind": "declares", "evidence_ids": ["E3"]},
+                      {"origin": "N1", "target": "N2", "kind": "reads", "evidence_ids": ["E2"]}],
+        }
+        targets, = analysis_targets(batch, exact_context=True, prioritize=True)
+        self.assertEqual(targets["conditions"], ["E1"])
+        self.assertEqual(targets["transformations"], ["E2", "E3"])
+        self.assertEqual([link["kind"] for link in targets["links"]], ["reads", "declares"])
+        legacy, = analysis_targets(batch)
+        self.assertEqual(legacy["transformations"], ["E3"])
+
     def setUp(self):
         self.checksum = "1" * 64
         self.batch = {

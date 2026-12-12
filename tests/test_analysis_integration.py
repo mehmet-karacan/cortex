@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from apps.management import models
 from apps.management.analysis_claims import CONTRACT_RELATION
+from apps.management.analysis_engine import ADAPTIVE_PROMPT, AnalysisEngine
 from apps.management.build_models import BuildPolicy
 from apps.management.models import DEEPSEEK, QWEN, LiteLLM
 from apps.management.pipeline import worker_build
@@ -19,6 +20,7 @@ from apps.management.publication import approve
 from apps.management.queue import Queue
 from apps.management.registry import transaction
 from apps.management.worker import run_once
+from packages.compiler.build import analyze
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
 from tests.test_t06 import object_xml
@@ -274,6 +276,52 @@ class AnalysisIntegrationTests(unittest.TestCase):
             audit = db.execute("SELECT resource_id,safe_details_json FROM audit_event WHERE action='continue_budget'").fetchone()
         self.assertEqual(audit["resource_id"], job)
         self.assertEqual(json.loads(audit["safe_details_json"])["approved"]["maximum_requests"], 8)
+        self.assertTrue(calls <= after.keys())
+        self.assertEqual({after[key] for key in after.keys() - calls}, {"vectorize"})
+
+    def test_v6_java_checkpoint_retains_plan_and_prior_model_calls(self):
+        source = self.source("Guard.java", b"class Guard { int check(int x) { if (x < 2) return 0; return 1; } }",
+                             component="service")
+        job = self.enqueue([source])
+        admin = self.headers | {"authorization": "Bearer local-test-both"}
+        route = f"/api/v1/jobs/{job}/analysis"
+        initialize = AnalysisEngine.__init__
+        reserve = models._reserve
+
+        def legacy_engine(engine, *args, **kwargs):
+            initialize(engine, *args, **kwargs)
+            engine.prompt_version = ADAPTIVE_PROMPT
+
+        def legacy_analyzer(file, kind, **_kwargs):
+            return analyze(file, kind, java_condition_evidence=False)
+
+        def defer_vectors(db, task, *args, **kwargs):
+            if db.execute("SELECT kind FROM task WHERE id=?", (task,)).fetchone()[0] == "vectorize":
+                raise models.ModelFault("BUDGET_EXCEEDED")
+            return reserve(db, task, *args, **kwargs)
+
+        with (patch.object(AnalysisEngine, "__init__", legacy_engine),
+              patch("apps.management.pipeline.analyze", side_effect=legacy_analyzer),
+              patch("apps.management.models._reserve", side_effect=defer_vectors)):
+            self.execute(analysis_fixture_reply)
+        first = self.request(route, headers=admin)
+        self.assertEqual(first["plan"]["analysis_version"], ADAPTIVE_PROMPT)
+        self.assertEqual(set(first["continuation"]["deferred_roles"]), {"vectorize"})
+        with transaction(self.database) as db:
+            saved = json.loads(db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'",
+                                          (job,)).fetchone()[0])
+            calls = {row[0] for row in db.execute("SELECT id FROM model_call")}
+        raised = BuildPolicy.from_settings(saved | {"maximum_requests": 60})
+        with patch("apps.management.pipeline.BuildPolicy.environment", return_value=raised):
+            response = self.client.post(f"/api/v1/jobs/{job}/resume?continue_budget=true", headers=admin)
+        self.assertEqual(response.status_code, 202, response.text)
+        self.execute(analysis_fixture_reply, attempts=60)
+        resumed = self.request(route, headers=admin)
+        self.assertEqual(resumed["plan"]["plan_id"], first["plan"]["plan_id"])
+        self.assertEqual(resumed["plan"]["analysis_version"], ADAPTIVE_PROMPT)
+        self.assertEqual(resumed["plan"]["indexing_status"], "COMPLETE")
+        with transaction(self.database) as db:
+            after = dict(db.execute("SELECT c.id,t.kind FROM model_call c JOIN task t ON t.id=c.task_id"))
         self.assertTrue(calls <= after.keys())
         self.assertEqual({after[key] for key in after.keys() - calls}, {"vectorize"})
 
