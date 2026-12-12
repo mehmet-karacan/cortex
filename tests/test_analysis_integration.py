@@ -10,6 +10,7 @@ from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
 
+from apps.management.analysis_claims import CONTRACT_RELATION
 from apps.management.build_models import BuildPolicy
 from apps.management.models import DEEPSEEK, QWEN, LiteLLM
 from apps.management.pipeline import worker_build
@@ -103,7 +104,7 @@ class AnalysisIntegrationTests(unittest.TestCase):
         def observe(role, alias, inputs):
             if role == "verification":
                 self.assertEqual(alias, QWEN)
-                self.assertTrue(all(ref["id"] in inputs["evidence"]
+                self.assertTrue(all((ref if isinstance(ref, str) else ref["id"]) in inputs["evidence"]
                                     for claim in inputs["claims"] for ref in claim["evidence"]))
             if role != "analysis":
                 return
@@ -133,9 +134,11 @@ class AnalysisIntegrationTests(unittest.TestCase):
                     eligible = set(edge["evidence_ids"]) & set(unit["evidence_ids"])
                     if edge["kind"] == "consumes_api" and edge["origin"] in unit["entities"] and eligible:
                         proof = sorted(eligible)[0]
+                        evidence = [proof] if "context_id" in output else [
+                            {"id": proof, "source_hash": batch["evidence"][proof]["source_hash"]},
+                        ]
                         row.update(kind="relation", anchor_id=edge["origin"], target_id=edge["target"],
-                                   relation_kind=edge["kind"], evidence=[{"id": proof,
-                                                                         "source_hash": batch["evidence"][proof]["source_hash"]}])
+                                   relation_kind=edge["kind"], evidence=evidence)
                         break
 
         route = f"/api/v1/jobs/{job}/analysis"
@@ -159,7 +162,9 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertTrue({"discovery", "analysis", "synthesis", "verification"} <= {
             row["task_role"] for row in finished["usage"]["roles"]})
         job_only = self.request(route, headers={"authorization": "Bearer local-test-job-only"})
-        self.assertEqual(job_only["plan"], finished["plan"])
+        safe_plan = {key: value for key, value in finished["plan"].items()
+                     if key not in {"budget_plan", "estimated_deferred_specialist_nano_usd"}}
+        self.assertEqual(job_only["plan"], safe_plan)
         self.assertIsNone(job_only["usage"])
         self.assertEqual(self.client.get(route, headers=self.headers, params={"project_id": self.sky}).status_code, 403)
         manifest, catalog = self.package()
@@ -181,13 +186,16 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertTrue(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
 
     def test_budget_limited_analysis_retains_a_partial_fts_candidate(self):
-        columns = ",".join(f"C{index} NUMBER" for index in range(35))
-        source = self.source("budget.sql", f"CREATE TABLE GPU.BUDGET_RULE({columns});".encode(), component="db")
+        # Basit kolonların aynı tabloya toplandığı planda bağımsız tablolar gerçek paket baskısı oluşturur.
+        tables = ["CREATE TABLE GPU.BUDGET_RULE(ID NUMBER);", *(
+            f"CREATE TABLE GPU.BUDGET_UNIT_{index}(ID NUMBER);" for index in range(65)
+        )]
+        source = self.source("budget.sql", "\n".join(tables).encode(), component="db")
         job = self.enqueue([source])
         self.execute(analysis_fixture_reply, attempts=8)
         report = self.request(f"/api/v1/jobs/{job}/analysis")
         self.assertEqual(report["status"], "SUCCEEDED")
-        self.assertGreater(report["plan"]["unit_states"]["BLOCKED"], 0)
+        self.assertGreater(report["plan"]["unit_states"]["DEFERRED"], 0)
         self.assertLessEqual(report["usage"]["totals"]["attempts"], 8)
         manifest, catalog = self.package()
         with closing(catalog):
@@ -196,6 +204,102 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertFalse(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
         self.assertTrue({"ANALYSIS_INCOMPLETE", "EMBEDDING_BUDGET_DEFERRED"} <= set(manifest["coverage"]["known_limitations"]))
         self.assertIn("GPU.BUDGET_RULE", {row["qualified_name"] for row in self.find(job, "GPU.BUDGET_RULE")})
+
+        resume = f"/api/v1/jobs/{job}/resume?continue_budget=true"
+        self.assertEqual(self.client.post(resume, headers=self.headers).status_code, 403)
+        admin = self.headers | {"authorization": "Bearer local-test-both"}
+        with transaction(self.database) as db:
+            policy = json.loads(db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'",
+                                          (job,)).fetchone()[0])
+            calls = dict(db.execute("SELECT t.id,count(c.id) FROM task t JOIN model_call c ON c.task_id=t.id "
+                                    "WHERE t.job_id=? AND t.kind='analysis' AND t.status='SUCCEEDED' GROUP BY t.id", (job,)))
+        self.assertTrue(calls)
+        with patch("apps.management.pipeline.BuildPolicy.environment", return_value=BuildPolicy.from_settings(policy)):
+            self.assertEqual(self.client.post(resume, headers=admin).status_code, 409)
+        raised = BuildPolicy.from_settings(policy | {"maximum_requests": 16})
+        with patch("apps.management.pipeline.BuildPolicy.environment", return_value=raised):
+            self.assertEqual(self.client.post(resume, headers=admin).status_code, 202)
+        self.execute(analysis_fixture_reply, attempts=16)
+        resumed = self.request(f"/api/v1/jobs/{job}/analysis")
+        self.assertEqual(resumed["status"], "SUCCEEDED")
+        self.assertEqual(report["plan"]["plan_id"], resumed["plan"]["plan_id"])
+        self.assertLess(resumed["plan"]["unit_states"].get("DEFERRED", 0), report["plan"]["unit_states"]["DEFERRED"])
+        with transaction(self.database) as db:
+            for task_id, attempts in calls.items():
+                self.assertEqual(db.execute("SELECT count(*) FROM model_call WHERE task_id=?", (task_id,)).fetchone()[0], attempts)
+
+    def test_normal_job_discovers_static_documented_route_with_both_proofs(self):
+        web = b"""export function ready(){return fetch("/items");}
+export function dynamic(path){return fetch(path);}
+"""
+        api = b'{"openapi":"3.0.0","paths":{"/items":{"get":{}},"/other":{"get":{}}}}'
+        job = self.enqueue([self.source("view.ts", web, component="web"),
+                            self.source("openapi.json", api, component="contract")])
+        offered = []
+
+        def specialize(role, inputs, output):
+            if role != "analysis" or inputs["batch"]["component"] != "web":
+                return
+            batch = inputs["batch"]
+            edges = [edge for edge in batch["links"] if edge["kind"] == CONTRACT_RELATION]
+            for row in output["claims"]:
+                unit = next(unit for unit in batch["units"] if unit["id"] == row["unit_id"])
+                match = next((edge for edge in edges if edge["origin"] in unit["entities"] and
+                              set(edge["evidence_ids"]) <= set(unit["evidence_ids"])), None)
+                if match:
+                    offered.append(match)
+                    row.update(kind="relation", anchor_id=match["origin"], target_id=match["target"],
+                               relation_kind=match["kind"], evidence=match["evidence_ids"],
+                               summary="İstek yolu sözleşmedeki işlemle eşleşir.")
+
+        self.execute(lambda request: analysis_fixture_reply(request, mutate=specialize))
+        self.assertEqual(len(offered), 1)
+        self.assertEqual(self.request(f"/api/v1/jobs/{job}/analysis")["status"], "SUCCEEDED")
+        _, catalog = self.package()
+        with closing(catalog):
+            actual = [tuple(row) for row in catalog.execute(
+                "SELECT a.verification_status, target.display_name, "
+                "json_array_length(a.properties_json,'$.analysis.evidence') "
+                "FROM entity a JOIN entity target ON target.id=json_extract(a.properties_json,'$.analysis.target_id') "
+                "WHERE json_extract(a.properties_json,'$.analysis.relation_kind')=?", (CONTRACT_RELATION,),
+            )]
+            self.assertEqual(actual, [("CANDIDATE", "GET /items", 2)])
+            self.assertEqual(catalog.execute("SELECT count(*) FROM relation WHERE kind=?", (CONTRACT_RELATION,))
+                             .fetchone()[0], 0)
+
+    def test_normal_job_repairs_malformed_json_and_keeps_both_attempts(self):
+        job = self.enqueue([self.source("pricing.py", API_SOURCE, component="api")])
+        requests = []
+
+        def provider(request):
+            response = analysis_fixture_reply(request)
+            payload = json.loads(request.content)
+            if not request.url.path.endswith("/chat/completions"):
+                return response
+            inputs = json.loads(payload["messages"][1]["content"])
+            if not isinstance(inputs, dict) or "source_role" not in inputs:
+                return response
+            requests.append(payload["messages"])
+            if len(requests) != 1:
+                return response
+            body = response.json()
+            body["choices"][0]["message"]["content"] = "{"
+            return httpx.Response(200, json=body)
+
+        self.execute(provider)
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0][1], requests[1][1])
+        self.assertNotEqual(requests[0][0], requests[1][0])
+        report = self.request(f"/api/v1/jobs/{job}/analysis")
+        self.assertGreater(report["plan"]["claims"]["validated_reviews"], 0)
+        with transaction(self.database) as db:
+            rows = db.execute(
+                "SELECT c.id,c.retry_of,c.status,c.error_code FROM model_call c JOIN task t ON t.id=c.task_id "
+                "WHERE t.job_id=? AND t.kind='analysis' ORDER BY c.attempt_no", (job,),
+            ).fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(tuple(rows[0])[1:], (None, "FAILED", "ANALYSIS_OUTPUT_SHAPE"))
+            self.assertEqual(tuple(rows[1])[1:], (rows[0]["id"], "SUCCEEDED", None))
 
     def test_api_cancel_fences_a_late_specialist_result(self):
         source = self.source("pricing.py", API_SOURCE, component="api")
@@ -238,7 +342,10 @@ class AnalysisIntegrationTests(unittest.TestCase):
                     review.update(decision="CONTRADICTED")
             if role == "analysis" and inputs["batch"]["component"] == "web":
                 for claim in output["claims"]:
-                    claim.update(evidence=[{"id": "forged-evidence", "source_hash": "0" * 64}],
+                    evidence = ["forged-evidence"] if "context_id" in output else [
+                        {"id": "forged-evidence", "source_hash": "0" * 64},
+                    ]
+                    claim.update(evidence=evidence,
                                  summary="Uydurulmusmetin kimlik doğrulamadan kaydedilir.")
 
         tool_attempted = Event()
@@ -263,7 +370,8 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertTrue(tool_attempted.is_set())
         report = self.request(f"/api/v1/jobs/{job}/analysis")
         tasks = {(row["task_role"], row["status"], row["reason"]) for row in report["tasks"]}
-        self.assertIn(("analysis", "FAILED", "ANALYSIS_CLAIM_REJECTED"), tasks)
+        self.assertIn(("analysis", "FAILED", "ANALYSIS_REFERENCE_REJECTED"), tasks)
+        self.assertIn(("analysis", "FAILED", "ANALYSIS_SECURITY_REJECTED"), tasks)
         self.assertGreater(report["plan"]["claims"]["contradicted"], 0)
         self.assertEqual(self.find(job, "Uydurulmusmetin"), [])
         self.assertEqual(self.find(job, "Bu birim kaynakta tanımlanır"), [])
@@ -274,7 +382,8 @@ class AnalysisIntegrationTests(unittest.TestCase):
             ).fetchone()[0], 0)
         with transaction(self.database) as db:
             self.assertEqual(db.execute(
-                "SELECT count(*) FROM model_call WHERE error_code='ANALYSIS_CLAIM_REJECTED' AND input_tokens=30"
+                "SELECT count(*) FROM model_call WHERE error_code IN ('ANALYSIS_REFERENCE_REJECTED','ANALYSIS_SECURITY_REJECTED') "
+                "AND input_tokens=30"
             ).fetchone()[0], 2)
 
     def test_document_and_odi_instructions_do_not_acquire_tool_authority(self):
@@ -306,7 +415,7 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertEqual(reached, {"manual", "odi"})
         report = self.request(f"/api/v1/jobs/{job}/analysis")
         self.assertEqual(report["plan"]["claims"].get("validated_reviews", 0), 0)
-        self.assertIn("ANALYSIS_CLAIM_REJECTED", {row["reason"] for row in report["tasks"]})
+        self.assertIn("ANALYSIS_SECURITY_REJECTED", {row["reason"] for row in report["tasks"]})
         _, catalog = self.package()
         with closing(catalog):
             self.assertEqual(catalog.execute(

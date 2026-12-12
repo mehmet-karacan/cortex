@@ -4,7 +4,10 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from apps.management.analysis_claims import CLAIM_FIELDS, parse_claims, parse_reviews, publish_claims
+from apps.management.analysis_claims import (
+    CLAIM_FIELDS, CONTRACT_RELATION, ClaimContract, RelationCandidates, ReviewContract,
+    parse_claims, parse_reviews, publish_claims,
+)
 from apps.management.models import ModelFault
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import Limits, inspect
@@ -155,8 +158,111 @@ class ClaimProtocolTests(unittest.TestCase):
             with self.subTest(rows=rows), self.assertRaisesRegex(ModelFault, "ANALYSIS_REVIEW_REJECTED"):
                 parse_reviews(completion({"reviews": rows}), accepted)
 
+    def test_compact_claims_retains_valid_siblings_and_records_scoped_gaps(self):
+        contract = ClaimContract(self.batch, SNAPSHOT)
+        request = contract.encode_batch(self.batch)
+        self.assertNotIn(self.checksum, json.dumps(request))
+        unit, other = request["units"]
+        valid = {"unit_id": unit["id"], "anchor_id": unit["entities"][0], "kind": "business_rule",
+                 "summary": "Gönderim eşiğine göre kabul edilir.", "detail": "Tutar en az 5 olmalıdır.",
+                 "evidence": [unit["evidence_ids"][0]]}
+        foreign = valid | {"unit_id": other["id"], "anchor_id": other["entities"][0]}
+        reply = {"context_id": request["id"], "claims": [valid, foreign], "unresolved": []}
+        output = contract.parse(completion(reply))
+        self.assertEqual(len(output["claims"]), 1)
+        self.assertEqual(output["claims"][0]["evidence"], [{"id": "only-one", "source_hash": self.checksum}])
+        self.assertEqual(output["claims"][0]["context_scopes"], sorted((PUBLIC, PRIVATE, "catalog:relation")))
+        self.assertEqual(output["unresolved"], [{"unit_id": "two", "reason": "ANALYSIS_REFERENCE_REJECTED"}])
+        self.assertEqual(output["rejections"], {"ANALYSIS_REFERENCE_REJECTED": 1})
+        sibling = ClaimContract(self.batch | {"id": "sibling"}, SNAPSHOT)
+        with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
+            sibling.parse(completion(reply))
+
+    def test_compact_output_categorizes_shape_truncation_tools_and_missing_coverage(self):
+        contract = ClaimContract(self.batch, SNAPSHOT)
+        reply = {"context_id": contract.context_id, "claims": [], "unresolved": []}
+        lookup = {"ANALYSIS_OUTPUT_SHAPE": completion(reply, content="not-json"),
+                  "ANALYSIS_SECURITY_REJECTED": completion(reply, tool_calls=[{}]),
+                  "ANALYSIS_SCOPE_INCOMPLETE": completion(reply)}
+        lookup["ANALYSIS_OUTPUT_INCOMPLETE"] = completion(reply)
+        lookup["ANALYSIS_OUTPUT_INCOMPLETE"]["choices"][0]["finish_reason"] = "length"
+        for code, response in lookup.items():
+            with self.subTest(code=code), self.assertRaisesRegex(ModelFault, code):
+                contract.parse(response)
+        payload = contract.encode_batch(self.batch)
+        unit = payload["units"][0]
+        reply["claims"] = [{"unit_id": unit["id"], "anchor_id": unit["entities"][0], "kind": "summary",
+                            "summary": "Bilgi kişiye aktarılır. deneme@example.test",
+                            "evidence": unit["evidence_ids"]}]
+        with self.assertRaisesRegex(ModelFault, "ANALYSIS_SECURITY_REJECTED"):
+            contract.parse(completion(reply))
+
+    def test_compact_reviews_retains_supported_and_rejects_other_claim_evidence(self):
+        first = claim("one", "origin", "only-one", self.checksum)
+        second = claim("two", "real-target", "only-two", self.checksum, kind="summary")
+        claims = parse_claims(body(first, second), self.batch, SNAPSHOT)["claims"]
+        contract = ReviewContract(claims, "window")
+        evidence = {key: self.batch["evidence"][key] for key in ("only-one", "only-two")}
+        request = contract.encode(claims, evidence)
+        left, right = request["claims"]
+        output = contract.parse(completion({"context_id": request["context_id"], "reviews": [
+            {"claim_id": left["claim_id"], "decision": "SUPPORTED", "evidence_ids": left["evidence"]},
+            {"claim_id": right["claim_id"], "decision": "SUPPORTED", "evidence_ids": left["evidence"]},
+        ]}))
+        self.assertEqual(output["reviews"], [verdict(claims[0])])
+        self.assertEqual(output["rejections"], {"ANALYSIS_REFERENCE_REJECTED": 1, "ANALYSIS_SCOPE_INCOMPLETE": 1})
+
 
 class ClaimCatalogTests(unittest.TestCase):
+    def test_static_client_discovers_documented_route_and_rejects_missing_or_duplicate_proof(self):
+        schema = json.dumps({"openapi": "3.0.0", "paths": {"/items": {"get": {}}, "/other": {"get": {}}}})
+        ui = source("ui", "view.js", 'export function fetchItems(){return fetch("/items");}', PUBLIC)
+        api = source("contract", "openapi.json", schema, PRIVATE)
+
+        def verify(database, *, duplicate):
+            origin, proof = definition(database, "ui", "frontend_component")
+            batch = {"id": "route-example", "units": [{"id": "one", "entities": [origin], "evidence_ids": [proof]}],
+                     "evidence": proofs(database, [proof]), "links": []}
+            self.assertEqual(RelationCandidates(database, {PUBLIC}).attach(batch), batch)
+            proposed = RelationCandidates(database, {PUBLIC, PRIVATE}).attach(batch)
+            if duplicate:
+                self.assertEqual(proposed, batch)
+                return {}
+            edge, = proposed["links"]
+            self.assertEqual(edge["kind"], CONTRACT_RELATION)
+            self.assertEqual(edge["state"], "CANDIDATE")
+            self.assertEqual(database.execute("SELECT count(*) FROM relation").fetchone()[0], 0)
+            contract = ClaimContract(proposed, SNAPSHOT)
+            request = contract.encode_batch(proposed)
+            unit, wire_edge = request["units"][0], request["links"][0]
+            row = {"unit_id": unit["id"], "anchor_id": wire_edge["origin"], "target_id": wire_edge["target"],
+                   "kind": "relation", "relation_kind": CONTRACT_RELATION, "summary": "Belgelenen API yolu kullanılır.",
+                   "evidence": [wire_edge["evidence_ids"][0]]}
+            reply = {"context_id": request["id"], "claims": [row], "unresolved": []}
+            with self.assertRaisesRegex(ModelFault, "ANALYSIS_RELATION_UNPROVEN"):
+                contract.parse(completion(reply))
+            row["evidence"] = wire_edge["evidence_ids"]
+            claims = contract.parse(completion(reply))["claims"]
+            result = publish_claims(database, claims, [verdict(claims[0])], snapshot=SNAPSHOT, project="gpu",
+                                    role="specialist", model="fixture-llm", prompt_version="compact-fixture")
+            self.assertEqual(result, {"candidate": 1, "verified": 0, "unresolved": 0})
+            self.assertEqual(database.execute("SELECT count(*) FROM relation").fetchone()[0], 0)
+            record, scope = database.execute(
+                "SELECT e.properties_json,p.required_scopes_json FROM entity e JOIN visibility_policy p "
+                "ON p.id=e.visibility_scope WHERE e.kind='analysis_relation'"
+            ).fetchone()
+            self.assertEqual(json.loads(record)["analysis"]["target_id"], edge["target"])
+            self.assertEqual(set(json.loads(scope)), {PUBLIC, PRIVATE})
+            return {}
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            build_package(root / "unique", "gpu", SNAPSHOT, (ui, api),
+                          enrich=lambda db: verify(db, duplicate=False))
+            second = source("alternate", "swagger.json", schema, PUBLIC)
+            build_package(root / "duplicate", "gpu", SNAPSHOT, (ui, api, second),
+                          enrich=lambda db: verify(db, duplicate=True))
+
     def test_projection_is_typed_searchable_scoped_and_preserves_structural_graph(self):
         sources = (
             source("ui", "view.js", 'export function Dashboard(){ fetch("/api/items"); }', PUBLIC),

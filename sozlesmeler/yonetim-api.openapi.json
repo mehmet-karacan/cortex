@@ -954,6 +954,7 @@
       "post": {
         "operationId": "resumeJob",
         "summary": "resumeJob",
+        "description": "continue_budget ile yetkili operatör, yapılandırılmış daha yüksek bütçeyi aynı ertelenmiş işe uygular. Önceki harcama ve tamamlanan model işleri korunur. Bu işlem settings:manage ve usage:read yetkilerini de gerektirir.",
         "x-required-permission": "job:create",
         "responses": {
           "202": {
@@ -986,6 +987,7 @@
           }
         },
         "parameters": [
+          {"in": "query", "name": "continue_budget", "schema": {"type": "boolean", "default": false}},
           {
             "in": "path",
             "name": "job_id",

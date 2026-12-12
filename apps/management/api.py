@@ -21,7 +21,7 @@ from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
 from apps.management.local_sources import check_folder
 from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured, model_price, model_registry
-from apps.management.pipeline import load_bitbucket, queue_build, source_revision
+from apps.management.pipeline import continue_analysis, load_bitbucket, queue_build, source_revision
 from apps.management.publication import approve
 from apps.management.queue import Queue
 from apps.management.registry import (
@@ -543,9 +543,17 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         return preview
 
     @app.post("/api/v1/jobs/{job_id}/resume", status_code=202)
-    def resume(request: Request, job_id: str):
+    def resume(request: Request, job_id: str, continue_budget: bool = False):
         user = authorized(request, "job:create")
-        queue.transition(job_id, user.subject, user.projects, "resume")
+        if continue_budget:
+            authorized(request, "settings:manage")
+            authorized(request, "usage:read")
+            try:
+                continue_analysis(queue, job_id, user.subject, user.projects)
+            except ValueError as error:
+                raise HTTPException(409, str(error)) from None
+        else:
+            queue.transition(job_id, user.subject, user.projects, "resume")
         return job_state(job_id, user)
 
     @app.get("/api/v1/jobs/{job_id}/events")
@@ -590,6 +598,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             report = json.loads(item[0]) if item else None
             if report:
                 report.pop("index_sha256", None)
+                if "usage:read" not in user.scopes:
+                    report.pop("budget_plan", None)
+                    report.pop("estimated_deferred_specialist_nano_usd", None)
             usage = None
             if "usage:read" in user.scopes:
                 base = (

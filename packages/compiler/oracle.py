@@ -749,6 +749,29 @@ def _supplemental_log_group(tokens):
     )
 
 
+def _constraint_enable_start(element):
+    enable = len(element) - 1
+    tail = element[enable]
+    if tail.token_type == TokenType.VAR and tail.text.upper() in {"VALIDATE", "NOVALIDATE"}:
+        enable -= 1
+    if enable < 2 or element[enable].token_type != TokenType.VAR or element[enable].text.upper() != "ENABLE":
+        return None
+    previous, modifier = element[enable - 1].token_type, element[enable - 2].token_type
+    if (
+        (previous == TokenType.NULL and modifier == TokenType.NOT)
+        or (previous == TokenType.INDEX and modifier == TokenType.USING)
+        or (
+            previous == TokenType.R_PAREN
+            and any(
+                token.token_type not in {TokenType.IDENTIFIER, TokenType.STRING}
+                and token.text.upper() in {"CONSTRAINT", "PRIMARY KEY", "CHECK", "REFERENCES", "UNIQUE"}
+                for token in element[:enable]
+            )
+        )
+    ):
+        return element[enable].start
+
+
 def _structural_oracle_ddl(text):
     tokens = Dialect.get_or_raise("oracle").tokenize(text)
     elements = _table_elements(tokens)
@@ -759,30 +782,12 @@ def _structural_oracle_ddl(text):
     edits, gaps = [], set()
     for index, (start, stop) in enumerate(elements):
         element = tokens[start:stop]
-        tail = element[-1]
         if index in skipped:
             edits.extend((token.start, token.end + 1) for token in element)
             gaps.add("ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED")
-        elif (
-            len(element) >= 3
-            and tail.token_type == TokenType.VAR
-            and tail.text.upper() == "ENABLE"
-        ):
-            previous, modifier = element[-2].token_type, element[-3].token_type
-            if (
-                (previous == TokenType.NULL and modifier == TokenType.NOT)
-                or (previous == TokenType.INDEX and modifier == TokenType.USING)
-                or (
-                    previous == TokenType.R_PAREN
-                    and any(
-                        token.token_type not in {TokenType.IDENTIFIER, TokenType.STRING}
-                        and token.text.upper() in {"CONSTRAINT", "PRIMARY KEY", "CHECK", "REFERENCES", "UNIQUE"}
-                        for token in element
-                    )
-                )
-            ):
-                edits.append((tail.start, tail.end + 1))
-                gaps.add("ORACLE_CONSTRAINT_STATE_UNSUPPORTED")
+        elif (enable := _constraint_enable_start(element)) is not None:
+            edits.append((enable, element[-1].end + 1))
+            gaps.add("ORACLE_CONSTRAINT_STATE_UNSUPPORTED")
         separator = tokens[stop]
         if separator.token_type == TokenType.COMMA and (index in skipped or index >= last_retained):
             edits.append((separator.start, separator.end + 1))
@@ -803,7 +808,8 @@ def analyze_ddl(text, *, detect_plsql=True):
         try:
             units = parse(text, read="oracle")
         except ParseError as error:
-            if not any(item.get("highlight", "").upper() in {"ENABLE", "GROUP"} for item in error.errors):
+            if not any(item.get("highlight", "").upper() in {"ENABLE", "GROUP", "VALIDATE", "NOVALIDATE"}
+                       for item in error.errors):
                 raise
             normalized_ddl, uncovered = _structural_oracle_ddl(text)
             if not uncovered:

@@ -10,7 +10,7 @@ from threading import Barrier, Event, Lock
 import httpx
 
 from apps.management.build_models import PROMPT, BuildModels, BuildPolicy, ModelTask
-from apps.management.models import QWEN, Budget, LiteLLM, ModelFault
+from apps.management.models import QWEN, Budget, LiteLLM, ModelFault, request_limits
 from apps.management.pipeline import _save_object
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
@@ -247,6 +247,29 @@ class AnalysisExecutionTests(unittest.TestCase):
                 release.set()
             self.assertEqual(result.result(4), "ok")
         self.assertEqual(self.rows("SELECT count(*) FROM model_call"), [(1,)])
+
+    def test_adaptive_reservation_remains_charged_when_response_is_unknown(self):
+        base = self.spec("adaptive")
+        data = base.data | {"messages": [{"role": "user", "content": '"' * 5000}]}
+        limits = request_limits(QWEN, "completion", data)
+        spec = replace(base, data=data, limits=limits)
+        price = limits.reservation(QWEN)
+        self.assertGreater(len(json.dumps(data).encode()), 8192)
+        self.assertLess(limits.input_tokens, 8192)
+        policy = replace(self.policy, budget=replace(self.policy.budget, nano_usd=price * 2 - 1))
+        calls = []
+
+        def provider(request):
+            calls.append(request.url.path)
+            raise httpx.ReadTimeout("fixture")
+
+        models = self.build(provider, policy=policy)
+        with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN"):
+            models.execute_task(spec)
+        self.assertEqual(models.budget_remaining()[1], price - 1)
+        with self.assertRaisesRegex(ModelFault, "BUDGET_EXCEEDED"):
+            models.execute_task(replace(spec, key="other-adaptive"))
+        self.assertEqual(len(calls), 1)
 
     def test_configurable_worker_limit_is_validated(self):
         settings = self.policy.as_settings()

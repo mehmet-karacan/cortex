@@ -13,9 +13,10 @@ from threading import Lock
 from typing import Callable
 from uuid import uuid4
 
+from apps.management.analysis_claims import CORRECTABLE_OUTPUT_ERRORS
 from apps.management.embedding_preview import vectors_from_response
 from apps.management.models import (
-    DEEPSEEK, EMBEDDING, QWEN, Budget, ModelFault, budget_usage, measured_call, model_price,
+    DEEPSEEK, EMBEDDING, QWEN, Budget, ModelFault, RequestLimits, budget_usage, measured_call, model_price, request_limits,
 )
 from apps.management.queue import _event
 from apps.management.registry import transaction
@@ -28,11 +29,15 @@ from packages.knowledge.vectors import EmbeddingProfile, decode_embedding, pack_
 
 
 PROMPT = "cortex-evidence-roles-v1"
+VECTOR_PROMPT = "cortex-vector-index-v2"
 VECTOR_CACHE = "embedding-cache-v1"
 DEFAULT_ANALYSIS_WORKERS = 2
 MAX_ANALYSIS_WORKERS = 8
 MAX_RETRY_DELAY = 30
 CHECKPOINT_LIMIT = 256 * 1024
+MAX_BUILD_NANO_USD = 1_000_000_000
+MAX_BUILD_REQUESTS = 20_000
+REPAIRABLE_RESPONSES = CORRECTABLE_OUTPUT_ERRORS | {"ANALYSIS_DISCOVERY_INVALID", "COMPLETION_SHAPE_INVALID"}
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,7 @@ class BuildPolicy:
         if (not total or not attempts or not revision or encoding not in {"float", "base64"}
             or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", revision)
             or not re.fullmatch(r"[0-9]{1,10}", total) or not re.fullmatch(r"[0-9]{1,5}", attempts)
-            or not 1 <= int(total) <= 1_000_000_000 or not 5 <= int(attempts) <= 20_000
+            or not 1 <= int(total) <= MAX_BUILD_NANO_USD or not 5 <= int(attempts) <= MAX_BUILD_REQUESTS
             or not re.fullmatch(r"[0-9]{1,2}", workers) or not 1 <= int(workers) <= MAX_ANALYSIS_WORKERS):
             raise ModelFault("BUILD_MODEL_POLICY_INVALID")
         discovery = settings["discovery"] if settings.get("discovery") is not None else DEEPSEEK
@@ -91,6 +96,10 @@ class BuildPolicy:
                 "specialist": self.specialist, "synthesis": self.synthesis, "verification": self.verification,
                 "analysis_workers": self.analysis_workers}
 
+    def model_settings(self):
+        return {field: value for field, value in self.as_settings().items()
+                if field not in {"maximum_nano_usd", "maximum_requests"}}
+
     @classmethod
     def configuration_fingerprint(cls):
         try:
@@ -110,6 +119,7 @@ class ModelTask:
     check: Callable[[dict], object]
     prompt_version: str
     input_identity: object = None
+    limits: RequestLimits | None = None
 
 
 class BuildModels:
@@ -134,8 +144,8 @@ class BuildModels:
         self.batch_total = total
         if total:
             attempts, remaining = self.budget_remaining()
-            input_price, output_price, _ = model_price(EMBEDDING)
-            reservation = self.policy.budget.input_tokens * input_price + self.policy.budget.output_tokens * output_price
+            input_price, _, _ = model_price(EMBEDDING)
+            reservation = self.policy.budget.input_tokens * input_price
             if total > attempts or total * reservation > remaining:
                 with transaction(self.queue.path) as db:
                     has_checkpoint = db.execute("SELECT 1 FROM task WHERE job_id=? AND kind='vectorize' AND status='SUCCEEDED' LIMIT 1",
@@ -186,7 +196,8 @@ class BuildModels:
             # Önceki embedding ve örneklem işleri aynı iş içinde güvenle sürdürülebilir.
             return identity(self.snapshot, PROMPT, spec.key, deployment, spec.data, vars(self.policy.budget))
         return identity(self.snapshot, spec.prompt_version, spec.key, spec.role, deployment, spec.operation,
-                        spec.input_identity, spec.data, self.policy.as_settings(), model_price(spec.alias))
+                        spec.input_identity, spec.data, self.policy.model_settings(), model_price(spec.alias),
+                        vars(spec.limits) if spec.limits else None)
 
     def _find_task(self, db, key, fingerprint):
         row = db.execute("SELECT * FROM task WHERE job_id=? AND task_key=?", (self.lease.job, key)).fetchone()
@@ -196,7 +207,10 @@ class BuildModels:
 
     @staticmethod
     def _task_details(spec):
-        return dict(model_alias=spec.alias, model_role=spec.role, prompt_version=spec.prompt_version)
+        details = dict(model_alias=spec.alias, model_role=spec.role, prompt_version=spec.prompt_version)
+        if spec.limits:
+            details.update(request_input_limit=spec.limits.input_tokens, request_output_limit=spec.limits.output_tokens)
+        return details
 
     def _insert_pending(self, db, key, role, fingerprint, details):
         identifier = str(uuid4())
@@ -226,6 +240,22 @@ class BuildModels:
             self._running(db)
             used, spent, reserved = budget_usage(db, self.lease.job, budget)
         return max(0, budget.attempts - used), max(0, budget.nano_usd - spent - reserved)
+
+    def existing_tasks(self, role):
+        with transaction(self.queue.path) as db:
+            self._running(db)
+            return {row[0] for row in db.execute("SELECT task_key FROM task WHERE job_id=? AND kind=?",
+                                                 (self.lease.job, role))}
+
+    def completed_outputs(self, role, version):
+        with transaction(self.queue.path) as db:
+            self._running(db)
+            refs = [row[0] for row in db.execute(
+                "SELECT output_ref FROM task WHERE job_id=? AND kind=? AND status='SUCCEEDED' "
+                "AND json_extract(checkpoint_json,'$.prompt_version')=? ORDER BY task_key",
+                (self.lease.job, role, version),
+            )]
+        return (self._load(ref) for ref in refs)
 
     def task_state(self, spec):
         with transaction(self.queue.path) as db:
@@ -350,7 +380,8 @@ class BuildModels:
                 reason = "MODEL_CHECKPOINT_OUTCOME_UNKNOWN"
                 self._end_task(db, stamp, spec, identifier, "FAILED", reason=reason)
                 return identifier, None, reason
-            if spec.prompt_version != PROMPT and task["status"] in {"FAILED", "SKIPPED"} and saved.get("reason"):
+            if (spec.prompt_version != PROMPT and task["status"] in {"FAILED", "SKIPPED"}
+                and saved.get("reason") not in {None, "BUDGET_EXCEEDED"}):
                 return identifier, None, saved["reason"]
         else:
             identifier = self._insert_pending(db, spec.key, spec.role, key_fingerprint, metadata)
@@ -396,18 +427,30 @@ class BuildModels:
                 wait = self._next_request_at - time.monotonic()
 
     def _call_task(self, spec, identifier, deployment, accept):
-        retries = 0
+        retries, repairs = 0, 0
+        data = spec.data
         while True:
             self._wait_for_gateway()
             try:
                 return measured_call(self.queue, self.lease, identifier, self.client, spec.alias, spec.operation,
-                                     spec.data, deployment, self.policy.budget, spec.check,
-                                     prepare=self._save_output, accept=accept, cancelled=self.stopped)
+                                     data, deployment, self.policy.budget, spec.check,
+                                     prepare=self._save_output, accept=accept, cancelled=self.stopped, limits=spec.limits)
             except ModelFault as error:
                 if str(error) == "BUDGET_RESERVED":
                     if self.stopped.wait(0.2):
                         raise ModelFault("MODEL_CANCELLED") from None
                     continue
+                if spec.limits and spec.operation == "completion" and not error.unknown and repairs < 2:
+                    if error.response_status in {400, 422} and "response_format" in data:
+                        data = {field: value for field, value in data.items() if field != "response_format"}
+                        repairs += 1
+                        continue
+                    if str(error) in REPAIRABLE_RESPONSES:
+                        correction = " Yalnız kısa, kapanmış ve sözleşmeyle uyumlu JSON döndür. Verilen referansları aynen kopyala."
+                        system, user = spec.data["messages"]
+                        data = data | {"messages": [system | {"content": system["content"] + correction}, user]}
+                        repairs += 1
+                        continue
                 if error.response_status != 429:
                     raise
                 delay = max(error.retry_after or 0, 0.2 * 2 ** retries)
@@ -475,8 +518,10 @@ class BuildModels:
         cache_key = identity(VECTOR_CACHE, self.project, fingerprint, self.embedding.preprocessing, inputs)
         self.used.add(cache_key)
         try:
-            stored = self._task(f"embed-{self.batch}", "vectorize", EMBEDDING, "embedding", request, checkpoint,
-                                cache_key=cache_key)
+            limits = request_limits(EMBEDDING, "embedding", request, max_input=self.policy.budget.input_tokens)
+            task = ModelTask(f"embed-{self.batch}", "vectorize", EMBEDDING, "embedding", request, checkpoint, VECTOR_PROMPT,
+                             limits=limits)
+            stored = self.execute_task(task, cache_key=cache_key)
         except ModelFault as error:
             if str(error) != "BUDGET_EXCEEDED":
                 raise

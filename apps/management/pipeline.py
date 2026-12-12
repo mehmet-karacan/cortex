@@ -7,7 +7,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
-from apps.management.analysis_engine import MODEL_SCOPES, AnalysisEngine, structural_plan
+from apps.management.analysis_engine import MODEL_SCOPES, PROMPT as ANALYSIS_VERSION, AnalysisEngine, structural_plan
 from apps.management.bitbucket import Bitbucket, branch_ref
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
@@ -307,6 +307,46 @@ def poll_sources(queue, workspace):
                             actor="cortex-source-poll", project_codes={code})
 
 
+def _continuation_policy(saved):
+    try:
+        new = BuildPolicy.environment()
+        old = BuildPolicy.from_settings(parse_json(saved or "null") or {})
+    except ModelFault:
+        raise ValueError("ANALYSIS_CONTINUATION_POLICY_REQUIRED") from None
+    if (not new or not old or new.model_settings() != old.model_settings()
+        or new.budget.attempts < old.budget.attempts or new.budget.nano_usd < old.budget.nano_usd
+        or new.budget == old.budget):
+        raise ValueError("ANALYSIS_CONTINUATION_POLICY_REQUIRED")
+    return new.as_settings()
+
+
+def _queue_continuation(queue, db, job, actor, settings):
+    stamp, fingerprint = queue._time(), identity(settings)
+    db.execute("UPDATE task SET checkpoint_json=?,input_fingerprint=? WHERE job_id=? AND task_key='build-policy'",
+               (canonical(settings), fingerprint, job))
+    db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint) "
+               "VALUES (?,?,'analysis-continuation','settings','PENDING',?) ON CONFLICT(job_id,task_key) "
+               "DO UPDATE SET status='PENDING',input_fingerprint=excluded.input_fingerprint,finished_at=NULL",
+               (str(uuid4()), job, fingerprint))
+    db.execute("UPDATE job SET status='QUEUED',updated_by=?,updated_at=?,cancel_requested_at=NULL WHERE id=?",
+               (actor, stamp, job))
+    _event(db, job, "queued", stamp)
+
+
+def continue_analysis(queue, job, actor, project_codes):
+    with transaction(queue.path) as db:
+        state = queue._select(db, job, project_codes)
+        records = dict(db.execute("SELECT task_key,checkpoint_json FROM task WHERE job_id=? "
+                                  "AND task_key IN ('build-policy','analysis-plan')", (job,)))
+        report = parse_json(records.get("analysis-plan") or "{}")
+        artifact = db.execute("SELECT status FROM build_artifact WHERE job_id=?", (job,)).fetchone()
+        if (state["status"] != "SUCCEEDED" or not artifact or artifact[0] != "VALIDATED"
+            or report.get("analysis_version") != ANALYSIS_VERSION or not report.get("finished")
+            or not report.get("deferred_specialist_requests")):
+            raise ValueError("ANALYSIS_CONTINUATION_UNAVAILABLE")
+        _queue_continuation(queue, db, job, actor, _continuation_policy(records.get("build-policy")))
+
+
 def worker_build(queue, root, lease, cancelled):
     with transaction(queue.path) as db:
         state = queue._owned(db, lease, queue._time())
@@ -331,6 +371,8 @@ def worker_build(queue, root, lease, cancelled):
         config = db.execute("SELECT config_sha256 FROM source_snapshot WHERE id=? AND project_id=?",
                             (state["source_snapshot_id"], state["project_id"])).fetchone()[0]
         prior = db.execute("SELECT package_id,manifest_sha256 FROM build_artifact WHERE job_id=?", (lease.job,)).fetchone()
+        continuation = db.execute("SELECT 1 FROM task WHERE job_id=? AND task_key='analysis-continuation' "
+                                  "AND status IN ('PENDING','FAILED')", (lease.job,)).fetchone()
         config_record = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='acquire'",
                                    (lease.job,)).fetchone()
         items = db.execute(
@@ -338,7 +380,7 @@ def worker_build(queue, root, lease, cancelled):
             "JOIN source_config s ON s.id=i.source_config_id AND s.project_id=? WHERE i.source_snapshot_id=?",
             (state["project_id"], state["source_snapshot_id"]),
         ).fetchall()
-    if prior:
+    if prior and not continuation:
         from apps.management.publication import validate_candidate
         queue.progress(lease, "validate", "VALIDATION_STARTED")
         validate_candidate(root / "packages" / prior["package_id"], project, prior["manifest_sha256"])
@@ -443,16 +485,25 @@ def worker_build(queue, root, lease, cancelled):
         fresh = queue._owned(db, lease, queue._time())
         if fresh["status"] != "RUNNING":
             return
-        db.execute(
-            "INSERT INTO build_artifact VALUES (?,?,?,?,?,?,?,'VALIDATED',NULL,NULL,NULL,?)",
-            (str(uuid4()), lease.job, state["project_id"], state["source_snapshot_id"], package, manifest_hash,
-             f"packages/{package}", now()),
-        )
+        if continuation:
+            changed = db.execute("UPDATE build_artifact SET package_id=?,manifest_sha256=?,relative_path=?,created_at=? "
+                                 "WHERE job_id=? AND status='VALIDATED'", (package, manifest_hash, f"packages/{package}",
+                                 now(), lease.job)).rowcount
+            if changed != 1:
+                raise ValueError("ANALYSIS_CONTINUATION_ARTIFACT_CONFLICT")
+            db.execute("UPDATE task SET status='SUCCEEDED',finished_at=? WHERE job_id=? AND task_key='analysis-continuation'",
+                       (now(), lease.job))
+        else:
+            db.execute("INSERT INTO build_artifact VALUES (?,?,?,?,?,?,?,'VALIDATED',NULL,NULL,NULL,?)",
+                       (str(uuid4()), lease.job, state["project_id"], state["source_snapshot_id"], package, manifest_hash,
+                        f"packages/{package}", now()))
         timestamp, task = now(), str(uuid4())
-        db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,output_ref,attempt_count,"
-                   "checkpoint_json,started_at,finished_at) VALUES (?,?,?,'package','SUCCEEDED',?,?,1,?,?,?)",
+        task = db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,output_ref,attempt_count,"
+                   "checkpoint_json,started_at,finished_at) VALUES (?,?,?,'package','SUCCEEDED',?,?,1,?,?,?) "
+                   "ON CONFLICT(job_id,task_key) DO UPDATE SET output_ref=excluded.output_ref,"
+                   "checkpoint_json=excluded.checkpoint_json,finished_at=excluded.finished_at RETURNING id",
                    (task, lease.job, "package", state["source_snapshot_id"], package,
-                    canonical({"sha256": manifest_hash}), timestamp, timestamp))
+                    canonical({"sha256": manifest_hash}), timestamp, timestamp)).fetchone()[0]
         db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL,updated_by=?,updated_at=? WHERE id=?",
                    (lease.owner, timestamp, lease.job))
         if models and not partial and manifest["provenance"]["model_profile"]["embedding"]["enabled"]:

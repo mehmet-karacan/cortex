@@ -5,6 +5,7 @@ from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
+from apps.management.analysis_claims import ClaimContract
 from apps.management.analysis_plan import BATCH_BYTES, CONTEXT_BYTES, SourceContext, build_plan
 from packages.compiler.build import Source, analyze, build_package
 from packages.compiler.ingest import Limits, inspect
@@ -120,6 +121,10 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan["totals"]["objects"], plan["totals"]["planned_objects"])
         self.assertEqual(plan["totals"]["logical_units"], 2)
         self.assertGreater(plan["totals"]["units"], 2)
+        self.assertGreaterEqual(plan["totals"]["deterministic_relations"], 60)
+        self.assertEqual(len({row["id"] for row in plan["deterministic_relations"]}),
+                         plan["totals"]["deterministic_relations"])
+        self.assertTrue(all(row["evidence_ids"] for row in plan["deterministic_relations"]))
         objects, groups, fragments = set(), set(), []
         for batch in plan["batches"]:
             self.assertLessEqual(len(canonical(batch).encode("utf-8")), BATCH_BYTES)
@@ -153,6 +158,45 @@ class PlanTests(unittest.TestCase):
         forged_messages = canonical([SourceContext([modified]).for_batch(batch) for batch in plan["batches"]])
         self.assertIn("SOURCE_HASH_MISMATCH", forged_messages)
         self.assertNotIn("unrelated", forged_messages)
+
+    def test_sql_window_keeps_deep_predicate_and_controlled_state_but_masks_other_literals(self):
+        lines = ["SELECT price FROM shop.orders", "WHERE order_state = 'ACTIVE'",
+                 "AND internal_label = 'arbitrary-sensitive-text'"]
+        lines += [f"AND marker_{index} IS NOT NULL" for index in range(18)]
+        lines += ["AND quantity >= 25;", "-- comment-instruction-sentinel"]
+        ddl = source("database", "db", {"rule.sql": "\n".join(lines)}, kind="ddl_export")
+
+        def parser(item, _kind):
+            locator = {"line_start": 1, "line_end": len(lines), "sql_start": 0}
+            return Analysis("fixture-sql", [
+                Entity("routine", "priced", "Priced orders", Proof(locator, "billing-person@example.invalid")),
+                Entity("routine", "related", "Related orders", Proof(locator, "Distinct proof for the same source window")),
+            ])
+
+        path = self.compile("deep-sql", [ddl], analyze_file=parser)
+        with closing(sqlite3.connect(path)) as db:
+            plan = build_plan(db, SNAPSHOT, {"database"}, SCOPES, sources=[ddl], context_limit=8192)
+        batch, = plan["batches"]
+        source_context = SourceContext([ddl], context_limit=plan["context_limit"])
+        context = source_context.for_batch(batch)
+        owner, = [key for key, proof in context["evidence"].items() if "code" in proof]
+        sibling, = set(batch["evidence"]) - {owner}
+        evidence = context["evidence"][owner]
+        self.assertGreater(evidence["code_line_end"], 20)
+        contract = ClaimContract(batch, SNAPSHOT)
+        payload = contract.encode_batch(context)
+        wire = canonical(canonical(payload)).encode("utf-8")
+        self.assertLessEqual(len(wire), plan["context_limit"])
+        self.assertIn("quantity >= 25", evidence["code"])
+        self.assertIn("'ACTIVE'", evidence["code"])
+        self.assertNotIn("arbitrary-sensitive-text", evidence["code"])
+        self.assertNotIn("comment-instruction-sentinel", evidence["code"])
+        self.assertNotIn("billing-person", canonical(payload))
+        self.assertIn("billing-person", canonical(batch))
+        self.assertEqual(context["evidence"][sibling]["code_from"], owner)
+        self.assertEqual(payload["evidence"][contract.proof_refs.by_id[sibling]]["code_from"], contract.proof_refs.by_id[owner])
+        verification = source_context.for_batch(batch, preferred_evidence=[sibling])["evidence"][sibling]
+        self.assertEqual(verification["code"], evidence["code"])
 
 
 if __name__ == "__main__":

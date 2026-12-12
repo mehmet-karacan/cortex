@@ -46,6 +46,52 @@ Tam yapısal worker süreleri GPU 60,67 sn ve SKY 47,98 sn. GPU'da 73.458, SKY'd
 
 Gerçek GPU örneği, model çalışmadan önce bir katman içi kural ve farklı kaynak konfigürasyonlarındaki bir rutin–tablo okuması için beklenen kanıtı belirledi. İlk derleme keşif ve vektörleme yaptı. Varsayılan uzman, sentez ve inceleme rezervasyonu 0,02 USD sınırına sığmadı. İkinci koşumda izinli DeepSeek uzman ve sentez rolüne, ayrı Qwen doğrulayıcı rolüne atandı. Keşif 1/1, uzman 1/2, sentez 0/1, bağımsız doğrulama 1/1 ve vektörleme 1/1 başarılıydı. Reddedilen iki yanıt yapılandırılmış iddia sözleşmesinden geçmedi. Bu koşumdaki kullanım 7.894 girdi, 4.247 çıktı ve çıktının içinde 3.493 reasoning tokenıydı. İkinci koşumun hesaplanan maliyeti 0,008585920 USD, iki koşum toplamı 0,008872440 USD. İş kuralı 0/1, kaynaklar arası akış 0/1 ve yayımlanan yanlış hedef sayısı 0. Kalan örnek bütçe aynı roller için yeni bir tam deneme rezervasyonunu karşılamadı.
 
+## Aşama 02B analiz kalitesi ve ölçek
+
+12.12.2026 · TLCSKY-11585 · Başlangıç `69cefaf`. GPU ve SKY sabit yerel proje girdileri normal API ve worker üzerinden işlendi. Kaynak konumları, oracle vakaları ve model koşumu ayrıntıları yerelde kaldı.
+
+| Proje | Uygun nesne | Mantıksal birim | Parça önce → sonra | Uzman paketi önce → sonra | Azalma |
+|---|---:|---:|---:|---:|---:|
+| GPU tam | 59.890 | 4.879 | 43.177 → 7.415 | 41.136 → 4.726 | %88,51 |
+| SKY mevcut kaynaklar | 46.138 | 3.732 | 35.842 → 5.935 | 35.079 → 4.855 | %86,16 |
+
+GPU'da 78.232 ve SKY'da 66.697 kanonik ilişki–kanıt çifti birebir korundu. Doğrulanmış ve model çağrısı gerektirmeyen yapısal ilişkiler GPU'da 55.043, SKY'da 42.350 olarak ayrıca izlendi. Aynı paket DB'sinde planlayıcı süresi GPU 14,452 → 10,790 sn ve SKY 9,939 → 8,865 sn ölçüldü. Tam normal yapısal worker koşumları sırasıyla 55,59 ve 42,06 sn sürdü. Bu koşumlarda bütün anlamsal parçalar model çalıştırılmadan planlandı.
+
+| Proje | Keşif | Uzman | Sentez | İnceleme | Vektörleme | Toplam istek tahmini | Bütçe tahmini |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GPU | 2 | 4.726 | 3.191 | 1.326 | 11.978 | 21.223 | 46,670442460 USD |
+| SKY | 1 | 4.855 | 3.524 | 1.183 | 9.228 | 18.791 | 45,894635760 USD |
+
+Tahminler sabit karşılaştırma girdisi, birim başına bir sonuç varsayımı ve mevcut vektörleme profiliyle üretildi. Model yanıt sayısı, görünür metin penceresi ve vektör önbelleği gerçekleşen maliyeti değiştirir. Plan tahmininden 0,02 USD çıkarıldığında GPU için tahmini 46,650442460 USD ve 1.223 istek, SKY için 45,874635760 USD ek kapasite gerekir. Tekrar üst tahminleri ayrıca 91,378409400 ve 90,277356000 USD'dir. Tam anlamsal koşum iki projede de açık. SKY ODI girdisi bulunmadı.
+
+### Canlı model ölçümü ve kabul
+
+| Proje ve rol | Başarılı / deneme | Girdi | Çıktı | Reasoning | Maliyet USD | Süre ms |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU keşif | 1 / 1 | 222 | 292 | 266 | 0,000417000 | 1.968 |
+| GPU uzman | 0 / 1 | 2.668 | 950 | 950 | 0,001940400 | 5.119 |
+| GPU vektörleme | 3 / 3 | 512 | 0 | — | 0,000005120 | 320 |
+| SKY keşif | 1 / 1 | 213 | 234 | 208 | 0,000344700 | 1.378 |
+| SKY uzman | 1 / 1 | 691 | 519 | 421 | 0,000830100 | 2.868 |
+| SKY sentez | 2 / 2 | 1.267 | 967 | 739 | 0,003536175 | 12.090 |
+| SKY bağımsız doğrulama | 1 / 1 | 687 | 412 | 330 | 0,000700500 | 1.840 |
+| SKY vektörleme | 1 / 1 | 102 | 0 | — | 0,000001020 | 130 |
+
+GPU sentez ve bağımsız doğrulama aşamalarında çağrı oluşmadı. Sağlayıcı cache tokenlarını bildirmedi. DeepSeek keşif, uzman ve inceleme rollerinde, Qwen sentez rolünde çalıştı. Canlı uzman çağrıları örtüşmedi. Bu aşamanın toplam ölçülen maliyeti 0,007775015 USD. Önceki denemeler dahil örnek bütçede 0,003352545 USD kaldı. Ölçülen ve sonucu belirsiz maliyetler ayrı izlendi. Bu koşumda belirsiz maliyet yok.
+
+GPU oracle seti 12 olumlu ve 2 olumsuz, SKY seti 13 olumlu ve 2 olumsuz vaka içerir. Canlı GPU koşumu önceki iki vakayı, SKY koşumu üç seçili olumlu vakayı kapsadı. Olumlu eşleşmeler GPU 0/2 ve SKY 0/3. Korpusun kalan olumlu ve olumsuz vakalarının tamamı canlı koşulmadı. SKY iki destekli aday özet üretti. GPU uzman yanıtı çıktı sınırında kesildi ve pakete iddia yazılmadı. İnsan alan uzmanı kabulü yapılmadı.
+
+| Kök neden | Uygulama ve doğrulama |
+|---|---|
+| K1 bağlam ve parçalama | Kanıtın tek kopyası, modül gruplaması ve deterministik yapısal bağların ayrı sayımı envanter ve kanıt eşliğiyle ölçüldü. |
+| K2 bütçe ve sıra | İsteğe göre rezervasyon, kaynaklar arasında adil sıra ve operatörce yapılandırılmış artışla aynı işte devam test edildi. Teknik ve mali sınırlar altında tam koşum açık. |
+| K3 çıktı güvenilirliği | Kısa referanslar, güvenli kategori ve sınırlı biçim düzeltmesi normal worker testinde geçti. Canlı GPU'da 950 çıktı tokenının tamamı reasoning olarak ölçüldü. Küçük uzman isteklerinin çıktı payı artırıldı. Bu değişiklikle yeni canlı koşum için kalan bütçe yetersiz. |
+| K4 sentez | Modül, bileşen ve proje pencereleri bütün alt iddiaları kimlikleriyle izler. Açık pencere ve desteklenmeyen alt iddia proje özetini tamamlanmış göstermez. |
+| K5 ilişki | Statik istek ile benzersiz belgelenmiş API ucu iki kaynak kanıtıyla ayrı aday olarak yazılabilir. SKY'daki dar Oracle düzeltmesi gerçek girdide önce desteklenmeyen 1 tablo, 50 kolon ve beklenen kanonik okuma bağını ortaya çıkardı. Kalan kolon ve fiziksel kısıt kapsamı açık kaldı. |
+| K6 kaynak semantiği | Sabit SQL vakalarının hazır bağlamda görünmesi GPU'da 3/4 → 4/4, SKY'da 3/4 → 3/4 ölçüldü. Sır ve serbest metin maskeleme, kapsam ve hash sınırları korundu. |
+
+Q01 plan ve kapsam hedefi geçti, tam rol bütçesi açık. Q02 kontrollü worker doğrulaması geçti, canlı paralellik kanıtlanmadı. Q03/MA05 canlı kalite ve tam anlamsal koşum için açık. Q04 mevcut güvenlik testleri geçti. Q05 sonuçları doğrulama kaydındadır.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.

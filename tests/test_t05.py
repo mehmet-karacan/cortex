@@ -56,6 +56,28 @@ class OracleTests(unittest.TestCase):
         self.assertEqual([entity.name for entity in output.entities], ["APP.T", "APP.T.ID"])
         self.assertEqual(output.gaps, ["ORACLE_CONSTRAINT_STATE_UNSUPPORTED"])
 
+    def test_oracle_enable_validation_suffix_keeps_structural_foreign_key_table(self):
+        for state in ("VALIDATE", "NOVALIDATE"):
+            with self.subTest(state=state):
+                output = analyze_ddl(
+                    'CREATE TABLE "APP"."CHILD" (\n'
+                    '  PARENT_ID NUMBER NOT NULL ENABLE,\n'
+                    '  "NOVALIDATE" VARCHAR2(30) DEFAULT \'ENABLE NOVALIDATE\',\n'
+                    '  CONSTRAINT FK_CHILD FOREIGN KEY (PARENT_ID) REFERENCES APP.PARENT (ID)\n'
+                    f'    ENABLE {state}\n'
+                    ');'
+                )
+                self.assertEqual([entity.name for entity in output.entities],
+                                 ["APP.CHILD", "APP.CHILD.PARENT_ID", "APP.CHILD.NOVALIDATE"])
+                self.assertEqual([entity.proof.locator["line_start"] for entity in output.entities], [1, 2, 3])
+                self.assertEqual({link.kind for link in output.relations}, {"contains"})
+                self.assertEqual(output.gaps, ["ORACLE_CONSTRAINT_STATE_UNSUPPORTED"])
+
+    def test_oracle_enable_validation_without_constraint_is_not_masked(self):
+        output = analyze_ddl("CREATE TABLE APP.T (ID NUMBER ENABLE NOVALIDATE);")
+        self.assertFalse(output.entities)
+        self.assertEqual(output.gaps, ["ORACLE_SYNTAX_UNSUPPORTED"])
+
     def test_distinct_schema_and_quoted_identifiers(self):
         output = analyze_ddl('CREATE TABLE "MiX".t ("a" NUMBER,a NUMBER); CREATE TABLE B.t (a NUMBER);')
         self.assertFalse(output.gaps)

@@ -1,5 +1,13 @@
 # Aktif Görev
 
+## Aşama 02B — Çoklu Ajan Analiz Kalitesi ve Ölçek Optimizasyonu
+
+**TLCSKY-11585 · 12.12.2026 · Kısmi kabul.** Başlangıç `69cefaf`. Sabit gerçek yerel GPU ve SKY kaynaklarıyla önceki ve yeni plan karşılaştırıldı. Aynı uygun nesne ve ilişki kanıtı kapsamıyla uzman iş paketi GPU'da %88,51 ve SKY'da %86,16 azaldı. Kompakt sözleşme, iş başına bütçe rezervasyonu, aynı işte güvenli devam ve kademeli sentez yerel akışta doğrulandı.
+
+Canlı kalite kapısı Q03/MA05 açık. GPU'nun önceki iki vakası ve SKY'nın seçilen üç vakası canlı sonuçta eşleşmedi. GPU çıktı sınırının reasoning ile dolduğu ölçüldü. SKY için eksik DDL çözümünü düzelten değişiklik gerçek kaynakla statik olarak doğrulandı. Düzeltilen tam kalite koşumu ile tam GPU/SKY canlı analizi için mevcut örnek bütçe yetersiz. [Aşama 02B işletim kaydı](18_ISLETIM_VE_KABUL.md#aşama-02b-analiz-kalitesi-ve-ölçek)
+
+Bu aşama sonuçları kaydedildikten sonra çalışma durur.
+
 ## Aşama 02 — Çoklu Ajan ve Tersine Mühendislik Motoru
 
 **TLCSKY-11585 · 12.12.2026 · Kısmi kabul.** Onaylı kapsam, önceki UI kabulü `cdf6b96` üzerinde geliştirilmiştir. Envanter planı, paralel uzman yürütümü, çapraz sentez, bağımsız iddia doğrulaması ve yönetim görünürlüğü normal Derle akışına eklendi. MA01–MA04 ve MA06 yerel test kapsamıyla doğrulandı. MA05, gerçek GPU iş kuralı ve kaynaklar arası akış eşleşmediği için açık. Tam GPU ve mevcut SKY için plan hazır. Tam anlamsal koşum istek sınırına sığmıyor.

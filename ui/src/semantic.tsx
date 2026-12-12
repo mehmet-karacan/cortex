@@ -37,6 +37,7 @@ export const fields: Record<string, Meaning> = {
   task_role: meaning('Görev Rolü', ListTree, 'violet'),
   roles: meaning('Derleme Rolleri', ListTree, 'violet'),
   input_tokens: meaning('Girdi Tokenı', Hash, 'info', 'right'), output_tokens: meaning('Çıktı Tokenı', Hash, 'info', 'right'),
+  estimated_input_tokens: meaning('Tahmini Girdi Tokenı', Hash, 'info', 'right'),
   cached_input_tokens: meaning('Önbellek Tokenı', Hash, 'info', 'right'),
   reasoning_tokens: meaning('Muhakeme Tokenı', Hash, 'info', 'right'),
   cost_nano_usd: meaning('Tutar (USD)', Hash, 'info', 'right'), duration_ms: meaning('Süre (ms)', Clock3, 'warning', 'right'),

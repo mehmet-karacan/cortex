@@ -1,5 +1,11 @@
 # Karar Kaydı
 
+## Aşama 02B uygulama kararı — 12.12.2026
+
+Analiz birimlerinin kanıtı, tek sabit snapshot'a bağlı kompakt bir referans sözlüğüyle taşınır. Doğrulanmış aynı dosya yapısal bağları deterministik olarak muhasebeleştirilir. Kaynak, modül ve iş kuralı yoğunluğu uzman sırasını belirler. Kademeli sentez kayıtları alt iddia kimliklerini ve açık pencereleri tutar.
+
+Model rolleri için istek üst sınırı ve ücret rezervasyonu, operatörün derleme bütçesinden ayrı hesaplanır. Sonucu belirsiz deneme rezervasyonu korunur. Ertelenen analiz aynı snapshot, model ve istem sürümüyle, operatörün yapılandırdığı daha yüksek bütçe altında aynı işte sürdürülebilir. Tamamlanmış uzman ve doğrulama sonuçları tekrar ücretli işleme gönderilmez.
+
 ## Aşama 02 uygulama kararı — 12.12.2026
 
 Onaylı aşama, REA'nın kanıta bağlı sonuçlarını iddia ve doğrulama sözleşmesine taşıdı. Anthropic'in orkestratör ve işçi yaklaşımı mevcut SQLite görev, lease ve model muhasebesine uyarlandı. RepoAgent, CodeGraphContext ve Aider'daki sembol bağlamı, mevcut statik nesne ve ilişki grafiğinden seçilen sınırlı kanıt pencerelerine uygulandı. GraphRAG'in kademeli özet ilkesi, uzman iddialarını saklayan grup, bileşen ve kapsam sentezinde kullanıldı. Cartograph'taki yapısal keşif ayrımı, model erişimi olmadan da üretilebilen envanter planında uygulandı.

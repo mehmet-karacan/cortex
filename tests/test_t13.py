@@ -77,24 +77,35 @@ def analysis_fixture_reply(request, on_call=None, mutate=None):
         })
     instruction = payload["messages"][0]["content"]
     inputs = parse_json(payload["messages"][1]["content"])
+    compact = '"context_id"' in instruction
     if "observations" in instruction:
         role = "discovery"
         result = {"observations": [{"source": row["key"], "role": "processing"} for row in inputs]}
     elif "reviews" in instruction:
         role = "verification"
         result = {"reviews": [{"claim_id": claim["claim_id"], "decision": "SUPPORTED",
-                                "evidence_ids": [proof["id"] for proof in claim["evidence"]]}
+                                "evidence_ids": list(claim["evidence"]) if compact else
+                                [proof["id"] for proof in claim["evidence"]]}
                                for claim in inputs["claims"]]}
+        if compact:
+            result["context_id"] = inputs["context_id"]
     else:
         role = "synthesis" if "findings" in inputs else "analysis"
         batch = inputs["batch"]
         result = {"claims": [], "unresolved": []}
+        scope_summary = {"module": "Tanımlar modül içinde birlikte kullanılır.",
+                         "component": "Bileşen ilgili tanımları bir araya getirir.",
+                         "project": "Proje bilgisi kaynak tanımlarından oluşur.",
+                         "selected_scope": "Seçili kaynaklarda ilişkili tanımlar bulunur."}
+        summary = scope_summary.get(inputs.get("scope"), "Bu birim kaynakta tanımlanır.")
+        if compact:
+            result["context_id"] = batch["id"]
         for unit in batch["units"]:
             proof = unit["evidence_ids"][0]
             result["claims"].append({
                 "unit_id": unit["id"], "anchor_id": unit["entities"][0], "kind": "summary",
-                "summary": "Bu birim kaynakta tanımlanır.", "detail": None, "target_id": None, "relation_kind": None,
-                "evidence": [{"id": proof, "source_hash": batch["evidence"][proof]["source_hash"]}],
+                "summary": summary, "detail": None, "target_id": None, "relation_kind": None,
+                "evidence": [proof] if compact else [{"id": proof, "source_hash": batch["evidence"][proof]["source_hash"]}],
             })
     if on_call:
         on_call(role, payload["model"], inputs)
@@ -499,7 +510,10 @@ if __name__ == "__main__":
                 def mutate(role, inputs, result):
                     if role == "analysis" and any(row["path"].endswith("open.sql")
                                                   for row in inputs["batch"]["evidence"].values()):
-                        result["claims"][0]["evidence"][0]["id"] = "yabanci-kanıt"
+                        if "context_id" in result:
+                            result["claims"][0]["evidence"] = ["yabanci-kanıt"]
+                        else:
+                            result["claims"][0]["evidence"][0]["id"] = "yabanci-kanıt"
                 return analysis_fixture_reply(request, mutate=mutate)
             return LiteLLM(base="https://gateway.example.test", origin="https://gateway.example.test",
                            key="fixture-only", transport=httpx.MockTransport(respond))

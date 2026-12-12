@@ -91,7 +91,9 @@ def approve(db_path, candidate_root, package, subject, project_scopes, permissio
         require_complete_sources(db, record)
         change = db.execute(
             "UPDATE build_artifact SET status='APPROVED',approved_by=?,approved_at=? "
-            "WHERE id=? AND status='VALIDATED' AND manifest_sha256=?", (subject, timestamp, record["id"], record["manifest_sha256"]),
+            "WHERE id=? AND status='VALIDATED' AND manifest_sha256=? "
+            "AND EXISTS(SELECT 1 FROM job WHERE id=build_artifact.job_id AND status='SUCCEEDED')",
+            (subject, timestamp, record["id"], record["manifest_sha256"]),
         )
         if change.rowcount != 1:
             raise ValueError("PACKAGE_APPROVAL_CONFLICT")

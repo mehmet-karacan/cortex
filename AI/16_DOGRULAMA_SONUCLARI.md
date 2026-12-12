@@ -1,5 +1,12 @@
 # Doğrulama Sonuçları
 
+## Aşama 02B koşumları — 12.12.2026
+
+- Yönetim ortamında `python -m unittest discover -q` ile 122 test geçti ve 5 test atlandı. Ayrı runtime ortamında sözleşme, kanıt ve salt okunur MCP testlerinden 12'si geçti.
+- Kontrollü normal worker'da paralel uzman çağrıları, 429, iptal ve lease kaybı, sonucu belirsiz çağrının rezervasyonu, yanıta özgü ret kodu ve sınırlı biçim düzeltmesi geçti. Operatörün bütçe artışıyla aynı iş sürdürüldüğünde plan kimliği ve tamamlanan uzman çağrıları korundu.
+- UI build ve 12 Edge senaryosu geçti. Gerçek GPU/SKY paket görünümü, gerçek yerel klasör taraması, kısmi paket, proje geçişi, rol bazlı tahmin ve ölçülen kullanım sınandı. Q05 geçti.
+- Aynı sabit kaynaklarla GPU/SKY önce–sonra plan eşliği ve gerçek SKY Oracle parse düzeltmesi geçti. Canlı kalite kabulü açık. [Aşama 02B işletim kaydı](18_ISLETIM_VE_KABUL.md#aşama-02b-analiz-kalitesi-ve-ölçek)
+
 ## Aşama 02 koşumları — 12.12.2026
 
 - `python -m unittest discover` yönetim ortamında 112 test geçti ve 5 test atlandı. Plan determinismi, kapsam, iddia şeması, gerçek API ve worker entegrasyonu, dış girdiden araç yetkisi alınmaması ve örtüşen uzman çağrıları test edildi.

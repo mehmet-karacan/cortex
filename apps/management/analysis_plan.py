@@ -1,6 +1,7 @@
 """Dondurulmuş kaynak envanterinden kanıta bağlı analiz işlerini çıkarır."""
 
 import re
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -11,11 +12,13 @@ from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json
 
 
-VERSION = "evidence-plan-v1"
-BATCH_BYTES = 3600
-CONTEXT_BYTES = 4400
+VERSION = "evidence-plan-v2"
+BATCH_BYTES = 96 * 1024
+CONTEXT_BYTES = 16 * 1024
 EXCERPT_BYTES = 1050
-MAX_BATCH_LINKS = 4
+MAX_BATCH_UNITS = 6
+MIN_CODE_CONTEXT = 4608
+MAX_CODE_LINES = 64
 STRUCTURAL_ONLY = {"technology_manifest"}
 CONTAINMENT = {"contains", "declares"}
 STRUCTURAL_PROOFS = {"PARSER", "REFERENCE", "MANUAL"}
@@ -31,6 +34,16 @@ PYTHON_TOKENS = re.compile(
     r"(?P<comment>#[^\r\n]*)|(?P<multiline>'''[\s\S]*?(?:'''|\Z)|\"\"\"[\s\S]*?(?:\"\"\"|\Z))|" + STRINGS
 )
 PYTHON_REGION = re.compile(r"\s*(?:async\s+def|def|class)\s+\w+")
+ROUTE_SEGMENT = r"[A-Za-z_{][-A-Za-z0-9_{}]{0,23}"
+ROUTE_LITERAL = re.compile(rf"/(?:{ROUTE_SEGMENT}(?:/{ROUTE_SEGMENT}){{0,7}}/?)?")
+ROUTE_POSITION = re.compile(
+    r"(?:\bfetch|\b(?:axios|app|router)\.(?:get|post|put|patch|delete)|@(?:[A-Za-z]+Mapping))"
+    r"\s*\(\s*(?:value\s*=\s*)?$", re.I,
+)
+ROUTE_SENSITIVE = re.compile(r"(?i)(?:secret|passwd|password|bearer|token|api[_-]?key|credential|session)")
+STATE_POSITION = re.compile(r"\b(?:\w+[_\.]?)?(?:status|state|stage|durum|active|enabled|valid|flag)\s*(?:==?=?|<>|!=|IN\s*\(|\.equals\()\s*$", re.I)
+SAFE_STATES = {"A", "I", "Y", "N", "E", "H", "0", "1", "ACTIVE", "INACTIVE", "ENABLED", "DISABLED", "OPEN", "CLOSED",
+               "PENDING", "APPROVED", "REJECTED", "VALID", "INVALID", "READY", "NEW", "COMPLETE", "CANCELLED", "TRUE", "FALSE"}
 PERSONAL_VALUE = re.compile(
     r"(?i)(?:\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b|"
     r"\b\d{2,4}[-. ]\d{2,4}[-. ]\d{2,4}(?:[-. ]\d{2,4})?\b|\b\d{10,}\b)"
@@ -51,11 +64,22 @@ class _Entity:
     file: _File
     kind: str
     label: str
+    qualified_name: str
     scopes: frozenset
 
 
 def _bytes(value):
     return len(canonical(value).encode("utf-8"))
+
+
+def _wire_value(value):
+    # Model girdisi gateway'e JSON mesajındaki bir metin olarak taşınır.
+    return _bytes(canonical(value)) - 2
+
+
+def _proof_cost(record):
+    visible = {key: record[key] for key in ("path", "locator", "excerpt")}
+    return 24 + _wire_value(visible)
 
 
 def _fragments(excerpt):
@@ -81,7 +105,7 @@ def _summary(key, state, reason, component=None, kind=None, content_hash=None):
         "files": Counter(), "ingest_exclusions": Counter(), "parsers": Counter(),
         "objects": 0, "planned_objects": 0, "objects_by_kind": Counter(), "exclusions": Counter(),
         "excluded_objects": [],
-        "units": 0, "batches": 0, "relations": 0, "planned_relations": 0,
+        "units": 0, "batches": 0, "relations": 0, "planned_relations": 0, "deterministic_relations": 0,
         "model_visible": False, "model_files": Counter(), "model_objects_by_kind": Counter(),
     }
 
@@ -169,15 +193,16 @@ def _objects(database, reports, files, policies, allowed, proofs, rejected):
     ):
         definitions[entity].append(evidence)
     all_entities, planned = {}, {}
-    for identifier, file_id, scope, kind, label, state in database.execute(
-        "SELECT id,source_file_id,visibility_scope,kind,display_name,verification_status FROM entity ORDER BY id"
+    for identifier, file_id, scope, kind, label, name, state in database.execute(
+        "SELECT id,source_file_id,visibility_scope,kind,display_name,qualified_name,verification_status "
+        "FROM entity ORDER BY id"
     ):
         item = files[file_id]
         scopes = item.scopes | policies[scope]
         report = reports[item.source]
         report["objects"] += 1
         report["objects_by_kind"][kind] += 1
-        entity = all_entities[identifier] = _Entity(item, kind, label, scopes)
+        entity = all_entities[identifier] = _Entity(item, kind, label, name, scopes)
         if item.allowed and scopes <= allowed and not SIGNATURE.search(kind):
             report["model_objects_by_kind"][kind] += 1
         linked = definitions.get(identifier, ())
@@ -211,7 +236,7 @@ def _relations(database, reports, policies, allowed, proofs, entities, planned):
         "SELECT relation_id,evidence_id FROM relation_evidence ORDER BY relation_id,evidence_id"
     ):
         support[relation].append(evidence)
-    edges, parents = defaultdict(list), defaultdict(set)
+    edges, parents, deterministic = defaultdict(list), defaultdict(set), []
     for identifier, origin, target, scope, kind, state, method in database.execute(
         "SELECT id,from_entity_id,to_entity_id,visibility_scope,kind,verification_status,derivation_method "
         "FROM relation ORDER BY from_entity_id,to_entity_id,kind,id"
@@ -230,9 +255,16 @@ def _relations(database, reports, policies, allowed, proofs, entities, planned):
         elif origin not in planned and target not in planned:
             reason = "RELATION_NO_ANALYZABLE_ENDPOINT"
         else:
-            anchor = origin if origin in planned else target
-            edges[anchor].append((dict(origin=origin, target=target, kind=kind, state=state,
-                                       scopes=sorted(scopes)), valid))
+            if (kind in CONTAINMENT and method == "PARSER" and origin in planned and target in planned
+                and first.file == second.file and state == "VERIFIED"):
+                # Bu bağ üst-alt grup yapısında temsil edilir. Kanıtı yerel dizinde tutulur.
+                report["deterministic_relations"] += 1
+                deterministic.append(dict(id=identifier, origin=origin, target=target, kind=kind,
+                                          evidence_ids=valid, scopes=sorted(scopes)))
+            else:
+                anchor = origin if origin in planned else target
+                edges[anchor].append((dict(origin=origin, target=target, kind=kind, state=state,
+                                           scopes=sorted(scopes)), valid))
             report["planned_relations"] += 1
             if len(valid) < len(support[identifier]):
                 report["exclusions"]["RELATION_EVIDENCE_PARTIAL"] += 1
@@ -243,7 +275,7 @@ def _relations(database, reports, policies, allowed, proofs, entities, planned):
                     parents[origin].add(target)
             continue
         report["exclusions"][reason] += 1
-    return edges, parents
+    return edges, parents, deterministic
 
 
 def _groups(planned, parents):
@@ -278,10 +310,10 @@ def _int(value):
     return value if type(value) is int else 0
 
 
-def _label(entity):
-    value = entity.kind if SIGNATURE.search(entity.label) else "".join(character for character in entity.label
-                                                                      if character.isprintable())
-    return value.encode("utf-8")[:100].decode("utf-8", errors="ignore")
+def _label(entity, *, qualified=False):
+    raw = entity.qualified_name if qualified else entity.label
+    value = entity.kind if SIGNATURE.search(raw) else "".join(char for char in raw if char.isprintable())
+    return _safe_context(value).encode("utf-8")[:100].decode("utf-8", errors="ignore")
 
 
 def _atoms(entity, definitions, relations, proofs):
@@ -296,37 +328,61 @@ def _atoms(entity, definitions, relations, proofs):
                 yield entity, proof, record | {"excerpt": fragment, "excerpt_byte_start": start, "excerpt_byte_end": end}, link
 
 
-def _empty_batch(source, component):
-    return dict(id="0" * 64, component=component, source=source, units=[], evidence={}, links=[], context_scopes=[])
+def _empty_batch(source, component, module):
+    return dict(id="0" * 64, component=component, source=source, module=module, units=[], evidence={}, links=[],
+                entity_labels={}, context_scopes=[], estimated_context_bytes=196 + _wire_value([source, component]))
 
 
-def _assign_atom(batch, unit, atom, scopes):
+def _assign_atom(batch, unit, atom, scopes, labels, limit):
     entity, evidence, record, link = atom
     if evidence in batch["evidence"] and batch["evidence"][evidence] != record:
         return None
+    units = batch["units"]
+    continued = bool(units and units[-1]["id"] == unit["id"])
+    if not continued and len(units) >= MAX_BATCH_UNITS:
+        return None
+    cost = batch["estimated_context_bytes"]
+    if not continued:
+        cost += 140 + _wire_value([unit["kind"], unit["label"]])
+    if entity not in unit["entities"]:
+        cost += 12
+    if evidence not in unit["evidence_ids"]:
+        cost += 12
+    if evidence not in batch["evidence"]:
+        cost += _proof_cost(record)
     unit = unit | {"entities": sorted(set(unit["entities"]) | {entity}),
                    "evidence_ids": sorted(set(unit["evidence_ids"]) | {evidence})}
-    units = batch["units"]
-    units = [*units[:-1], unit] if units and units[-1]["id"] == unit["id"] else [*units, unit]
+    units = [*units[:-1], unit] if continued else [*units, unit]
     links = batch["links"]
+    visible_nodes = {entity}
     if link is not None:
+        visible_nodes.update((link["origin"], link["target"]))
         entry = link | {"evidence_ids": [evidence]}
         match = next((candidate for candidate in links if all(candidate[key] == value for key, value in link.items())), None)
         if match:
             links = [candidate if candidate is not match else
                      match | {"evidence_ids": sorted(set(match["evidence_ids"]) | {evidence})} for candidate in links]
+            if evidence not in match["evidence_ids"]:
+                cost += 12
         else:
             links = [*links, entry]
+            cost += 128 + _wire_value([link["kind"], link["state"]])
+    new_labels = {identifier: labels[identifier] for identifier in sorted(visible_nodes) if identifier not in batch["entity_labels"]}
+    cost += sum(20 + _wire_value(name) for name in new_labels.values())
+    if cost > limit:
+        return None
     inherited = set(batch["context_scopes"]) | scopes | set(record["scopes"])
     if link is not None:
         inherited.update(link["scopes"])
-    candidate = batch | {"units": units, "evidence": batch["evidence"] | {evidence: record}, "links": links,
-                         "context_scopes": sorted(inherited)}
-    return candidate if len(links) <= MAX_BATCH_LINKS and _bytes(candidate) <= BATCH_BYTES else None
+    return batch | {"units": units, "evidence": batch["evidence"] | {evidence: record}, "links": links,
+                    "entity_labels": batch["entity_labels"] | new_labels, "context_scopes": sorted(inherited),
+                    "estimated_context_bytes": cost}
 
 
-def _batches(snapshot, reports, planned, groups, edges, proofs):
+def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit):
     def emit(value):
+        if _bytes(value) > BATCH_BYTES:
+            raise ValueError("ANALYSIS_BATCH_STORAGE_LIMIT")
         reports[value["source"]]["batches"] += 1
         return value | {"id": identity(VERSION, snapshot, value)}
 
@@ -338,7 +394,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs):
         if module != location:
             if batch and batch["units"]:
                 yield emit(batch)
-            batch, module = _empty_batch(source, reports[source]["component"]), location
+            batch, module = _empty_batch(source, reports[source]["component"], location[1]), location
         members = sorted(groups[root], key=lambda key: (
             key != root, min(_evidence_order(proofs[item]) for item in planned[key][1]), key
         ))
@@ -349,7 +405,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs):
         for member in members:
             scopes = entity.scopes | planned[member][0].scopes
             for atom in _atoms(member, planned[member][1], edges.get(member, ()), proofs):
-                candidate = _assign_atom(batch, unit, atom, scopes)
+                candidate = _assign_atom(batch, unit, atom, scopes, labels, limit)
                 if candidate is None:
                     if batch["units"]:
                         yield emit(batch)
@@ -357,8 +413,8 @@ def _batches(snapshot, reports, planned, groups, edges, proofs):
                         part += 1
                         reports[source]["units"] += 1
                         unit = unit | {"id": identity(group, part), "part": part, "entities": [], "evidence_ids": []}
-                    batch = _empty_batch(source, reports[source]["component"])
-                    candidate = _assign_atom(batch, unit, atom, scopes)
+                    batch = _empty_batch(source, reports[source]["component"], location[1])
+                    candidate = _assign_atom(batch, unit, atom, scopes, labels, limit)
                     if candidate is None:
                         raise ValueError("ANALYSIS_ATOMIC_CONTEXT_LIMIT")
                 batch, unit = candidate, candidate["units"][-1]
@@ -367,20 +423,24 @@ def _batches(snapshot, reports, planned, groups, edges, proofs):
         yield emit(batch)
 
 
-def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=()):
+def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES):
     """Beklenen kaynaklar küme veya açık eksiklik durumu içeren bir haritadır."""
     project, persisted_snapshot = database.execute(
         "SELECT project_id,snapshot_id FROM package_metadata WHERE singleton=1"
     ).fetchone() or (None, None)
     if not project or snapshot != persisted_snapshot:
         raise ValueError("ANALYSIS_SNAPSHOT_MISMATCH")
+    if not 4096 <= context_limit <= CONTEXT_BYTES:
+        raise ValueError("ANALYSIS_CONTEXT_LIMIT_INVALID")
     allowed = frozenset(allowed_scopes)
     reports, files, policies = _inventory(database, expected_sources, allowed, sources)
     proofs, rejected = _evidence(database, files, policies, allowed)
     entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected)
-    edges, parents = _relations(database, reports, policies, allowed, proofs, entities, planned)
+    edges, parents, deterministic = _relations(database, reports, policies, allowed, proofs, entities, planned)
     groups = _groups(planned, parents)
-    batches = list(_batches(snapshot, reports, planned, groups, edges, proofs))
+    evidence_limit = context_limit - min(context_limit // 3, MIN_CODE_CONTEXT)
+    labels = {identifier: _label(entity, qualified=True) for identifier, entity in entities.items() if entity.scopes <= allowed}
+    batches = list(_batches(snapshot, reports, planned, groups, edges, proofs, labels, evidence_limit))
     summaries = [reports[key] for key in sorted(reports)]
     exclusions, ingest_exclusions = Counter(), Counter()
     for report in summaries:
@@ -392,95 +452,167 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     totals = {key: sum(report[key] for report in summaries) for key in
               ("objects", "planned_objects", "units", "batches", "relations", "planned_relations")}
     totals.update(sources=len(summaries), selected_sources=sum(source["selected"] for source in summaries),
-                  logical_units=len(groups), exclusions=dict(exclusions), ingest_exclusions=dict(ingest_exclusions))
-    identifier = identity(VERSION, project, snapshot, sorted(allowed), summaries, [batch["id"] for batch in batches])
-    return dict(id=identifier, project=project, snapshot=snapshot, sources=summaries, totals=totals, batches=batches)
+                  logical_units=len(groups), deterministic_objects=exclusions["STRUCTURAL_ONLY"],
+                  deterministic_relations=len(deterministic), exclusions=dict(exclusions), ingest_exclusions=dict(ingest_exclusions))
+    identifier = identity(VERSION, project, snapshot, sorted(allowed), context_limit, summaries,
+                          [batch["id"] for batch in batches], deterministic)
+    return dict(id=identifier, project=project, snapshot=snapshot, sources=summaries, totals=totals, batches=batches,
+                context_limit=context_limit, deterministic_relations=deterministic)
 
 
 def _mask_token(match):
+    value = match[0]
+    if match.lastgroup == "string" and len(value) >= 2 and value[0] == value[-1]:
+        literal = value[1:-1]
+        preceding = match.string[max(0, match.start() - 96):match.start()]
+        if (literal in SAFE_STATES and STATE_POSITION.search(preceding) or ROUTE_POSITION.search(preceding)
+            and ROUTE_LITERAL.fullmatch(literal) and not ROUTE_SENSITIVE.search(literal) and not SIGNATURE.search(literal)):
+            return value
     # Konum doğrulamasında özgün satır numaraları kullanılır.
     marker = "" if match.lastgroup == "comment" else '"[metin]"'
     return marker + "\n" * match[0].count("\n")
 
 
+def _safe_context(value):
+    if isinstance(value, str):
+        return PERSONAL_VALUE.sub("[değer]", value)
+    if isinstance(value, list):
+        return [_safe_context(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _safe_context(item) for key, item in value.items()}
+    return value
+
+
+def _code_context_order(batch, preferred):
+    evidence = batch["evidence"]
+
+    def rank(key):
+        proof = evidence[key]
+        locator = proof["locator"]
+        return (key not in preferred, "sql_start" not in locator, locator.get("clause") != "where",
+                _evidence_order((proof, None)), key)
+
+    chosen, windows = set(), set()
+    ordered = sorted(evidence, key=rank)
+    for key in ordered:
+        if key in preferred:
+            chosen.add(key)
+            yield key
+    for unit in batch["units"]:
+        for key in sorted(unit["evidence_ids"], key=rank):
+            if key in chosen:
+                continue
+            proof = evidence[key]
+            window = proof["source"], proof["path"], proof["locator"].get("line_start"), proof["locator"].get("line_end")
+            if window not in windows and window[2]:
+                windows.add(window)
+                chosen.add(key)
+                yield key
+                break
+    yield from (key for key in ordered if key not in chosen)
+
+
 class SourceContext:
     """İstek anında doğrulanan sınırlı kod bağlamı. Plan ve checkpoint içeriğine eklenmez."""
 
-    def __init__(self, sources):
+    def __init__(self, sources, *, context_limit=CONTEXT_BYTES):
         self.files = {(source.key, item.path): item for source in sources for item in source.files
                       if item.status == "ACCEPTED" and item.text is not None
                       and PurePosixPath(item.path).suffix.lower() in CODE_SUFFIXES}
+        self.context_limit = context_limit
         self.lines = {}
 
     def _source_lines(self, proof):
         key = proof["source"], proof["path"]
         item = self.files.get(key)
         if item is None:
-            return (), "SOURCE_CODE_UNAVAILABLE"
+            return (), (), "SOURCE_CODE_UNAVAILABLE"
         if item.sha256 != proof["source_hash"]:
-            return (), "SOURCE_HASH_MISMATCH"
+            return (), (), "SOURCE_HASH_MISMATCH"
         cached = self.lines.get(key)
         if cached is not None:
             return cached
         suffix = PurePosixPath(item.path).suffix.lower()
         body = item.text.encode("utf-8")
         if item.sha256 not in {digest(body), digest(b"\xef\xbb\xbf" + body)}:
-            result = (), "SOURCE_HASH_MISMATCH"
+            result = (), (), "SOURCE_HASH_MISMATCH"
         elif SIGNATURE.search(item.text) or (suffix in SQL_SUFFIXES and re.search(r"(?i)\bN?Q'", item.text)):
-            result = (), "SOURCE_REDACTED"
+            result = (), (), "SOURCE_REDACTED"
         else:
             tokens = (SQL_TOKENS if suffix in SQL_SUFFIXES else
                       PYTHON_TOKENS if suffix == ".py" else CODE_TOKENS)
             masked = tokens.sub(_mask_token, item.text)
-            result = tuple(PERSONAL_VALUE.sub("[değer]", line) for line in masked.splitlines()), None
+            breaks = tuple(match.start() for match in re.finditer("\n", item.text))
+            result = tuple(_safe_context(line) for line in masked.splitlines()), breaks, None
         if len(self.lines) >= 16:
             self.lines.pop(next(iter(self.lines)))
         self.lines[key] = result
         return result
 
-    def _window(self, proof):
+    def _window(self, proof, limit):
         start = _int(proof["locator"].get("line_start"))
         end = _int(proof["locator"].get("line_end"))
         if not start:
             return {}, "LINE_LOCATOR_UNAVAILABLE"
-        lines, issue = self._source_lines(proof)
+        lines, breaks, issue = self._source_lines(proof)
         if issue:
             return {}, issue
         if not 1 <= start <= len(lines):
             return {}, "LINE_LOCATOR_UNAVAILABLE"
         line = lines[start - 1]
         truncated = False
-        if not end and PurePosixPath(proof["path"]).suffix.lower() == ".py" and PYTHON_REGION.match(line):
+        if end <= start and PurePosixPath(proof["path"]).suffix.lower() == ".py" and PYTHON_REGION.match(line):
             indent = len(line) - len(line.lstrip())
-            for end, candidate in enumerate(lines[start:start + 8], start):
+            for end, candidate in enumerate(lines[start:start + MAX_CODE_LINES], start):
                 if candidate.strip() and len(candidate) - len(candidate.lstrip()) <= indent:
                     break
             else:
-                end = min(start + 8, len(lines))
+                end = min(start + MAX_CODE_LINES, len(lines))
                 truncated = end < len(lines)
-        last = min(len(lines), max(end, start), start + 8)
-        while last >= start:
-            code = "\n".join(lines[start - 1:last]).strip()
-            if code and _bytes(code) <= 480 and not SIGNATURE.search(code):
-                snippet = dict(code=code, code_line_start=start, code_line_end=last)
-                return snippet | {"code_status": "SOURCE_CODE_PARTIAL"} if truncated or last < end else snippet, None
-            last -= 1
+        last = min(len(lines), max(end, start), start + MAX_CODE_LINES - 1)
+        code = "\n".join(lines[start - 1:last]).strip()
+        first = start
+        if _wire_value(code) > limit:
+            locator = proof["locator"]
+            offsets = [offset for key in ("column_reference", "source_column", "target_column", "source_table", "target_table")
+                       if type(offset := locator.get(key)) is int]
+            focus = min(last, max(start, 1 + bisect_right(breaks, offsets[0]))) if offsets else start
+            first = max(start, focus - 2)
+            last = first - 1
+            cost = 0
+            for fragment in lines[first - 1:min(len(lines), max(end, start), first + MAX_CODE_LINES - 1)]:
+                additional = _wire_value(fragment) + 4
+                if cost + additional > limit:
+                    break
+                cost += additional
+                last += 1
+            code = "\n".join(lines[first - 1:last]).strip()
+        if code and _wire_value(code) <= limit and not SIGNATURE.search(code):
+            snippet = dict(code=code, code_line_start=first, code_line_end=last)
+            return snippet | {"code_status": "SOURCE_CODE_PARTIAL"} if truncated or last < end or first > start else snippet, None
         return {}, "SOURCE_CODE_LIMIT"
 
-    def for_batch(self, batch):
-        request = batch | {"evidence": dict(batch["evidence"])}
-        for identifier, proof in sorted(batch["evidence"].items(), key=lambda entry: (
-            not bool(entry[1]["locator"].get("sql_start")), _evidence_order((entry[1], None)), entry[0]
-        )):
-            snippet, issue = self._window(proof)
-            if issue:
-                request["evidence"][identifier] = proof | {"code_status": issue}
-                if _bytes(request) > CONTEXT_BYTES:
-                    request["evidence"][identifier] = proof
-            else:
-                request["evidence"][identifier] = proof | snippet
-                if _bytes(request) > CONTEXT_BYTES:
-                    request["evidence"][identifier] = proof | {"code_status": "CONTEXT_LIMIT"}
-                    if _bytes(request) > CONTEXT_BYTES:
-                        request["evidence"][identifier] = proof
+    def for_batch(self, batch, *, preferred_evidence=()):
+        request = batch | {"evidence": {key: proof | {field: _safe_context(proof[field]) for field in ("path", "locator", "excerpt")}
+                                        for key, proof in batch["evidence"].items()}}
+        estimated = batch.get("estimated_context_bytes")
+        if estimated is None:
+            estimated = sum(map(_proof_cost, batch["evidence"].values()))
+        remaining = self.context_limit - estimated
+        emitted = {}
+        for identifier in _code_context_order(batch, set(preferred_evidence)):
+            if remaining < 100:
+                break
+            proof = batch["evidence"][identifier]
+            snippet, issue = self._window(proof, min(self.context_limit // 3, remaining - 100))
+            addition = {"code_status": issue} if issue else snippet
+            if snippet:
+                key = proof["source"], proof["path"], snippet["code_line_start"], snippet["code_line_end"], snippet["code"]
+                if key in emitted:
+                    addition = {"code_from": emitted[key]}
+                else:
+                    emitted[key] = identifier
+            request["evidence"][identifier].update(addition)
+            estimated_addition = {"code_from": "E999"} if "code_from" in addition else addition
+            remaining -= _wire_value(estimated_addition) + 4
         return request

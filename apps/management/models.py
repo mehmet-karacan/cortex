@@ -26,6 +26,10 @@ DEEPSEEK = "deepseek-ai/DeepSeek-V4.1-Flash-IT"
 QWEN = "Qwen3.8-27B-IT"
 EMBEDDING = "Embedding-IT"
 PRICE = {DEEPSEEK: (300, 1200, 300), QWEN: (425, 3100, 425), EMBEDDING: (10, 0, 10)}
+INPUT_LIMITS = {DEEPSEEK: 1_048_576, QWEN: 262_144, EMBEDDING: 8192}
+MAX_ANALYSIS_INPUT = 32_000
+MAX_ANALYSIS_OUTPUT = 2048
+MAX_MODEL_WIRE = 64 * 1024
 CODE = {"management": "LITELLM_API_KEY", "query": "LITELLM_QUERY_API_KEY"}
 for logger_name in ("httpx", "httpcore"):
     logging.getLogger(logger_name).setLevel(logging.CRITICAL)
@@ -47,6 +51,37 @@ class Budget:
     output_tokens: int
     nano_usd: int
     attempts: int
+
+
+@dataclass(frozen=True)
+class RequestLimits:
+    input_tokens: int
+    output_tokens: int
+
+    def reservation(self, alias):
+        input_price, output_price, _ = model_price(alias)
+        return self.input_tokens * input_price + self.output_tokens * output_price
+
+
+def request_limits(alias, operation, data, *, max_input=None):
+    # UTF-8 metin uzunluğu ve çerçeve payı muhafazakâr tahmindir. JSON kaçışları ayrı bir HTTP sınırına tabidir.
+    model_price(alias)
+    capacity = INPUT_LIMITS.get(alias) or model_registry()[alias]["input_limit"]
+    if operation == "completion":
+        output = data["max_tokens"]
+        content_bytes = sum(len(row["content"].encode("utf-8")) for row in data["messages"])
+        cap = min(capacity - output, MAX_ANALYSIS_INPUT)
+        estimate = content_bytes + 320  # Chat şablonu ile bir güvenli düzeltme iletisi için pay.
+        if not 1 <= output <= MAX_ANALYSIS_OUTPUT:
+            raise ModelFault("ANALYSIS_CONTEXT_LIMIT")
+    elif operation == "embedding":
+        output, cap = 0, min(capacity, max_input or capacity)
+        estimate = sum(len(row.encode("utf-8")) + 4 for row in data["input"]) + 128
+    else:
+        raise ModelFault("MODEL_BLOCKED")
+    if estimate > cap or len(json.dumps(data, ensure_ascii=False).encode()) + 192 > MAX_MODEL_WIRE:
+        raise ModelFault("ANALYSIS_CONTEXT_LIMIT")
+    return RequestLimits(estimate, output)
 
 
 @lru_cache(maxsize=4)
@@ -221,18 +256,19 @@ def budget_usage(db, job, budget):
         "SELECT count(*),COALESCE(sum(CASE WHEN status!='STARTED' THEN reserved END),0),"
         "COALESCE(sum(CASE WHEN status='STARTED' THEN reserved END),0) FROM ("
         "SELECT c.status,min(?,COALESCE(c.cost_nano_usd,"
-        "p.input_nano_usd_per_token*?+p.output_nano_usd_per_token*?,"
+        "p.input_nano_usd_per_token*COALESCE(json_extract(t.checkpoint_json,'$.request_input_limit'),?)"
+        "+p.output_nano_usd_per_token*COALESCE(json_extract(t.checkpoint_json,'$.request_output_limit'),?),"
         "?)) AS reserved FROM model_call c JOIN task t ON t.id=c.task_id "
         "LEFT JOIN model_price_snapshot p ON p.id=c.price_snapshot_id WHERE t.job_id=?)",
         (budget.nano_usd + 1, budget.input_tokens, budget.output_tokens, budget.nano_usd + 1, job),
     ).fetchone()
 
 
-def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes, *, wait_for_budget):
+def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes, limits, *, wait_for_budget):
     state = queue._owned(db, lease, queue._time())
     if state["status"] != "RUNNING":
         raise ModelFault("MODEL_CANCELLED")
-    record = db.execute("SELECT job_id FROM task WHERE id=?", (task,)).fetchone()
+    record = db.execute("SELECT job_id,checkpoint_json FROM task WHERE id=?", (task,)).fetchone()
     if record is None or record["job_id"] != lease.job:
         raise ModelFault("MODEL_TASK_INVALID")
     recent = db.execute(
@@ -241,8 +277,14 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
     prior, attempt = (recent["id"], recent["attempt_no"] + 1) if recent else (None, 1)
     consumed, cost, pending = budget_usage(db, lease.job, budget)
     input_price, output_price, cache_price = model_price(alias)
-    reservation = budget.input_tokens * input_price + budget.output_tokens * output_price
-    if (not 1 <= budget.attempts <= 20_000 or wire_bytes > budget.input_tokens or cost + reservation > budget.nano_usd
+    reservation = (limits.input_tokens * input_price + limits.output_tokens * output_price if limits else
+                   budget.input_tokens * input_price + budget.output_tokens * output_price)
+    if limits:
+        details = parse_json(record["checkpoint_json"] or "{}")
+        if (details.get("request_input_limit"), details.get("request_output_limit")) != (limits.input_tokens, limits.output_tokens):
+            raise ModelFault("MODEL_CHECKPOINT_MISMATCH")
+    if (not 1 <= budget.attempts <= 20_000 or wire_bytes > (MAX_MODEL_WIRE if limits else budget.input_tokens)
+        or cost + reservation > budget.nano_usd
         or attempt > 3 or consumed >= budget.attempts):
         raise ModelFault("BUDGET_EXCEEDED")
     if cost + pending + reservation > budget.nano_usd:
@@ -261,14 +303,16 @@ def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire
 
 
 def measured_call(queue, lease, task, client, alias, operation, data, fingerprint, budget, check=None,
-                  *, prepare=None, accept=None, cancelled=None):
+                  *, prepare=None, accept=None, cancelled=None, limits=None):
     model_price(alias)
-    if operation == "completion" and not 1 <= data.get("max_tokens", 0) <= budget.output_tokens:
+    output_limit = limits.output_tokens if limits else budget.output_tokens
+    input_limit = limits.input_tokens if limits else budget.input_tokens
+    if operation == "completion" and not 1 <= data.get("max_tokens", 0) <= output_limit:
         raise ModelFault("BUDGET_EXCEEDED")
     # UTF-8 yük sınırı muhafazakâr tahmindir. Kullanım alanlarına yalnız sağlayıcı token sayısı yazılır.
     wire_bytes = len(json.dumps(data, ensure_ascii=False).encode()) + 192
     with transaction(queue.path) as db:
-        call = _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes,
+        call = _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes, limits,
                         wait_for_budget=accept is not None)
     started = time.monotonic()
     body, failure, value = {}, None, None
@@ -286,8 +330,8 @@ def measured_call(queue, lease, task, client, alias, operation, data, fingerprin
     except (KeyError, ValueError, TypeError, IndexError):
         failure = ModelFault("MODEL_RESPONSE_INVALID")
     tokens = usage_metrics(body if isinstance(body, dict) else {}, alias)
-    if (tokens[0] is not None and tokens[0] > budget.input_tokens
-        or tokens[1] is not None and tokens[1] > budget.output_tokens):
+    if (tokens[0] is not None and tokens[0] > input_limit
+        or tokens[1] is not None and tokens[1] > output_limit):
         failure = ModelFault("MODEL_REPORTED_BUDGET_EXCEEDED")
     reported = queue._time()
     elapsed = int((time.monotonic() - started) * 1000)
@@ -323,10 +367,10 @@ def measured_call(queue, lease, task, client, alias, operation, data, fingerprin
     return prepared if accept is not None else value
 
 
-def completion_content(body):
+def completion_content(body, *, maximum=4000):
     try:
         content = body["choices"][0]["message"]["content"]
-        if not isinstance(content, str) or len(content) > 4000:
+        if not isinstance(content, str) or len(content) > maximum:
             raise ValueError
         return content
     except (KeyError, ValueError, TypeError, IndexError):
