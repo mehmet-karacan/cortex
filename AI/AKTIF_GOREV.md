@@ -4,6 +4,8 @@
 
 **TLCSKY-11585 · Açık.** Başlangıç `8179e3a`. Gerçek yerel GPU ve SKY kaynaklarının dondurulmuş 29 vakası ve tam seçili proje kapsamı normal Cortex yönetim, kuyruk, worker ve katalog akışında doğrulanır.
 
+13.12.2026 checkpoint'i. v5 DeepSeek uzman profiliyle önceki iki GPU ve üç SKY vakası canlı olarak geçti. 29 vaka ve tam proje kabulü ayrı kapılar olarak açık. [Canlı koşum kaydı](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu)
+
 | Kapı | Kabul ölçütü |
 |---|---|
 | K01 | İzinli DeepSeek ve Qwen geçit kalibrasyonu, önceki reasoning kesilmesi tekrarının geçmesi, ölçülmüş rol davranışı ve paralellik. Açık bütçe sınırları, güvenli defter ve ertelenen rollerin aynı işte devamı. |

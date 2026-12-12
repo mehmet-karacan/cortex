@@ -47,6 +47,23 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(ModelFault):
             embedding_dimensions({"data": [{"embedding": [float("nan")]}]})
 
+    def test_completion_read_window_preserves_embedding_timeout_and_unknown_outcome(self):
+        reads = []
+
+        def handle(request):
+            reads.append(request.extensions["timeout"]["read"])
+            if request.url.path.endswith("/chat/completions"):
+                raise httpx.ReadTimeout("fixture")
+            return httpx.Response(200, json={"data": []})
+
+        with LiteLLM(base="https://test.invalid/v1", origin="https://test.invalid", key="mock",
+                     transport=httpx.MockTransport(handle)) as model:
+            model.call(EMBEDDING, "embedding", {"input": ["synthetic"]})
+            with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN") as failure:
+                model.call(DEEPSEEK, "completion", {"max_tokens": 3150})
+            self.assertTrue(failure.exception.unknown)
+        self.assertEqual(reads, [20, 60])
+
     def test_role_assignment_uses_enabled_priced_alias_and_separate_verifier(self):
         allowed = "fixture/explicit-model"
         denied = "fixture/disabled-model"

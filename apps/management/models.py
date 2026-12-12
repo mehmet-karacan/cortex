@@ -31,6 +31,8 @@ MAX_ANALYSIS_INPUT = 32_000
 MAX_ANALYSIS_OUTPUT = 2048
 MAX_CALIBRATED_ANALYSIS_OUTPUT = 8192
 MAX_MODEL_WIRE = 64 * 1024
+COMPLETION_READ_SECONDS = 60
+COMPLETION_REPLY_SECONDS = 75
 DEFAULT_BUILD_NANO_USD = 1_000_000_000
 DEFAULT_BUILD_REQUESTS = 20_000
 MAX_TECHNICAL_NANO_USD = 1_000_000_000_000
@@ -196,7 +198,11 @@ class LiteLLM:
             raise ModelFault("MODEL_BLOCKED")
         model_price(alias)
         endpoint = "/embeddings" if operation == "embedding" else "/chat/completions"
-        return self._read("POST", endpoint, json=payload | {"model": alias})
+        data = payload | {"model": alias}
+        if operation == "completion":
+            timeout = httpx.Timeout(20, read=COMPLETION_READ_SECONDS)
+            return self._read("POST", endpoint, reply_seconds=COMPLETION_REPLY_SECONDS, timeout=timeout, json=data)
+        return self._read("POST", endpoint, json=data)
 
     def available_models(self):
         data = self._read("GET", "/models").get("data")
@@ -205,10 +211,12 @@ class LiteLLM:
             raise ModelFault("MODEL_RESPONSE_INVALID")
         return {item["id"] for item in data}
 
-    def _read(self, method, endpoint, **options):
-        deadline = time.monotonic() + 30
+    def _read(self, method, endpoint, *, reply_seconds=30, **options):
+        deadline = time.monotonic() + reply_seconds
         try:
             with self._http.stream(method, self._base + endpoint, **options) as reply:
+                if time.monotonic() > deadline:
+                    raise ModelFault("MODEL_TRANSPORT_UNKNOWN", unknown=True)
                 if reply.status_code in {401, 403}:
                     raise ModelFault("MODEL_ACCESS_REJECTED")
                 if reply.status_code == 429:

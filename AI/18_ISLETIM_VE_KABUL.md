@@ -121,6 +121,16 @@ Sabit dosyalar 02B ile hash düzeyinde eşleşti. Önceki uygun nesnelerin ve il
 
 İki uzmanın da beş hedef paketi `ANALYSIS_REASONING_EXHAUSTED` ile sonuçlandı. Beklenen kaynak koşulları ve bağ kanıtları istekte vardı. Hedef paketlerden doğrulamaya uygun uzman iddiası gelmedi. Diğer paketlerde oluşan iddia ve doğrulamalar bu beş vaka için kabul sayılmadı. Toplam 61 çağrı ve 0,081475505 USD ölçüldü. Sonucu belirsiz çağrı yoktu. Model çağrılarının zaman aralıklarında her worker'da en fazla iki ve eşzamanlı proje işleri arasında dört uzman isteği örtüştü. Bu gözlem üzerine v5 uzman ve inceleme çıktısına ek pay ayrıldı. Uzman, kaynakta bulunan koşul, dönüşüm ve kanonik bağ referanslarını girdinin başında ayrı alır. Hedef sıra bağımsız test oracle'ından üretilmez.
 
+### v5 önceki vakaların tekrarı
+
+DeepSeek uzman profili GPU-01, GPU-02, SKY-01, SKY-02 ve SKY-03 vakalarının tamamını bağımsız destekle aday pakette doğruladı. GPU 25 çağrı ve 0,053452590 USD, SKY 25 çağrı ve 0,072660450 USD kullandı. Sonucu belirsiz çağrı görülmedi. GPU'da görünür çıktı kesilen bir uzman yanıtı sınırlı düzeltmede başarıyla tamamlandı. SKY'da önceki üç vaka için yayımlanan destekli kayıtlar bağımsız incelemeden geçen sentez sonuçlarıydı. Bu paketlerde ayrı runtime ile beş salt okunur MCP aracı çalıştı. GPU'da 8 iş kuralı ve 6 ilişki, SKY'da 27 iş kuralı ve 2 ilişki kaydı kanıtlarıyla okundu. Bu sayılar dondurulmuş vaka eşleşmelerinden ayrı ölçüldü.
+
+Qwen uzman karşılaştırması GPU'da 2/2 ve SKY'da 1/3 eşleşme verdi. GPU 19 çağrı ve 0,068459230 USD, SKY 24 çağrı ve 0,076385200 USD kullandı. SKY'daki iki iş kuralı veya dönüşüm için beklenen tür ve anlamda kayıt oluşmadı. Yanlış bir kanonik hedef yayımlanmadı. v5 karşılaştırmasında DeepSeek 5/5, Qwen 3/5 olduğu için 29 vakalık koşumda DeepSeek uzman profili seçildi. v4 ve v5 model karşılaştırma toplamı 154 çağrı ve 0,352432975 USD oldu. Kalibrasyon bu toplama ayrı kaydedildi.
+
+v5 tam kapsam planı birim ve sentez penceresi başına bir beklenen kayıt varsayımıyla yeniden hesaplandı. GPU için 24.284 çağrı ve 67,362934020 USD, SKY için 21.299 çağrı ve 65,165482560 USD tahmin edildi. İki tekrar ihtimali dahil toplam muhafazakâr üst tahmin 136.749 istek ve 397,585249740 USD. Harcama defteri gerçek raporlanan tokenları ayrı tutar. Tam kapsam koşumu 29 vaka kapısından sonra açılır.
+
+29 vaka koşumunun ilk geçişinde bazı tamamlama çağrıları 20 saniyelik okuma sınırında kesildi. Sonuçları `OUTCOME_UNKNOWN` olarak deftere yazıldı. Tamamlama için 60 sn okuma ve 75 sn yanıt üst sınırı tanımlandı. Embedding 20 sn okuma sınırını korudu. Süre sınırı dolduğunda belirsiz rezervasyon korunur. Bu değişiklik, muhasebe ve devam ile birlikte 32 odaklı testte doğrulandı.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.
