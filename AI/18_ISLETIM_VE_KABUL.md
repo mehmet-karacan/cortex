@@ -142,6 +142,7 @@ Geçit şema denemesinde Qwen, boş nesne isteğine rağmen zorunlu enum alanıy
 | v5 GPU ve SKY | 2/12 · 1/2 | 3/13 · 1/2 | 326 | 0,651000505 USD | 18 | 0,796802305 USD |
 | v6 GPU ve SKY | 3/12 · 1/2 | 6/13 · 2/2 | 408 | 1,359878825 USD | 0 | 1,359884955 USD |
 | v8 GPU ve SKY | 3/12 · 1/2 | 5/13 · 2/2 | 454 | 1,419342260 USD | 0 | 1,419361550 USD |
+| v11 SKY | Sürüyor | 10/13 · 2/2 | 168 | 0,500279415 USD | 0 | 0,500279415 USD |
 
 v5 GPU'da üç vaka aynı reasoning kesintisinden, üç vaka aynı belirsiz ağ çağrısından etkilendi. Üç vakada hedef kanıt pencereleri iki reasoning kesintisi ve bir belirsiz ağ çağrısına dağıldı. Dinamik hedefin açık eksik kaydı oluştu. Ayrı namespace vakasında açık import kanıtı gelmesine rağmen modelin kaydı güvenlik filtresinde reddedildi. v6 SKY'da daha uzun süre bütçesiyle belirsiz çağrı görülmedi. SKY-04, SKY-06 ve SKY-09 için uzman yanıtları beklenen türde ilişki veya formülü içermedi. SKY-10, SKY-11 ve SKY-12 ortak uzman yanıtındaki reasoning kesintisinden etkilendi.
 
@@ -173,6 +174,8 @@ SKY-09'un formülünü içeren doğrulama isteği önce dört, ardından iki idd
 
 v11'in dört sabit dosyadan oluşan iki vakalık SKY koşumu Cortex tarayıcısındaki **Taramayı Başlat** eylemiyle çalıştırıldı. SKY-09 ve SKY-11 dondurulmuş kaynak kanıtıyla geçti. SKY-09'un ilk uzman formülü bağımsız destek aldı. SKY-11'in doğru sayısal koşulu ifade takibinden geldi ve aynı geniş aralıkta başka iş kuralı yayımlanmadı. Aday pakete kadar 1 keşif, 8 ilk uzman, 3 kesin ifade takibi, 8 sentez, 21 bağımsız doğrulama ve 20 embedding çağrısı yapıldı. 61 çağrı ile 0,141678050 USD ölçüldü. Sonucu belirsiz çağrı yoktu. Böylece SKY v8'de eşleşmeyen yedi SQL vakasının tamamı v10 ve v11 odak koşumlarında ayrı ayrı geçti. K02, GPU ve SKY 29 vakanın aynı sürümde birlikte geçmesini gerektirir.
 
+v11 29 vaka için aynı sürüm, DeepSeek uzman ve Qwen doğrulama profiliyle iki Cortex taramasına bölündü. SKY taramasında 15 vaka ve 11 sabit dosya kullanıldı. 10 olumlu ve iki olumsuz vaka geçti. Önceki odak koşumlarının SKY-09 ve SKY-11 sonuçları tekrarlandı. SKY-03 ve SKY-05 kural veya formül eşleşmesini geçemedi. SKY-JAVA-01 kesin dal doğrulamasını geçemedi. Bir keşif, 25 uzman, 35 sentez, 95 bağımsız doğrulama ve 12 embedding çağrısı ölçüldü. Mevcut Base64 embedding taşımasıyla indeks tamamlandı. Aday pakette salt okunur MCP beş araç üzerinden 10 ilişki ve 54 iş kuralını kaynağıyla okudu. GPU taraması sürüyor.
+
 v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Kullanıcı süre nedeniyle toplam 28.993 başlangıç isteği öngörülen bu tam koşumu kapsamdan çıkardı. K03 `NOT_RUN` olarak kaydedildi. Dondurulmuş 29 vakanın canlı kalite kabulü sürüyor.
 
 ### Dondurulmuş 29 vaka matrisi
@@ -181,42 +184,42 @@ GPU-12, GPU-NAMESPACE-01, SKY-13 ve SKY-14 olumsuz vakalardır. Diğer satırlar
 
 #### GPU
 
-| Vaka | v5 | v6 | v8 |
-|---|---|---|---|
-| GPU-01 | Geçti | Geçti | Geçti |
-| GPU-02 | Geçti | Geçti | Geçti |
-| GPU-03 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-04 | Eşleşme yok | Geçti | Eşleşme yok |
-| GPU-05 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-06 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-07 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-08 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-09 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-10 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-11 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| GPU-12 | Geçti | Geçti | Geçti |
-| GPU-JAVA-01 | Kural veya formül hatalı | Kural veya formül hatalı | Geçti |
-| GPU-NAMESPACE-01 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
+| Vaka | v5 | v6 | v8 | v11 |
+|---|---|---|---|---|
+| GPU-01 | Geçti | Geçti | Geçti | Koşuyor |
+| GPU-02 | Geçti | Geçti | Geçti | Koşuyor |
+| GPU-03 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-04 | Eşleşme yok | Geçti | Eşleşme yok | Koşuyor |
+| GPU-05 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-06 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-07 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-08 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-09 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-10 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-11 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
+| GPU-12 | Geçti | Geçti | Geçti | Koşuyor |
+| GPU-JAVA-01 | Kural veya formül hatalı | Kural veya formül hatalı | Geçti | Koşuyor |
+| GPU-NAMESPACE-01 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Koşuyor |
 
 #### SKY
 
-| Vaka | v5 | v6 | v8 |
-|---|---|---|---|
-| SKY-01 | Geçti | Geçti | Geçti |
-| SKY-02 | Geçti | Geçti | Geçti |
-| SKY-03 | Geçti | Geçti | Geçti |
-| SKY-04 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| SKY-05 | Eşleşme yok | Geçti | Geçti |
-| SKY-06 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| SKY-07 | Eşleşme yok | Geçti | Geçti |
-| SKY-08 | Eşleşme yok | Geçti | Eşleşme yok |
-| SKY-09 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| SKY-10 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| SKY-11 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| SKY-12 | Eşleşme yok | Eşleşme yok | Eşleşme yok |
-| SKY-13 | Geçti | Geçti | Geçti |
-| SKY-14 | Eşleşme yok | Geçti | Geçti |
-| SKY-JAVA-01 | Kural veya formül hatalı | Kural veya formül hatalı | Kural veya formül hatalı |
+| Vaka | v5 | v6 | v8 | v11 |
+|---|---|---|---|---|
+| SKY-01 | Geçti | Geçti | Geçti | Geçti |
+| SKY-02 | Geçti | Geçti | Geçti | Geçti |
+| SKY-03 | Geçti | Geçti | Geçti | Kural veya formül hatalı |
+| SKY-04 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Geçti |
+| SKY-05 | Eşleşme yok | Geçti | Geçti | Kural veya formül hatalı |
+| SKY-06 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Geçti |
+| SKY-07 | Eşleşme yok | Geçti | Geçti | Geçti |
+| SKY-08 | Eşleşme yok | Geçti | Eşleşme yok | Geçti |
+| SKY-09 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Geçti |
+| SKY-10 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Geçti |
+| SKY-11 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Geçti |
+| SKY-12 | Eşleşme yok | Eşleşme yok | Eşleşme yok | Geçti |
+| SKY-13 | Geçti | Geçti | Geçti | Geçti |
+| SKY-14 | Eşleşme yok | Geçti | Geçti | Geçti |
+| SKY-JAVA-01 | Kural veya formül hatalı | Kural veya formül hatalı | Kural veya formül hatalı | Kural veya formül hatalı |
 
 ## G01–G13 kabul kaydı
 
