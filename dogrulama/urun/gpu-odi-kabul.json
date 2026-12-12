@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "input_sha256": "b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e",
+  "compiler_version": "cortex-structural-v3",
+  "exact_mapping_with_evidence": 153,
+  "verified_relations_by_kind": {
+    "writes": 153,
+    "reads": 294
+  },
+  "verified_relation_proofs": 448,
+  "unresolved_read_write_references": {
+    "reads": 0,
+    "writes": 0
+  },
+  "known_limitations": [
+    "ODI_EXPRESSION_LINEAGE_UNRESOLVED",
+    "ODI_REFERENCES_UNRESOLVED"
+  ],
+  "states": {
+    "unauthorized_proof": "DENIED",
+    "unknown_mapping": "NO_MATCH",
+    "activation": "DISABLED"
+  }
+}

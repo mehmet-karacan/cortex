@@ -14,10 +14,10 @@ Koşum Windows x64, Python 3.13.17, SQLite 3.50.4, Node 24.22.3 ve yerel Microso
 | G02 | Yerel PASS | `test_t15` tam derleme eşliğini ve silinen nesnenin kanıt, kenar, chunk, FTS, dense vektör ve cache'ten çıkmasını gösterdi. |
 | G03 | Yerel PASS | GPU/SKY ayrımı, HTTP kimliği/issuer/audience/süre ve proje scope'u, ACL-before-limit, cursor bağlama ve güvenli şema reddi. |
 | G04 | Yerel kısmi | Parametreli SQL, literal FTS, ZIP yolu/bağ/limit, DTD, şema ve yetki negatifleri geçti. [Güvenlik kabul matrisinin](../sozlesmeler/guvenlik-kabul.csv) tüm senaryoları koşulmadı. |
-| G05 | Yerel kısmi | GPU/SKY yapısal kaynakları ve 153 mapping içeren gerçek GPU ODI 11g pilotu derlendi. Web–backend eşleşmesi, dinamik SQL ve ODI ifade ilişkilerindeki kapsam açıkları sürüyor. GPU 11g ODI kabul örneğidir. SKY export'u SKY'ya özgü ODI içeriğini sınamak için gerekir. |
+| G05 | Yerel kısmi | GPU 11g export'undaki 153 mapping ile 447 okuma/yazma ilişkisi, bağımsız XML okumasından elde edilen beklenen kayıtlarla eşleşti. Web–backend eşleşmesi, dinamik SQL ve ODI ifade ilişkilerindeki kapsam açıkları sürüyor. SKY export'u SKY'ya özgü ODI içeriğini sınamak için gerekir. [Koşum verisi](../dogrulama/urun/gpu-odi-kabul.json). |
 | G06 | Yerel yapısal PASS | GPU ve SKY adaylarında ayrı ayrı 24/24 tam ad araması ilk doğru sonucu ve kaynak kanıtını verdi. Örnekler katalogdan seçildi. Uzman etiketli gerçek soru seti açık. [GPU koşumu](../dogrulama/urun/gpu-pilot.json), [SKY koşumu](../dogrulama/urun/sky-master-pilot.json). |
 | G07 | Canlı örnek PASS, kalite kabulü NOT_RUN | Kurum Embedding-IT ile 1.024 boyut ve sentetik ODI hibrit sıralaması doğrulandı. Gerçek uzman etiketli Recall@10/MRR korpusu ile kalıcı deployment kimliği doğrulaması açık. |
-| G08 | NOT_RUN | Aday açıklama şeması, izinli kanıt ve scope kontrolü mock ile geçti. Gerçek DeepSeek/Qwen açıklama doğruluğu ve alan uzmanı incelemesi açık. |
+| G08 | Canlı örnek PASS, kalite kabulü NOT_RUN | DeepSeek ve Qwen sentetik okuma/yazma kanıtından beklenen kanıt kimliğini taşıyan aday açıklamalar üretti. Gerçek iş sorularında alan uzmanı doğrulaması açık. |
 | G09 | Yerel PASS | Fixture maliyet formülü, eksik kullanımın NULL kalması, timeout sonrası OUTCOME_UNKNOWN, retry bağlantısı ve bütçe bitince ağ çağrısı olmaması. Gerçek fatura uzlaştırması açık. |
 | G10 | Yerel PASS | Lease expiry, stale-worker fencing, checkpoint, idempotent enqueue, iptal, devam ve Last-Event-ID. Snapshot edinimi HTTP isteği dışında worker'da yürüdü. |
 | G11 | Yerel PASS | Edge'de yedi ekran, üstte tek proje seçimi, sade kaynak formu, tablo görünümü, dört audit alanı, modal Escape, klavye ile filtre ve 320 px taşma kontrolü. Kurum tarayıcı matrisi ve tam erişilebilirlik değerlendirmesi açık. |
@@ -25,6 +25,13 @@ Koşum Windows x64, Python 3.13.17, SQLite 3.50.4, Node 24.22.3 ve yerel Microso
 | G13 | Yerel PASS / kurum NOT_RUN | İmzalı sentetik release eşleşmesi, yanlış proje, eksik kaynak, yanlış release, pointer hatası ve aynı içeriği güvenle tekrar deneme. Kurum release makbuzu, gerçek runtime receipt ve PROD doğrulaması açık. |
 
 ## Yeniden çalıştırma
+
+GPU ODI yapısal kabulünü tekrarlamak için `$OdiExport` değişkenini yetkili yerel 11g export yoluna ayarlayın. Betik ham kayıtlarla geçici paketi karşılaştırır ve toplu sonuçları yazdırır.
+
+```powershell
+$OdiHash = (Get-Content -Raw dogrulama/urun/gpu-odi-kabul.json | ConvertFrom-Json).input_sha256
+./.cortex-management/Scripts/python -m dogrulama.gpu_odi_kabul $OdiExport --sha256 $OdiHash
+```
 
 Proje kökünde Python ortamlarını ayrı kur. Yönetim ve runtime sürümleri Windows x64 için doğrulandı.
 

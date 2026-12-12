@@ -24,8 +24,12 @@ Model Kullanımı ekranındaki **Embedding’i Dene** işlemi, mevcut LiteLLM y�
 
 Proje seçimi üst çubukta tek denetim olarak kaldı. Kaynaklar ekranı dosya ya da depo adını gösteriyor. Teknik kimlikler oluşturulurken otomatik belirleniyor. [Ekran kanıtı](16_DOGRULAMA_SONUCLARI.md#tek-proje-seçimi-ve-kaynak-ekleme).
 
+## GPU ODI yapısal kabulü ve kapanış tekrarı
+
+GPU ODI 11g export'undan bağımsız olarak okunan mapping, tablo ve dataset kayıtları katalogla eşleşti. 153 mapping tam adla bulundu. 294 okuma ve 153 yazma ilişkisi 448 XML kanıtıyla doğrulandı. Yetkisiz kanıt isteği reddedildi ve bilinmeyen mapping için sonuç dönmedi. 12c dosyası sürüm kontrolünde reddedildi. Yerel yönetim, runtime ve Edge testleri yeniden geçti. [Koşum kanıtı](16_DOGRULAMA_SONUCLARI.md#gpu-odi-yapısal-kabulü-ve-kapanış-tekrarı).
+
 ## Dış koşul bekleyen kontroller
 
-- Windows Git ile SKY Bitbucket `master` dalları sertifika doğrulaması açıkken okundu. Cortex bağlantı profilinin güvenilir CA paketi ve salt okunur kimlikle doğrulaması bekleniyor.
-- LiteLLM yönetim ve query profilleri, OpenCode ile eşleşen gateway üzerinde toplam 6/6 PASS. Doğrulanmış Cortex ayarları repo dışındaki yerel sır dosyasına yazıldı ve uygulama yükleyicisiyle tekrar okundu.
-- Kurum SSO issuer, audience ve açık anahtar yapılandırması eksik. SKY ODI kaynağı, uzman retrieval/LLM kabulü, kurum makbuzu, gerçek runtime receipt ve PROD doğrulaması açık. Container ve kurum CI çalıştırması NOT_RUN.
+- Windows Git ile SKY Bitbucket `master` dalları sertifika doğrulaması açıkken okundu. Cortex bağlantı kontrolü, izinli origin ve salt okunur kimlik yapılandırması bulunmadığından BLOCKED. Kuruma özel CA dosyası da yapılandırılmamıştı.
+- Kurum LiteLLM yönetim ve sorgu profilleri toplam 6/6 PASS. DeepSeek ve Qwen sentetik aday açıklama üretip beklenen kanıt kimliğini döndürdü. Gerçek iş soruları için uzman etiketli arama ve açıklama kabulü ile kalıcı embedding deployment kimliği NOT_RUN.
+- Kurum SSO ve imzalı sürüm makbuzu yapılandırması eksik. SKY'ya özel ODI içeriği, kurum güvenlik matrisi, container/CI çalıştırması ve gerçek dağıtım kabulü açık.

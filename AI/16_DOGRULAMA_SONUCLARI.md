@@ -152,3 +152,11 @@ SSE akışı kaynak alma, dosya sayısı, sabit kaynak kopyası, ayrıştırma, 
 ### Tek proje seçimi ve kaynak ekleme
 
 Üst çubuktaki tek proje seçiminden GPU ve SKY arasında geçiş doğrulandı. Kaynak formundan DDL dosyası teknik kimlik girmeden yüklendi ve kayıt dosya adıyla listelendi. API kontrolünde dosya değişikliğinde mevcut kaynak kimliği korundu. Bitbucket kaydında depo adı ve GPU Partner alt dizininden bileşen üretildi. Bu kontrol Bitbucket erişim bağlantısını açmadı. Yeni yönetim veritabanı kurulumunda GPU ve SKY proje kayıtları oluştu. Yönetim 56/56 ve Edge 4/4 test geçti.
+
+### GPU ODI yapısal kabulü ve kapanış tekrarı
+
+12 Aralık 2026 koşumunda SHA-256 ile sabitlenen GPU 11g export'undaki mapping, tablo, dataset ve kaynak tablo alanları, ürün ayrıştırıcısından bağımsız bir XML okumasıyla karşılaştırma girdisi olarak çıkarıldı. `cortex-structural-v3` ile oluşturulan geçici adayda 153 mapping, 294 benzersiz okuma ve 153 benzersiz yazma ilişkisi eşleşti. 447 ilişki için 448 ayrı XML kanıtı doğrulandı. Okuma/yazma zincirinde çözülemeyen başvuru bulunmadı. Derleyicinin diğer ODI başvuruları ve ifade ilişkileri için bildirdiği kapsam açıkları devam ediyor. Yetkisiz erişim, bilinmeyen mapping ve etkinleştirme sınırları doğrulandı. Gerçek 12c dosyası `ODI_VERSION_UNSUPPORTED` ile reddedildi. [Yapısal koşum verisi](../dogrulama/urun/gpu-odi-kabul.json).
+
+Kurum LiteLLM bağlantısında yönetim ve sorgu profilleriyle 6/6 deneme geçti. Aynı sentetik okuma ve yazma kanıtıyla DeepSeek ve Qwen, beklenen kanıt kimliği ve iki tablo adını içeren `CANDIDATE` açıklamalar verdi. Qwen ilk koşumun bütçesine takıldı ve 384 çıktı tokenıyla, tek çağrıya izin veren ayrı koşumda başarılı oldu. Gerçek iş olgularının uzman değerlendirmesi ve kalıcı model kimliği doğrulaması NOT_RUN.
+
+Yönetim 56/56, ayrı runtime 10/10 ve Edge 4/4 test geçti. Vite derlemesi tamamlandı ve mevcut bundle boyutu uyarısını verdi. Cortex Bitbucket bağlantısı için izinli origin ve salt okunur kimlik bulunamadı. Kurum SSO ve sürüm makbuzu yapılandırmaları yoktu. Kurum güvenlik matrisinin tamamı, container ve kurum CI bu koşumda çalıştırılmadı.
