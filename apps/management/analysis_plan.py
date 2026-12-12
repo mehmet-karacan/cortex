@@ -30,6 +30,10 @@ CODE_TOKENS = re.compile(
     r"(?P<multiline>\x60(?:[^\x60\\]|\\[\s\S])*(?:\x60|\Z)|\"\"\"[\s\S]*?(?:\"\"\"|\Z))|" + STRINGS
 )
 SQL_TOKENS = re.compile(r"(?P<comment>/\*[\s\S]*?(?:\*/|\Z)|--[^\r\n]*)|" + STRINGS)
+SQL_INTEGER_PREDICATE = re.compile(
+    r'(?P<column>"[A-Za-z_][A-Za-z0-9_$#]{0,127}"|[A-Za-z_][A-Za-z0-9_$#]{0,127})'
+    r'\s*(?P<operator><=|>=|<>|!=|=|>|<)\s*(?P<value>-?\d{1,8})(?![\w.])'
+)
 PYTHON_TOKENS = re.compile(
     r"(?P<comment>#[^\r\n]*)|(?P<multiline>'''[\s\S]*?(?:'''|\Z)|\"\"\"[\s\S]*?(?:\"\"\"|\Z))|" + STRINGS
 )
@@ -549,7 +553,7 @@ class SourceContext:
         self.lines[key] = result
         return result
 
-    def _window(self, proof, limit, *, exact_sql=False):
+    def _window(self, proof, limit, *, exact_sql=False, exact_predicates=False):
         start = _int(proof["locator"].get("line_start"))
         end = _int(proof["locator"].get("line_end"))
         if not start:
@@ -564,7 +568,7 @@ class SourceContext:
             return self._java_context_window(proof, limit, companion="consequence")
         if locator.get("context_kind") == "java_explicit_imports" and "use_start_byte" in locator:
             return self._java_context_window(proof, limit, companion="use")
-        if exact_sql and (statement := self._sql_statement_window(proof, breaks, limit)):
+        if exact_sql and (statement := self._sql_statement_window(proof, breaks, limit, exact_predicates=exact_predicates)):
             return statement, None
         line = lines[start - 1]
         truncated = False
@@ -640,7 +644,7 @@ class SourceContext:
         snippet = dict(code=code, code_line_start=start_line, code_line_end=end_line)
         return snippet | {"code_status": "SOURCE_CODE_PARTIAL"} if partial else snippet, None
 
-    def _sql_statement_window(self, proof, breaks, limit):
+    def _sql_statement_window(self, proof, breaks, limit, *, exact_predicates=False):
         if PurePosixPath(proof["path"]).suffix.lower() not in SQL_SUFFIXES:
             return None
         locator = proof["locator"]
@@ -654,10 +658,17 @@ class SourceContext:
             return None
         code = _safe_context(SQL_TOKENS.sub(_mask_token, source[first:last])).strip()
         if code and _wire_value(code) <= limit and not SIGNATURE.search(code):
-            return {"code": code, "code_line_start": start_line, "code_line_end": end_line}
+            snippet = {"code": code, "code_line_start": start_line, "code_line_end": end_line}
+            position = locator.get("column_reference")
+            if (exact_predicates and locator.get("clause") == "where" and type(position) is int and first <= position < last
+                and (match := SQL_INTEGER_PREDICATE.match(source, position, last))):
+                predicate = match.groupdict()
+                if not SIGNATURE.search(predicate["column"]) and _wire_value(snippet | {"predicate": predicate}) <= limit:
+                    snippet["predicate"] = predicate
+            return snippet
         return None
 
-    def for_batch(self, batch, *, preferred_evidence=(), exact_sql=False):
+    def for_batch(self, batch, *, preferred_evidence=(), exact_sql=False, exact_predicates=False):
         request = batch | {"evidence": {key: proof | {field: _safe_context(proof[field]) for field in ("path", "locator", "excerpt")}
                                         for key, proof in batch["evidence"].items()}}
         estimated = batch.get("estimated_context_bytes")
@@ -669,15 +680,18 @@ class SourceContext:
             if remaining < 100:
                 break
             proof = batch["evidence"][identifier]
-            snippet, issue = self._window(proof, min(self.context_limit // 3, remaining - 100), exact_sql=exact_sql)
+            snippet, issue = self._window(proof, min(self.context_limit // 3, remaining - 100), exact_sql=exact_sql,
+                                          exact_predicates=exact_predicates)
             addition = {"code_status": issue} if issue else snippet
             if snippet:
                 key = proof["source"], proof["path"], snippet["code_line_start"], snippet["code_line_end"], snippet["code"]
                 if key in emitted:
                     addition = {"code_from": emitted[key]}
+                    if "predicate" in snippet:
+                        addition["predicate"] = snippet["predicate"]
                 else:
                     emitted[key] = identifier
             request["evidence"][identifier].update(addition)
-            estimated_addition = {"code_from": "E999"} if "code_from" in addition else addition
+            estimated_addition = addition | {"code_from": "E999"} if "code_from" in addition else addition
             remaining -= _wire_value(estimated_addition) + 4
         return request

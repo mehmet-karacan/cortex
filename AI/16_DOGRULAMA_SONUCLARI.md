@@ -11,6 +11,7 @@
 - Windows worker regresyonunda ikinci embedding çağrısı açık `429` döndürdü. SQLite tarama imleci bırakıldı, geçici çalışma dizini temizlendi ve aynı iş devamında önceki başarılı çağrılar korundu. Bir doğrulama penceresi reasoning sınırına takılırken komşu pencerelerin tamamlandığı senaryoda, yeniden başlatma aynı pencereleri ve kanıtları kullandı. Önceki doğrulama çağrıları tekrarlanmadı. Gerçek SKY v8 için aynı işten devam, yalnız kalan 18 embedding çağrısıyla paketi üretti.
 - v10 yönetim testlerinde 153 test geçti ve 5 test atlandı. SQL ifade penceresi mevcut kanıt ve hedefle sınırlı kaldı. Java sayısal eşiğinin başka dalın değerine dönmesi reddedildi. Daha dar doğrulama yalnız kesinleşmiş reasoning kesintisinde açıldı. Yedi gerçek SKY vakasının kontrollü ön denemesinde dondurulmuş kaynak ve izinli kanıt eşliği korundu.
 - Cortex tarayıcısından başlatılan yedi vakalık canlı SKY odak koşumu tamamlandı. Beş vaka geçti, iki vaka açık. Model rolleri ve kullanım ölçümleri tarama görünümünde izlenebildi.
+- v11 ile yönetimde 155 test geçti, 5 test atlandı. Ayrı runtime 12 test geçti. Kontrollü SKY ön denemesinde kesin bir dört iddialı reasoning kesintisi dört tekil doğrulamaya ayrıldı. Aynı SQL aralığındaki iki ayrı kolon karşılaştırması kanıtı korundu. Yanlış eşik ve genel kanıtla hazırlanan sayısal kural reddedildi.
 
 ## Aşama 02B koşumları — 12.12.2026
 

@@ -266,6 +266,25 @@ class ClaimProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
             check(confirmed, ["branch-a"], "Geçerli eşik 5.")
 
+    def test_sql_business_rule_must_name_the_predicate_it_cites(self):
+        loc = {"sql_start": 0, "sql_end": 80, "clause": "where"}
+        statement = {"source": "db", "path": "rule.sql", "locator": loc}
+        structured = {"only-one": statement, "edge-proof": statement | {
+            "predicate": {"column": "amount", "operator": ">=", "value": "25"}}}
+        batch = self.batch | {"units": [self.batch["units"][0] | {"kind": "routine"}]}
+        contract = ClaimContract(batch, SNAPSHOT, numeric_context=structured)
+
+        def check(proof, summary):
+            row = {"unit_id": contract.unit_refs.by_id["one"], "anchor_id": contract.entity_refs.by_id["origin"],
+                   "kind": "business_rule", "summary": summary, "evidence": [contract.proof_refs.by_id[proof]]}
+            return contract.parse(completion({"context_id": contract.context_id, "claims": [row], "unresolved": []}))
+
+        self.assertEqual(len(check("edge-proof", "amount en az 25 olmalıdır.")["claims"]), 1)
+        for proof, text in (("only-one", "amount en az 25 olmalıdır."), ("edge-proof", "Genel filtre uygulanır."),
+                            ("edge-proof", "amount en az 50 olmalıdır.")):
+            with self.assertRaisesRegex(ModelFault, "ANALYSIS_REFERENCE_REJECTED"):
+                check(proof, text)
+
     def test_compact_output_categorizes_shape_truncation_tools_and_missing_coverage(self):
         contract = ClaimContract(self.batch, SNAPSHOT)
         reply = {"context_id": contract.context_id, "claims": [], "unresolved": []}

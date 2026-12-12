@@ -332,7 +332,7 @@ class _References:
 
 
 def _model_evidence(value, references):
-    result = {key: value[key] for key in ("path", "locator", "excerpt", "code", "code_line_start", "code_line_end", "code_status")
+    result = {key: value[key] for key in ("path", "locator", "excerpt", "code", "code_line_start", "code_line_end", "code_status", "predicate")
               if key in value}
     if value.get("code_from") in references.by_id:
         result["code_from"] = references.by_id[value["code_from"]]
@@ -360,6 +360,9 @@ class ClaimContract:
                 self.branch_anchors.setdefault(finding["anchor_id"], set()).update(branches)
         self.bind_branch_anchor = numeric_context is not None
         self.branch_thresholds = {}
+        self.sql_predicates = {}
+        self.sql_statement_by_proof = {}
+        self.sql_predicate_statements = set()
         if numeric_context is not None:
             for key in self.branches:
                 proof = numeric_context[key]
@@ -370,6 +373,14 @@ class ClaimContract:
                 numbers = INTEGER_COMPARISON.findall(predicate)
                 if len(numbers) == 1:
                     self.branch_thresholds[key] = numbers[0]
+            for key, proof in numeric_context.items():
+                locator = proof["locator"]
+                if "sql_start" in locator and "sql_end" in locator:
+                    statement = proof["source"], proof["path"], locator["sql_start"], locator["sql_end"]
+                    self.sql_statement_by_proof[key] = statement
+                    if predicate := proof.get("predicate"):
+                        self.sql_predicates[key] = (predicate["column"].strip('"').casefold(), predicate["value"])
+                        self.sql_predicate_statements.add(statement)
         self.unit_refs = _References("U", self.units)
         self.proof_refs = _References("E", self.evidence)
         entities = {entity for unit in self.units.values() for entity in unit["entities"]}
@@ -458,9 +469,17 @@ class ClaimContract:
         if detail and not safe_analysis_text(summary + " — " + detail):
             raise ModelFault(SECURITY_REJECTED)
         if row["kind"] == "business_rule":
+            text = summary + " " + (detail or "")
+            numbers = set(INTEGER_TOKEN.findall(text))
             expected = {self.branch_thresholds[key] for key in proofs if key in self.branch_thresholds}
-            if expected and not expected <= set(INTEGER_TOKEN.findall(summary + " " + (detail or ""))):
+            if not expected <= numbers:
                 raise ModelFault(REFERENCE_REJECTED)
+            statements = {self.sql_statement_by_proof[key] for key in proofs if key in self.sql_statement_by_proof}
+            if statements.intersection(self.sql_predicate_statements):
+                words = set(re.findall(r"[\w$#]+", text.casefold()))
+                predicates = [self.sql_predicates[key] for key in proofs if key in self.sql_predicates]
+                if not any(column in words and number in numbers for column, number in predicates):
+                    raise ModelFault(REFERENCE_REJECTED)
         normalized = dict(unit_id=unit_id, anchor_id=anchor_id, kind=row["kind"], summary=summary, detail=detail,
                           target_id=target_id, relation_kind=relation_kind,
                           evidence=[{"id": key, "source_hash": self.evidence[key]["source_hash"]} for key in sorted(proofs)])

@@ -220,6 +220,20 @@ class PlanTests(unittest.TestCase):
         broad, = context.for_batch(batch)["evidence"].values()
         self.assertIn("SUM(price)", broad["code"])
 
+    def test_sql_where_proof_picks_its_own_integer_comparison(self):
+        statement = 'SELECT amount FROM orders WHERE amount >= 25 AND attempts < 4'
+        src = source("db", "db", {"query.sql": statement}, kind="ddl_export")
+        item, = src.files
+        all_proofs = {column: {"source": src.key, "path": item.path, "source_hash": item.sha256, "excerpt": "SQL kanıtı",
+                               "locator": {"line_start": 1, "line_end": 1, "sql_start": 0, "sql_end": len(statement),
+                                           "clause": "where", "column_reference": statement.index(column, statement.index("WHERE"))}}
+                      for column in ("amount", "attempts")}
+        batch = {"units": [{"evidence_ids": sorted(all_proofs)}], "evidence": all_proofs}
+        payload = SourceContext([src]).for_batch(batch, exact_sql=True, exact_predicates=True)["evidence"]
+        self.assertEqual(payload["amount"]["predicate"], {"column": "amount", "operator": ">=", "value": "25"})
+        self.assertEqual(payload["attempts"]["predicate"], {"column": "attempts", "operator": "<", "value": "4"})
+        self.assertEqual(payload["attempts"]["code_from"], "amount")
+
     def test_java_context_preserves_exact_branch_and_masks_its_literal(self):
         java = source("backend", "java", {"Guard.java": (
             "// İzin ve ölçüm\nclass Guard {\n"
