@@ -73,6 +73,8 @@ export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => voi
   const latest = events[0]
   const status = latest?.status ?? (latest && eventStatuses[latest.event_type]) ?? String(job.status)
   const stage = latest?.stage ?? String(job.stage)
+  const failure = status === 'FAILED' && job.error_code === 'MODEL_RATE_LIMITED'
+    ? 'Model geçidi istek sınırına ulaştı.' : ''
   return <section className="job-progress" aria-labelledby="job-progress-title">
     <div className="job-progress-heading">
       <h2 id="job-progress-title"><Semantic field="stage" label="Tarama Akışı" /></h2>
@@ -80,7 +82,7 @@ export function JobProgress({ job, onSettled }: { job: Row; onSettled: () => voi
     </div>
     <p className="job-progress-current" role="status">
       <strong>{jobStages[stage] ?? stage}</strong>
-      <span>{notice || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
+      <span>{notice || failure || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
     </p>
     {latest?.batch_total && latest.batch_completed !== undefined ? <div className="coverage-bars">
       <progress max={latest.batch_total} value={latest.batch_completed} aria-label="Embedding grup ilerlemesi" />

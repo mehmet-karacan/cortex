@@ -141,6 +141,7 @@ Geçit şema denemesinde Qwen, boş nesne isteğine rağmen zorunlu enum alanıy
 |---|---|---|---:|---:|---:|---:|
 | v5 GPU ve SKY | 2/12 · 1/2 | 3/13 · 1/2 | 326 | 0,651000505 USD | 18 | 0,796802305 USD |
 | v6 SKY | Devam ediyor | 6/13 · 2/2 | 150 | 0,317215745 USD | 0 | 0,317215745 USD |
+| v8 SKY | Devam ediyor | 5/13 · 2/2 | 177 | 0,426316770 USD | 0 | 0,426323690 USD |
 
 v5 GPU'da üç vaka aynı reasoning kesintisinden, üç vaka aynı belirsiz ağ çağrısından etkilendi. Üç vakada hedef kanıt pencereleri iki reasoning kesintisi ve bir belirsiz ağ çağrısına dağıldı. Dinamik hedefin açık eksik kaydı oluştu. Ayrı namespace vakasında açık import kanıtı gelmesine rağmen modelin kaydı güvenlik filtresinde reddedildi. v6 SKY'da daha uzun süre bütçesiyle belirsiz çağrı görülmedi. SKY-04, SKY-06 ve SKY-09 için uzman yanıtları beklenen türde ilişki veya formülü içermedi. SKY-10, SKY-11 ve SKY-12 ortak uzman yanıtındaki reasoning kesintisinden etkilendi.
 
@@ -155,6 +156,8 @@ SKY v6 incelemesinde iki formülün kaynakta görünmesine karşın dönüşüm 
 GPU-NAMESPACE-01 için aynı basit adla birden fazla sınıf bulundu. Kaynakta açık, statik olmayan import ve onunla eşleşen AST tür kullanımı vardı. v9, tekil ve tam adlı proje içi sınıf eşleşmesinde `imports_type` bağı kurar. Import ve tür kullanımı ayrı konumlarla korunur. İlişki derleme zamanı tür kullanımını temsil eder. Uygun tekil hedef bulunmadığında kenar oluşmaz. Kontrollü gerçek kaynak worker koşumunda doğru sınıf için tek kanonik bağ görüldü ve yanlış sınıf bağlanmadı. Uzman girdisindeki konumlar dondurulmuş kanıtla eşleşti. Bu kontrol K02'nin canlı model sonucundan ayrı tutulur.
 
 K04 kapsamında gerçek GPU/SKY paketleri ve gerçek yerel tablo DDL'si Edge'de sınandı. Ayrı, salt okunur Edge kontrolü gerçek SKY v6 adayında analizin kısmi durumunu, rol bazında kullanımı, kalan bütçeyi ve proje izolasyonunu doğruladı. 1.920 ve 320 pikselde ölçüm ve gezinme kontrol edildi. Arayüzün okuduğu 150 çağrı ve 0,317215745 USD, çalışma defteriyle eşleşti.
+
+v8 SKY ve karşılaştırma GPU çalışmasında Embedding-IT `429` yanıtı verdi. Windows'ta tarama imleci kapanmadan geçici paket dizini temizlenince ilk hata dosya kilidi tarafından maskelendi. İndeks tarama imleçleri her çıkışta kapatılır. Aynı iş açıkça reddedilen embedding görevinden devam edebilir. Sonucu belirsiz veya başarıyla bitmiş çağrının tekrarı kapalı kalır. Yönetim API'si ve worker üzerinden, aynı SKY işinde 18 ek embedding isteğiyle aday paket tamamlandı. Önceki 148 tamamlanmış görev ve bütün çağrı satırları korundu. Ek ölçülen tutar 0,000029140 USD. Bir açıkça reddedilmiş, fiyatı raporlanmamış `429` isteğinin 0,000006920 USD muhafazakâr rezervasyonu ayrı tutuldu. GPU'nun uzman adımlarını ve SKY'ın embedding durumunu gösteren Cortex sekmeleri açıldı. SKY v8 kalite eşiği açık kaldı.
 
 v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Kullanıcı süre nedeniyle toplam 28.993 başlangıç isteği öngörülen bu tam koşumu kapsamdan çıkardı. K03 `NOT_RUN` olarak kaydedildi. Dondurulmuş 29 vakanın canlı kalite kabulü sürüyor.
 

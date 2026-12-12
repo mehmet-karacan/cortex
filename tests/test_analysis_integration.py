@@ -326,6 +326,58 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertTrue(calls <= after.keys())
         self.assertEqual({after[key] for key in after.keys() - calls}, {"vectorize"})
 
+    def test_explicit_embedding_rate_limit_closes_staging_and_resumes_one_job(self):
+        columns = ",".join(f"VALUE_{index} NUMBER" for index in range(25))
+        sources = [self.source(f"rate_limited_{index}.sql", f"CREATE TABLE GPU.FIXTURE_{index} ({columns});".encode(),
+                               component=f"db-{index}") for index in range(3)]
+        job = self.enqueue(sources)
+        vector_calls = 0
+        review_calls = 0
+
+        def initial(request):
+            nonlocal vector_calls, review_calls
+            if request.url.path.endswith("/embeddings"):
+                vector_calls += 1
+                if vector_calls == 2:
+                    return httpx.Response(429, headers={"Retry-After": "90"})
+            elif '"reviews"' in json.loads(request.content)["messages"][0]["content"]:
+                review_calls += 1
+                if review_calls == 2:
+                    return httpx.Response(200, json={
+                        "choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": ""}}],
+                        "usage": {"prompt_tokens": 30, "completion_tokens": 40,
+                                  "completion_tokens_details": {"reasoning_tokens": 40}},
+                    })
+            return analysis_fixture_reply(request)
+
+        with self.assertRaisesRegex(ValueError, "BUILD_MODEL_STEP_FAILED"):
+            self.execute(initial, attempts=100)
+        state = self.request(f"/api/v1/jobs/{job}")
+        self.assertEqual(state["status"], "FAILED")
+        self.assertEqual(state["error_code"], "MODEL_RATE_LIMITED")
+        self.assertEqual(list((self.root / "packages").glob(".stage-*")), [])
+        with transaction(self.database) as db:
+            completed = dict(db.execute("SELECT t.id,count(*) FROM task t JOIN model_call c ON c.task_id=t.id "
+                                        "WHERE t.job_id=? AND t.status='SUCCEEDED' GROUP BY t.id", (job,)))
+            stopped = db.execute("SELECT task_id,status FROM model_call WHERE error_code='MODEL_RATE_LIMITED'").fetchone()
+            failed_review = db.execute("SELECT task_id FROM model_call WHERE error_code='ANALYSIS_REASONING_EXHAUSTED'").fetchone()[0]
+        self.assertEqual(stopped["status"], "FAILED")
+        self.assertTrue(completed)
+        response = self.client.post(f"/api/v1/jobs/{job}/resume", headers=self.headers)
+        self.assertEqual(response.status_code, 202, response.text)
+        self.execute(analysis_fixture_reply, attempts=100)
+        self.assertEqual(self.request(f"/api/v1/jobs/{job}")["status"], "SUCCEEDED")
+        with transaction(self.database) as db:
+            self.assertEqual(db.execute("SELECT status FROM task WHERE id=?", (stopped["task_id"],)).fetchone()[0], "SUCCEEDED")
+            history = db.execute("SELECT status FROM model_call WHERE task_id=? ORDER BY attempt_no",
+                                 (stopped["task_id"],)).fetchall()
+            self.assertEqual([row[0] for row in history], ["FAILED", "SUCCEEDED"])
+            self.assertEqual(db.execute("SELECT count(*) FROM model_call WHERE task_id=?", (failed_review,)).fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT count(*) FROM task WHERE job_id=? AND kind='verification'",
+                                        (job,)).fetchone()[0], review_calls)
+            for task, count in completed.items():
+                self.assertEqual(db.execute("SELECT count(*) FROM model_call WHERE task_id=?", (task,)).fetchone()[0], count)
+
     def test_budget_continuation_resumes_each_deferred_completion_role(self):
         original = models._reserve
         admin = self.headers | {"authorization": "Bearer local-test-both"}

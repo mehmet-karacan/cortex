@@ -626,16 +626,19 @@ class AnalysisEngine:
         by_claim = ((claim, batch, source_context["evidence"]) for _, batch, result in entries
                     for source_context in (self.context.for_batch(batch, exact_sql=self.prompt_version in CLAUSE_VERSIONS,
                                                                   preferred_evidence={
-                        proof["id"] for claim in result["claims"] for proof in claim["evidence"]
-                        if claim["claim_id"] not in reviewed}),)
-                    for claim in result["claims"] if claim["claim_id"] not in reviewed)
+                        proof["id"] for claim in result["claims"] for proof in claim["evidence"]}),)
+                    for claim in result["claims"])
         width = self.review_width()
-        for spec in (group for records in _windows(by_claim, width) for group in self.verification_groups(records)):
-            result, issue = self.run_if_admitted(spec) if spec else (None, "ANALYSIS_CONTEXT_LIMIT")
-            if issue:
-                self.rejections[issue] += 1
-            else:
-                accumulate(result)
+        for records in _windows(by_claim, width):
+            # Tamamlanan çıktılar pencere sınırlarını veya başka isteklerin kanıtlarını değiştirmez.
+            if all(claim["claim_id"] in reviewed for claim, _, _ in records):
+                continue
+            for spec in self.verification_groups(records):
+                result, issue = self.run_if_admitted(spec) if spec else (None, "ANALYSIS_CONTEXT_LIMIT")
+                if issue:
+                    self.rejections[issue] += 1
+                else:
+                    accumulate(result)
         self.counts.update(row["decision"].lower() for row in reviewed.values())
         self.counts["validated_reviews"] = len(reviewed)
         nodes = {node["id"]: node for node in self.nodes}

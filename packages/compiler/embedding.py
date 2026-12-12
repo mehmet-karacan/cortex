@@ -1,4 +1,5 @@
 import json
+from contextlib import closing
 
 from packages.compiler.model import identity
 from packages.knowledge.vectors import pack_vector
@@ -36,19 +37,20 @@ def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=
                       profile.tokenizer, profile.max_tokens))
     select_chunks = "SELECT id,title,body FROM chunk ORDER BY id"
     if on_plan is not None:
-        scheduled = sum(1 for _ in _batches(database.execute(select_chunks), batch_size, byte_limit, profile.max_tokens))
+        with closing(database.execute(select_chunks)) as chunks:
+            scheduled = sum(1 for _ in _batches(chunks, batch_size, byte_limit, profile.max_tokens))
         on_plan(scheduled)
-    chunks = database.execute(select_chunks)
-    for rows in _batches(chunks, batch_size, byte_limit, profile.max_tokens):
-        inputs = [entry for _, entry in rows]
-        observed_fingerprint, embeddings = encode_batch(inputs)
-        if observed_fingerprint != profile.fingerprint or len(embeddings) != len(rows):
-            raise ValueError("EMBEDDING_IDENTITY_MISMATCH")
-        database.executemany(
-            "INSERT INTO chunk_vector VALUES (?,?,?,?)",
-            [(row[0], identifier, profile.dimensions, pack_vector(values, profile.dimensions))
-             for row, values in zip(rows, embeddings)],
-        )
+    with closing(database.execute(select_chunks)) as chunks:
+        for rows in _batches(chunks, batch_size, byte_limit, profile.max_tokens):
+            inputs = [entry for _, entry in rows]
+            observed_fingerprint, embeddings = encode_batch(inputs)
+            if observed_fingerprint != profile.fingerprint or len(embeddings) != len(rows):
+                raise ValueError("EMBEDDING_IDENTITY_MISMATCH")
+            database.executemany(
+                "INSERT INTO chunk_vector VALUES (?,?,?,?)",
+                [(row[0], identifier, profile.dimensions, pack_vector(values, profile.dimensions))
+                 for row, values in zip(rows, embeddings)],
+            )
     return dict(enabled=True, provider="internal_litellm", model_id="Embedding-IT",
                 model_revision=profile.fingerprint, dimensions=profile.dimensions, normalization="l2",
                 preprocessing_version=profile.preprocessing)

@@ -37,6 +37,7 @@ const reasons: Record<string, string> = {
   ANALYSIS_CLAIM_REJECTED: 'Uzman yanıtı reddedildi', ANALYSIS_REVIEW_REJECTED: 'Doğrulama yanıtı reddedildi',
   ANALYSIS_DISCOVERY_INVALID: 'Keşif yanıtı reddedildi', INSUFFICIENT_EVIDENCE: 'Kanıt yetersiz',
   UNRESOLVED_TARGET: 'Hedef çözülemedi', AMBIGUOUS_TARGET: 'Hedef belirsiz', CONFLICTING_EVIDENCE: 'Çelişkili kanıt',
+  MODEL_RATE_LIMITED: 'Model geçidi istek sınırına ulaştı',
   MODEL_CHECKPOINT_OUTCOME_UNKNOWN: 'Önceki çağrının sonucu belirsiz',
   ANALYSIS_REFERENCE_REJECTED: 'Yanıttaki kanıt referansı reddedildi', ANALYSIS_SECURITY_REJECTED: 'Güvenli olmayan yanıt reddedildi',
   ANALYSIS_OUTPUT_SHAPE: 'Yanıt biçimi geçersiz', ANALYSIS_OUTPUT_INCOMPLETE: 'Model çıktısı tamamlanmadı',

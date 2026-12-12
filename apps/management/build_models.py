@@ -389,17 +389,19 @@ class BuildModels:
         if task:
             identifier = task["id"]
             saved = parse_json(task["checkpoint_json"]) if task["checkpoint_json"] else {}
+            reason = saved.get("reason")
             if task["status"] == "RUNNING" and saved.get("running_lease") == self.lease.token:
                 raise ModelFault("MODEL_TASK_ALREADY_RUNNING")
-            if saved.get("reason") == "MODEL_CHECKPOINT_OUTCOME_UNKNOWN":
-                return identifier, None, saved["reason"]
+            if reason == "MODEL_CHECKPOINT_OUTCOME_UNKNOWN":
+                return identifier, None, reason
             if self._has_uncertain_call(db, identifier):
                 reason = "MODEL_CHECKPOINT_OUTCOME_UNKNOWN"
                 self._end_task(db, stamp, spec, identifier, "FAILED", reason=reason)
                 return identifier, None, reason
+            rate_limited_vector = spec.role == "vectorize" and reason == "MODEL_RATE_LIMITED"
             if ((spec.prompt_version != PROMPT or spec.role == "vectorize") and task["status"] in {"FAILED", "SKIPPED"}
-                and saved.get("reason") not in {None, "BUDGET_EXCEEDED"}):
-                return identifier, None, saved["reason"]
+                and reason not in {None, "BUDGET_EXCEEDED"} and not rate_limited_vector):
+                return identifier, None, reason
         else:
             identifier = self._insert_pending(db, spec.key, spec.role, key_fingerprint, metadata)
         self._stage(db, spec.role, stamp)
