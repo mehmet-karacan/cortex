@@ -377,6 +377,24 @@ class AnalysisExecutionTests(unittest.TestCase):
             models.reopen_unstarted(spec, "MODEL_DISCOVERY_DEFERRED")
         self.assertEqual(self.rows("SELECT count(*) FROM model_call"), [(1,)])
 
+    def test_explicit_schema_rejection_falls_back_inside_the_same_metered_task(self):
+        formats = []
+
+        def provider(request):
+            formats.append(json.loads(request.content)["response_format"]["type"])
+            if len(formats) == 1:
+                return httpx.Response(422, json={"fixture": "unsupported format"})
+            return response("valid")
+
+        models = self.build(provider)
+        spec = self.spec("schema-fallback")
+        data = spec.data | {"response_format": {"type": "json_schema", "json_schema": {"schema": {"type": "object"}}}}
+        spec = replace(spec, data=data, limits=request_limits(QWEN, "completion", data))
+        self.assertEqual(models.execute_task(spec), "valid")
+        self.assertEqual(formats, ["json_schema", "json_object"])
+        self.assertEqual(self.rows("SELECT status,retry_of IS NOT NULL FROM model_call ORDER BY attempt_no"),
+                         [("FAILED", 0), ("SUCCEEDED", 1)])
+
     def test_configurable_worker_limit_is_validated(self):
         settings = self.policy.as_settings()
         self.assertEqual(BuildPolicy.from_settings(settings | {"analysis_workers": 1}).analysis_workers, 1)

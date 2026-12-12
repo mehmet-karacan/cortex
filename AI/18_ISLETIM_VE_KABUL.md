@@ -131,6 +131,10 @@ v5 tam kapsam planı birim ve sentez penceresi başına bir beklenen kayıt vars
 
 29 vaka koşumunun ilk geçişinde bazı tamamlama çağrıları 20 saniyelik okuma sınırında kesildi. Sonuçları `OUTCOME_UNKNOWN` olarak deftere yazıldı. Tamamlama için 60 sn okuma ve 75 sn yanıt üst sınırı tanımlandı. Embedding 20 sn okuma sınırını korudu. Süre sınırı dolduğunda belirsiz rezervasyon korunur. Bu değişiklik, muhasebe ve devam ile birlikte 32 odaklı testte doğrulandı.
 
+İlk geniş SKY geçişinde 13 olumlu vakanın 3'ü ve 2 olumsuz vakanın 1'i geçti. Küçük beş vaka için bulunan başarı geniş sette tek başına yeterli olmadı. Bu SKY geçişinde 139 çağrı, 0,224532240 USD ölçülmüş maliyet ve üç belirsiz çağrı dahil 0,248986140 USD muhasebe tutarı kaydedildi. GPU geniş koşumunda da reasoning'in 3.150 çıktı tokenının tamamını tükettiği ve bazı yanıtların 20 saniyede yerel sınırı aştığı görüldü.
+
+Geçit şema denemesinde Qwen, boş nesne isteğine rağmen zorunlu enum alanıyla kapanmış JSON döndürdü. Ölçülen 48 çıktı tokenının 28'i reasoning idi. DeepSeek denemesi görünür çıktı sınırında kesildi ve aynı şema kabulünü geçmedi. İki deneme 0,001512650 USD harcadı. v6 yalnız Qwen doğrulaması için kısıtlı JSON şeması gönderir. Sunucu kanıt ve kapsam denetimlerini yine uygular. Açık şema reddinde bütçe içinde JSON nesnesi biçimine dönülür. Uzman, sentez ve doğrulama çıkış payı bağlam boyutuna göre sonlu olarak artar. Yinelenen kaynak yolu metadata'sı azaltılır. Bu değişiklikler 46 odaklı testte geçti.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.

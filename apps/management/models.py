@@ -104,6 +104,9 @@ def request_limits(alias, operation, data, *, max_input=None, max_output=None):
             or not 1 <= output <= output_cap <= MAX_CALIBRATED_ANALYSIS_OUTPUT):
             raise ModelFault("ANALYSIS_CONTEXT_LIMIT")
         content_bytes = sum(len(row["content"].encode("utf-8")) for row in data["messages"])
+        response_format = data.get("response_format")
+        if isinstance(response_format, dict) and response_format.get("type") == "json_schema":
+            content_bytes += len(json.dumps(response_format, ensure_ascii=False).encode())
         cap = min(capacity - output, MAX_ANALYSIS_INPUT, max_input if max_input is not None else MAX_ANALYSIS_INPUT)
         estimate = content_bytes + 320  # Chat şablonu ile bir güvenli düzeltme iletisi için pay.
     elif operation == "embedding":

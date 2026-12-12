@@ -8,7 +8,7 @@ from apps.management.analysis_claims import (
     CLAIM_FIELDS, CONTRACT_RELATION, ClaimContract, RelationCandidates, ReviewContract,
     parse_claims, parse_reviews, publish_claims,
 )
-from apps.management.analysis_engine import analysis_targets
+from apps.management.analysis_engine import analysis_targets, calibrated_output, review_format
 from apps.management.models import ModelFault
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import Limits, inspect
@@ -68,6 +68,23 @@ def proofs(database, identifiers):
 
 
 class ClaimProtocolTests(unittest.TestCase):
+    def test_review_response_schema_uses_only_current_aliases(self):
+        response_format = review_format({"context_id": "current", "claims": [{"claim_id": "C2"}], "evidence": {"E3": {}}})
+        schema = response_format["json_schema"]["schema"]
+        self.assertEqual(response_format["type"], "json_schema")
+        self.assertEqual(schema["properties"]["context_id"]["enum"], ["current"])
+        verdict = schema["properties"]["reviews"]["items"]
+        self.assertEqual(verdict["properties"]["claim_id"]["enum"], ["C2"])
+        self.assertEqual(verdict["properties"]["evidence_ids"]["items"]["enum"], ["E3"])
+        self.assertFalse(verdict["additionalProperties"])
+
+    def test_large_evidence_context_reserves_more_output_with_a_hard_cap(self):
+        self.assertEqual(calibrated_output("analysis", 3150, 2000), 3150)
+        self.assertGreater(calibrated_output("analysis", 3150, 16_000), 6000)
+        self.assertEqual(calibrated_output("analysis", 4096, 64_000), 8192)
+        self.assertEqual(calibrated_output("verification", 3072, 32_000), 4096)
+        self.assertEqual(calibrated_output("discovery", 625, 32_000), 625)
+
     def test_source_signals_preserve_unit_evidence_and_exact_edge_scope(self):
         batch = {"units": [{"id": "U1", "entities": ["N1"], "evidence_ids": ["E1", "E2"]}],
                  "evidence": {"E1": {"code": "if count >= 5"}, "E2": {"code_from": "E1"}},

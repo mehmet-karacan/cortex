@@ -459,7 +459,10 @@ class BuildModels:
                     continue
                 if spec.limits and spec.operation == "completion" and not error.unknown and repairs < 2:
                     if error.response_status in {400, 422} and "response_format" in data:
-                        data = {field: value for field, value in data.items() if field != "response_format"}
+                        if data["response_format"].get("type") == "json_schema":
+                            data = data | {"response_format": {"type": "json_object"}}
+                        else:
+                            data = {field: value for field, value in data.items() if field != "response_format"}
                         repairs += 1
                         continue
                     if str(error) in REPAIRABLE_RESPONSES:

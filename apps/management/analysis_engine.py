@@ -21,8 +21,9 @@ from packages.contracts import parse_json
 
 LEGACY_PROMPT = "cortex-evidence-roles-v3"
 CALIBRATION_PROMPT = "cortex-evidence-roles-v4"
-PROMPT = "cortex-evidence-roles-v5"
-ANALYSIS_VERSIONS = {LEGACY_PROMPT, CALIBRATION_PROMPT, PROMPT}
+FOCUSED_PROMPT = "cortex-evidence-roles-v5"
+PROMPT = "cortex-evidence-roles-v6"
+ANALYSIS_VERSIONS = {LEGACY_PROMPT, CALIBRATION_PROMPT, FOCUSED_PROMPT, PROMPT}
 MODEL_SCOPES = {"catalog:read", "catalog:source.read"}
 TERMINAL_GUARDS = {"MODEL_CANCELLED", "MODEL_CHECKPOINT_MISMATCH", "MODEL_CHECKPOINT_INVALID", "MODEL_REPORTED_BUDGET_EXCEEDED",
                    "BUILD_BUDGET_CEILING_EXCEEDED", "BUILD_BUDGET_CEILINGS_INVALID"}
@@ -45,6 +46,28 @@ def envelope(instruction, inputs, limit):
          "Yalnız tanımlı JSON nesnesini üret. Sır veya gizli akıl yürütme yazma. " + instruction},
         {"role": "user", "content": canonical(inputs)},
     ], "max_tokens": limit, "stream": False, "response_format": {"type": "json_object"}}
+
+
+def calibrated_output(role, planned, context_bytes):
+    excess = max(0, context_bytes - 3500)
+    if role == "analysis":
+        return min(8192, planned + excess // 4)
+    if role in {"synthesis", "verification"}:
+        return min(4096, planned + excess // 7)
+    return planned
+
+
+def review_format(payload):
+    def strict_object(properties):
+        return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+    decisions = ["SUPPORTED", "CONTRADICTED", "INSUFFICIENT_EVIDENCE"]
+    item = strict_object({"claim_id": {"type": "string", "enum": [claim["claim_id"] for claim in payload["claims"]]},
+                          "decision": {"type": "string", "enum": decisions},
+                          "evidence_ids": {"type": "array", "items": {"type": "string", "enum": sorted(payload["evidence"])}}})
+    schema = strict_object({"context_id": {"type": "string", "enum": [payload["context_id"]]},
+                            "reviews": {"type": "array", "items": item}})
+    return {"type": "json_schema", "json_schema": {"name": "cortex_evidence_review", "strict": True, "schema": schema}}
 
 
 def parse_discovery(body, keys, *, require_all=True):
@@ -249,18 +272,22 @@ class AnalysisEngine:
         reasoning = REASONING_ALLOWANCE.get(alias, {}).get(role, 1000)
         visible = {"analysis": 240 + 150 * items, "synthesis": 180 + 55 * items,
                    "verification": 55 + 46 * items, "discovery": 75 + 25 * items}[role]
-        if self.prompt_version == PROMPT and role == "analysis":
+        if self.prompt_version in {FOCUSED_PROMPT, PROMPT} and role == "analysis":
             reasoning = {DEEPSEEK: 2700, QWEN: 2800}.get(alias, 1700)
             return min(4096, reasoning + 250 + 200 * items)
-        if self.prompt_version == PROMPT and role == "verification":
+        if self.prompt_version in {FOCUSED_PROMPT, PROMPT} and role == "verification":
             reasoning = {DEEPSEEK: 1350, QWEN: 1550}.get(alias, 1000)
-        if self.prompt_version == PROMPT and role == "synthesis":
+        if self.prompt_version in {FOCUSED_PROMPT, PROMPT} and role == "synthesis":
             reasoning = max(1150, reasoning)
         return min(3072, reasoning + visible)
 
     def spec(self, key, role, alias, instruction, payload, check, context_id, items=1):
         output = self.output_limit(role, items)
+        if self.prompt_version == PROMPT:
+            output = calibrated_output(role, output, len(canonical(payload).encode()))
         data = envelope(instruction, payload, output)
+        if self.prompt_version == PROMPT and role == "verification" and alias == QWEN:
+            data["response_format"] = review_format(payload)
         limits = request_limits(alias, "completion", data, max_output=max(2048, output))
         return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits)
 
@@ -334,11 +361,18 @@ class AnalysisEngine:
                                 "Açık filtre, atama veya formülde business_rule ya da transformation türünü seç. "
                                 "Bir ilişki iddiasında çağrı veya okuma kanıtını ve verilmişse hedef tanım kanıtını kullan. "
                                 "Aynı görünen adlarda canonical uç kodu ve kaynak kapsamını kontrol et.")
-            if self.prompt_version == PROMPT:
+            if self.prompt_version in {FOCUSED_PROMPT, PROMPT}:
                 payload["analysis_targets"] = analysis_targets(payload["batch"])
                 instruction += (" Analiz hedeflerindeki referanslar kaynakta görülen koşul, dönüşüm ve bağları işaretler. "
                                 "Önce bu referansları incele. Birim için hem iş kuralı hem bağ varsa iki ayrı kayıt üret. "
                                 "Tek başına genel bir özetle geçme. Koşul ve sonucu açıkça belirt.")
+            if self.prompt_version == PROMPT:
+                instruction += (" Dinamik SQL ve bağlanmamış adlar için ilişki tahmin etme. "
+                                "Hedefi kaynakla bağlayamıyorsan ilgili birimi UNRESOLVED_TARGET olarak bildir. "
+                                "Kısa referanslı JSON için yalnız bu birimin iş davranışına odaklan.")
+                for proof in payload["batch"]["evidence"].values():
+                    if "locator" in proof:
+                        proof["locator"] = {key: value for key, value in proof["locator"].items() if key != "path"}
         else:
             payload.update(findings=contract.encode_findings(findings), scope=scope, covered_sources=batch["covered_sources"])
         items = len(batch["units"]) if role == "analysis" else len(findings)
@@ -586,6 +620,10 @@ class AnalysisEngine:
                     "requested_output_tokens": output_tokens,
                     "estimated_nano_usd": RequestLimits(input_tokens, output_tokens).reservation(alias)}
 
+        def output(role, items, size):
+            limit = self.output_limit(role, items)
+            return calibrated_output(role, limit, size) if self.prompt_version == PROMPT else limit
+
         batches = plan["batches"]
         discovery = (sum(source["model_visible"] for source in plan["sources"]) + 5) // 6
         units = sum(len(batch["units"]) for batch in batches)
@@ -609,14 +647,16 @@ class AnalysisEngine:
         vectors = sum(1 for _ in vector_batches(chain(chunks, hypothetical), self.models.batch_size,
                                                self.models.embedding_options["byte_limit"], self.models.embedding.max_tokens))
         batch_limits = {batch["id"]: RequestLimits(batch["estimated_context_bytes"] + 2900,
-                        self.output_limit("analysis", len(batch["units"]))) for batch in batches}
+                        output("analysis", len(batch["units"]), batch["estimated_context_bytes"] + 2900)) for batch in batches}
         roles = {
             "discovery": row(self.policy.discovery, discovery, 2600 * discovery, self.output_limit("discovery", 6) * discovery),
             "analysis": row(self.policy.specialist, len(batches), sum(limit.input_tokens for limit in batch_limits.values()),
                             sum(limit.output_tokens for limit in batch_limits.values())),
             "synthesis": row(self.policy.synthesis, synthesis, 8300 * synthesis,
-                             self.output_limit("synthesis", SYNTHESIS_WIDTH) * synthesis),
-            "verification": row(self.policy.verification, review, 9000 * review, self.output_limit("verification", REVIEW_WIDTH) * review),
+                             output("synthesis", SYNTHESIS_WIDTH, 8300) * synthesis),
+            "verification": row(self.policy.verification, review,
+                                (9800 if self.prompt_version == PROMPT and self.policy.verification == QWEN else 9000) * review,
+                                output("verification", REVIEW_WIDTH, 9000) * review),
             "vectorize": row(EMBEDDING, vectors, self.policy.budget.input_tokens * vectors, 0),
         }
         return self.budget_projection(roles) | {"estimated_generated_chunks": expected_claims}, {
