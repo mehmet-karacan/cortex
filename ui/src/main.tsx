@@ -1,35 +1,38 @@
-import { Alert, App as AntApp, Button, ConfigProvider, Form, Input, Modal, Select, Spin, theme } from 'antd'
+import { Alert, App as AntApp, Button, ConfigProvider, Form, Input, Modal, Select, Spin, Tabs, theme } from 'antd'
 import trTR from 'antd/locale/tr_TR'
-import { ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Sun, Upload } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Settings2, Sun, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, queryPath, type Listing } from './api'
 import { EmbeddingPreview } from './embedding-preview'
 import { audit, DataGrid, formatDateTime, type Row } from './grid'
 import { JobProgress } from './job-progress'
+import { Overview, relationLabel } from './overview'
 import { Semantic, fields, jobStages, sourceKinds } from './semantic'
 import './styles.css'
 
 const pages = ['overview', 'sources', 'jobs', 'usage', 'packages', 'catalog', 'settings'] as const
+const menu = ['overview', 'sources', 'jobs', 'catalog'] as const
+const buildTabs = ['jobs', 'usage', 'packages'] as const
 type Page = typeof pages[number]
 const descriptions: Record<Page, string> = {
-  overview: 'Seçili projenin kaynaklarını, işlerini ve yayın durumunu izleyin.',
+  overview: 'Paketin proje hakkında sunduğu nesneler, bağlantılar ve kaynak kapsamı.',
   sources: 'Seçili projeye dosya yükleyin veya Bitbucket deposu ekleyin.',
   jobs: 'Derleme aşamalarını ve kalıcı iş kayıtlarını inceleyin.',
   usage: 'Model denemelerini, token kullanımını ve tutar durumunu inceleyin.',
   packages: 'Aday ve onaylanmış paketlerin doğrulama durumunu inceleyin.',
-  catalog: 'Etkin bilgi paketinde nesne ve kaynak kanıtı arayın.',
+  catalog: 'İncelenen bilgi paketinde nesneleri, ilişkileri ve kaynak kanıtlarını bulun.',
   settings: 'Bağlantı ve model profillerini inceleyin.',
 }
 const titles: Record<Page, string[]> = {
   overview: ['id', 'stage', 'status', 'completed_units', ...audit],
-  sources: ['source_name', 'kind', 'subpath', 'default_branch', 'last_observed_revision', ...audit],
-  jobs: ['id', 'stage', 'status', 'completed_units', 'total_units', 'last_event_id', 'error_code', ...audit],
+  sources: ['source_name', 'component_id', 'kind', 'subpath', 'default_branch', 'updated_at'],
+  jobs: ['stage', 'status', 'completed_units', 'total_units', 'created_at'],
   usage: ['model_alias', 'call_profile', 'operation', 'attempt_no', 'status', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens',
     'cost_nano_usd', 'usage_status', 'cost_status', 'duration_ms', 'started_at', 'finished_at'],
-  packages: ['package_id', 'status', 'production_status', 'activation_allowed', 'blocking_issues', 'created_at'],
-  catalog: ['entity_id', 'display_name', 'qualified_name', 'kind', 'verification_status', 'evidence_ids'],
-  settings: ['label', 'server_profile', 'authentication', 'last_test_status', ...audit],
+  packages: ['status', 'production_status', 'activation_allowed', 'blocking_issues', 'created_at'],
+  catalog: ['display_name', 'qualified_name', 'kind', 'verification_status'],
+  settings: ['label', 'server_profile', 'authentication', 'last_test_status'],
 }
 const endpoints: Record<Exclude<Page, 'usage'>, string> = {
   overview: '/jobs', sources: '/sources', jobs: '/jobs', packages: '/packages',
@@ -194,7 +197,8 @@ function ActivationDialog({ record, project, onClose, onDone }: {
   </Modal>
 }
 
-function Screen({ page, project, navigate }: { page: Page; project: string; navigate: (page: Page) => void }) {
+function Screen({ page, project, navigate, component, kind }: { page: Page; project: string;
+  navigate: (page: Page, component?: string, kind?: string) => void; component: string; kind: string }) {
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(true)
@@ -208,6 +212,8 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
   const [publish, setPublish] = useState<Row>()
   const [actionError, setActionError] = useState('')
   const [proofs, setProofs] = useState<Row[]>([])
+  const [relations, setRelations] = useState<Row[]>()
+  const [relationsPartial, setRelationsPartial] = useState(false)
   const [proofController, setProofController] = useState<AbortController | null>(null)
   useEffect(() => () => { proofController?.abort() }, [proofController])
   const jobOptions = useList(page === 'usage' ? queryPath('/jobs', { project_id: project, limit: '100' }) : undefined, reload)
@@ -216,10 +222,10 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
   const usageJob = usageJobs.find(row => row.id === selectedJob) ?? (trackedJob?.id === selectedJob ? trackedJob : undefined)
   const previewSelected = usageJob?.stage === 'embedding'
   const path = page === 'usage' ? (selectedJob ? '/jobs/' + selectedJob + '/model-calls?limit=100' : undefined)
-    : queryPath(endpoints[page], { project_id: project, limit: '100', ...(page === 'catalog' ? { query } : {}) })
+    : page === 'overview' ? undefined : queryPath(endpoints[page], {
+      project_id: project, limit: '100', ...(page === 'catalog' ? { query, component, kind } : {}),
+    })
   const list = useList(path, reload)
-  const sourceTotals = useList(page === 'overview' ? queryPath('/sources', { project_id: project, limit: '100' }) : undefined, reload)
-  const activation = useList(page === 'overview' ? queryPath('/activations', { project_id: project }) : undefined, reload)
   const profileList = useList(page === 'settings' ? '/model-profiles' : undefined, reload)
   const rows = list.data?.items.filter(row => page === 'catalog' || !query || titles[page].some(
     field => String(row[field] ?? '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
@@ -253,25 +259,41 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
   </>
   function openRecord(row: Row) {
     setActionError('')
-    if (page === 'catalog' && Array.isArray(row.evidence_ids) && row.evidence_ids.length) {
+    if (page === 'catalog') {
       const controller = new AbortController()
       setProofController(controller)
-      api<Listing>(queryPath('/catalog/evidence', { project_id: project, ids: row.evidence_ids.join(',') }),
-        { signal: controller.signal })
-        .then(result => { if (!controller.signal.aborted) setProofs(result.items) })
-        .catch((reason: Error) => { if (!controller.signal.aborted) setActionError(reason.message) })
+      const options = { signal: controller.signal }
+      const report = (reason: Error) => { if (!controller.signal.aborted) setActionError(reason.message) }
+      api<Listing & { partial: boolean }>(queryPath('/catalog/relations', { project_id: project, entity_id: String(row.entity_id) }), options)
+        .then(result => { if (!controller.signal.aborted) { setRelations(result.items); setRelationsPartial(result.partial) } }).catch(report)
+      if (Array.isArray(row.evidence_ids) && row.evidence_ids.length)
+        api<Listing>(queryPath('/catalog/evidence', { project_id: project, ids: row.evidence_ids.join(',') }), options)
+          .then(result => { if (!controller.signal.aborted) setProofs(result.items) }).catch(report)
     }
   }
+  if (page === 'overview') return <>
+    <header className="page-title"><div><h1><Semantic field="overview" /></h1><p>{descriptions.overview}</p></div></header>
+    <Overview project={project} showSources={() => navigate('sources')} showJobs={() => navigate('jobs')}
+      discover={(selected, selectedKind) => navigate('catalog', selected, selectedKind)} />
+  </>
+  const isBuild = page === 'jobs' || page === 'usage' || page === 'packages'
   const alert = list.error || jobOptions.error || profileList.error
   const usageEmpty = !selectedJob ? 'Bu projede derleme işi bulunamadı.'
     : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
   return <>
     <header className="page-title">
-      <div><h1><Semantic field={page} /></h1><p>{descriptions[page]}</p></div>
+      <div><h1><Semantic field={isBuild ? 'jobs' : page} /></h1><p>{descriptions[page]}</p></div>
       {['sources', 'jobs', 'settings'].includes(page) && <Button type="primary" onClick={() => setDialog(true)} icon={<Plus size={17} />}>
-        {page === 'sources' ? 'Kaynak Ekle' : page === 'jobs' ? 'Taramayı Başlat' : 'Bağlantı Ekle'}
+        {page === 'sources' ? 'Kaynak Ekle' : page === 'jobs' ? 'Derle' : 'Bağlantı Ekle'}
       </Button>}
     </header>
+    {isBuild && <Tabs activeKey={page} onChange={key => navigate(key as Page)} items={buildTabs.map(key => ({
+      key, label: <Semantic field={key} label={key === 'jobs' ? 'Derleme Geçmişi' : undefined} />,
+    }))} />}
+    {page === 'catalog' && (component || kind) && <div className="overview-actions">
+      <Semantic field="component_id" label={[component, fields[kind]?.label ?? kind].filter(Boolean).join(' / ')} />
+      <Button onClick={() => navigate('catalog')}>Filtreyi Kaldır</Button>
+    </div>}
     <section className="filters" aria-label="Filtreler">
       <div className="filter-heading">
         <button type="button" className="plain" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -282,7 +304,7 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
       {filtersOpen && <form id="filters" onSubmit={event => { event.preventDefault(); setQuery(filter.trim()) }}>
         {page === 'usage' && <Select aria-label="Derleme İşi" placeholder="Derleme İşi" value={selectedJob || undefined}
           onChange={setSelectedJobId} options={usageJobs.map(row => ({
-            label: `${formatDateTime(String(row.created_at))} · ${jobStages[String(row.stage)] ?? row.stage} · ${String(row.id).slice(0, 8)}`,
+            label: `${formatDateTime(String(row.created_at))} · ${jobStages[String(row.stage)] ?? row.stage}`,
             value: String(row.id),
           }))} />}
         <Input aria-label="Arama Metni" value={filter} onChange={event => setFilter(event.target.value)}
@@ -290,17 +312,10 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
         <Button type="primary" htmlType="submit">Sorgula</Button>
       </form>}
     </section>
-    {page === 'overview' && <div className="summary">
-      <button onClick={() => navigate('sources')}><Semantic field="sources" />
-        <strong>{sourceTotals.data ? sourceTotals.data.items.length + (sourceTotals.data.next_cursor ? '+' : '') : 'Bilinmiyor'}</strong></button>
-      <button onClick={() => navigate('jobs')}><Semantic field="jobs" />
-        <strong>{list.data ? list.data.items.length + (list.data.next_cursor ? '+' : '') : 'Bilinmiyor'}</strong></button>
-      <button onClick={() => navigate('packages')}><Semantic field="packages" label="Etkin Paket" />
-        <strong>{activation.data?.items.some(row => row.status === 'ACTIVATED') ? 'Etkin' : activation.data ? 'Kayıt yok' : 'Bilinmiyor'}</strong></button>
-    </div>}
     {alert && <Alert type="error" title={alert} role="alert" />}
-    {page === 'catalog' && list.data?.available === false && <Alert type="warning" title="Etkin bilgi paketi bulunamadı." role="status" />}
-    {page === 'usage' && <section className="job-progress" aria-label="Embedding denemesi başlat">
+    {page === 'catalog' && list.data?.available === false && <Alert type="warning" title="İncelenebilir bilgi paketi bulunamadı." role="status" />}
+    {page === 'catalog' && list.data?.data_status === 'candidate' && <Alert type="info" title="Aday paket inceleniyor." role="status" />}
+    {page === 'settings' && <section className="job-progress" aria-label="Embedding denemesi başlat">
       <div className="job-progress-heading">
         <p>Üç sentetik ODI mapping ile kurum modelinde vektör üretimini ve aramayı dene. Deneme iki model çağrısı yapar.</p>
         <Button onClick={startPreview} loading={previewBusy}>Embedding’i Dene</Button>
@@ -309,20 +324,28 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
     </section>}
     {trackedJob && (page !== 'usage' || trackedJob.id === selectedJob) &&
       <JobProgress key={`${trackedJob.id}:${trackedJob.last_event_id}`} job={trackedJob} onSettled={reset} />}
-    {page === 'usage' && previewSelected && <EmbeddingPreview key={selectedJob} job={selectedJob} revision={reload} />}
-    {page === 'usage' && usageJob && !previewSelected && list.data?.items.length === 0 && <Alert type="info"
-      title="Standart tarama kaynakları ayrıştırır ve kanıtları çıkarır. Bu akış embedding veya başka bir model çağrısı başlatmaz." />}
+    {((page === 'usage' && previewSelected) || (page === 'settings' && selectedJob)) &&
+      <EmbeddingPreview key={selectedJob} job={selectedJob} revision={reload} />}
     <DataGrid key={page} rows={rows} keys={titles[page]} label={page === 'settings' ? 'Bağlantılar' : undefined}
+      detailKeys={page === 'sources' || page === 'jobs' || page === 'settings'
+        ? [...new Set([...titles[page], ...audit])] : titles[page]}
       loading={list.loading || (page === 'usage' && jobOptions.loading)}
       emptyText={page === 'usage' ? usageEmpty : undefined} onOpen={openRecord}
-      onClose={() => { setProofController(null); setProofs([]); setActionError('') }}
+      onClose={() => { setProofController(null); setProofs([]); setRelations(undefined); setRelationsPartial(false); setActionError('') }}
       detailContent={() => <>
         {actionError && <Alert title={actionError} type="error" role="alert" />}
+        {relations && <section aria-label="Doğrudan ilişkiler"><h3>Doğrudan İlişkiler</h3>
+          {relations.length ? <ul className="overview-links">{relations.map(row => <li key={String(row.id)}>
+            <span>{String(row.origin)}</span><ArrowRight size={16} aria-label="hedefine" /><span>{String(row.target)}</span>
+            <span>{relationLabel(String(row.kind))}</span><Semantic field={String(row.verification_status)} status />
+          </li>)}</ul> : <p className="muted">Görünür doğrudan ilişki yok.</p>}
+          {relationsPartial && <p className="muted">İlk 25 bağlantı gösteriliyor.</p>}
+        </section>}
         {proofs.map(row => <div className="proof" key={String(row.evidence_id)}>
           <Semantic field="evidence" /><p>{String(row.relative_path)}</p><code>{String(row.excerpt)}</code>
         </div>)}
       </>}
-      actions={(row, close) => page === 'jobs' || page === 'overview' ? jobActions(row, close) :
+      actions={(row, close) => page === 'jobs' ? jobActions(row, close) :
         page === 'sources' ? <Button onClick={() => { close(); setEditing(row); setDialog(true) }}>Düzenle</Button> :
         page === 'packages' && row.status === 'VALIDATED' ? <Button onClick={() => change('/packages/' + row.package_id + '/approve', close)}>Onayla</Button> :
         page === 'packages' && row.status === 'APPROVED' ? <Button type="primary" onClick={() => { close(); setPublish(row) }}>Etkinleştir</Button> :
@@ -338,13 +361,16 @@ function Screen({ page, project, navigate }: { page: Page; project: string; navi
   </>
 }
 
-function locationPage(): Page {
-  const fragment = window.location.hash.slice(1)
-  return pages.find(page => page === fragment) ?? 'overview'
+function readLocation() {
+  const [fragment, search] = window.location.hash.slice(1).split('?', 2)
+  const next = fragment === 'jobs/usage' ? 'usage' : fragment === 'jobs/packages' ? 'packages' : fragment
+  const page = pages.find(value => value === next) ?? 'overview'
+  const filters = new URLSearchParams(search)
+  return { page, component: filters.get('component') ?? '', kind: filters.get('kind') ?? '' }
 }
 
 function Cortex() {
-  const [page, setPage] = useState<Page>(locationPage)
+  const [{ page, component, kind }, setLocation] = useState(readLocation)
   const [dark, setDark] = useState(false)
   const [project, setProject] = useState('')
   const main = useRef<HTMLElement>(null)
@@ -352,11 +378,23 @@ function Cortex() {
   const availableProject = projects.data?.items.find(row => row.id === project)?.id ?? projects.data?.items[0]?.id
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
   useEffect(() => {
-    const sync = () => setPage(locationPage())
+    const sync = () => {
+      const legacy = window.location.hash
+      if (legacy === '#usage' || legacy === '#packages') history.replaceState(null, '', '#jobs/' + legacy.slice(1))
+      setLocation(readLocation())
+    }
+    sync()
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  const navigate = (next: Page) => { setPage(next); window.location.hash = next }
+  const navigate = (next: Page, selectedComponent = '', selectedKind = '') => {
+    const params = new URLSearchParams()
+    if (selectedComponent) params.set('component', selectedComponent)
+    if (selectedKind) params.set('kind', selectedKind)
+    const fragment = next === 'usage' || next === 'packages' ? 'jobs/' + next : next
+    setLocation({ page: next, component: selectedComponent, kind: selectedKind })
+    window.location.hash = fragment + (params.size ? '?' + params.toString() : '')
+  }
   return <ConfigProvider locale={trTR} theme={{
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: { colorPrimary: dark ? '#fa737e' : '#b91727', borderRadius: 8, fontFamily: '"Open Sans", Arial, sans-serif' },
@@ -367,18 +405,24 @@ function Cortex() {
         <div className="topbar">
           <div className="brand"><img src="/brand/innova-logo.svg" alt="İnnova" /><b>Cortex</b></div>
           <div className="top-tools">
-            <Select aria-label="Proje Seç" virtual={false} value={availableProject ? String(availableProject) : undefined} onChange={setProject}
+            <Select aria-label="Proje Seç" virtual={false} value={availableProject ? String(availableProject) : undefined}
+              onChange={value => { if (component || kind) navigate(page); setProject(value) }}
               placeholder="Proje Seç" disabled={!projects.data?.items.length}
               options={projects.data?.items.map(row => ({ label: String(row.display_name), value: String(row.id) }))} />
             <Button icon={dark ? <Sun size={18}/> : <Moon size={18}/>}
               aria-label={dark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'} onClick={() => setDark(!dark)} />
+            <Button icon={<Settings2 size={18} />} aria-label="Ayarlar" aria-pressed={page === 'settings'}
+              onClick={() => navigate(page === 'settings' ? 'overview' : 'settings')} />
           </div>
         </div>
-        <nav className="rail" aria-label="Yönetim Menüleri">{pages.map(item => <a key={item} href={'#' + item}
-          onClick={() => setPage(item)} aria-current={page === item ? 'page' : undefined}><Semantic field={item} /></a>)}</nav>
+        <nav className="rail" aria-label="Yönetim Menüleri">{menu.map(item => <a key={item} href={'#' + item}
+          onClick={event => { event.preventDefault(); navigate(item) }}
+          aria-current={page === item || (item === 'jobs' && (page === 'usage' || page === 'packages')) ? 'page' : undefined}>
+          <Semantic field={item} /></a>)}</nav>
         <main id="main" ref={main} tabIndex={-1}>
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
-            availableProject ? <Screen key={String(availableProject) + page} page={page} project={String(availableProject)} navigate={navigate} /> :
+            availableProject ? <Screen key={JSON.stringify([availableProject, page, component, kind])} page={page}
+              project={String(availableProject)} navigate={navigate} component={component} kind={kind} /> :
               <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı." />}
         </main>
       </div>

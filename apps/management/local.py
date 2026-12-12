@@ -19,32 +19,10 @@ from packages.knowledge.current import CurrentPackage
 
 
 def _catalog_reader(targets, environment, key):
-    def read(project, user, *, query=None, identifiers=None):
+    def read(project):
         target = targets.get(project)
-        if not target:
-            return dict(items=[], next_cursor=None, available=False)
-        try:
-            manifest, database = CurrentPackage(target[0], project, target[1], environment, key)()
-        except (ValueError, OSError, sqlite3.Error):
-            return dict(items=[], next_cursor=None, available=False)
-        with closing(database):
-            catalog = Catalog(manifest, database, user.scopes)
-            with catalog.time_limit():
-                if identifiers is not None:
-                    if not 1 <= len(identifiers) <= 8 or any(not 1 <= len(key) <= 128 for key in identifiers):
-                        raise ValueError("EVIDENCE_INPUT_INVALID")
-                    rows = catalog.evidence(identifiers)
-                    records = [dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000])
-                               for row in rows]
-                elif query:
-                    rows, _partial = catalog.search(query, limit=30)
-                    records = [dict(entity_id=row["id"], display_name=row["display_name"], kind=row["kind"],
-                                    qualified_name=row["qualified_name"], verification_status=row["verification_status"],
-                                    evidence_ids=[evidence[0] for evidence in catalog.entity_evidence(row["id"], 8)])
-                               for row in rows]
-                else:
-                    records = []
-                return dict(items=records, next_cursor=None, available=True)
+        if target:
+            return CurrentPackage(target[0], project, target[1], environment, key)()
     return read
 
 

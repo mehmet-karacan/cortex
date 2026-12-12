@@ -13,8 +13,8 @@ function meaning(label: string, Icon: LucideIcon, tone = 'info', align?: Meaning
 
 export const fields: Record<string, Meaning> = {
   overview: meaning('Genel Bakış', Monitor), sources: meaning('Kaynaklar', FolderGit2),
-  jobs: meaning('Derleme İşleri', ListTree, 'violet'), usage: meaning('Model Kullanımı', Activity, 'teal'),
-  packages: meaning('Bilgi Paketleri', Box, 'violet'), catalog: meaning('Bilgi Kataloğu', Search),
+  jobs: meaning('Derlemeler', ListTree, 'violet'), usage: meaning('Model Kullanımı', Activity, 'teal'),
+  packages: meaning('Bilgi Paketleri', Box, 'violet'), catalog: meaning('Bilgi Keşfi', Search),
   settings: meaning('Ayarlar', Settings2, 'soft'),
   id: meaning('Kimlik', Hash, 'info', 'center'), display_name: meaning('Ad', FileText, 'soft'),
   source_key: meaning('Kaynak', FolderGit2), component_id: meaning('Bileşen', Box, 'violet'),
@@ -90,6 +90,8 @@ export const statuses: Record<string, Meaning> = {
   REJECTED: meaning('Reddedildi', CircleAlert, 'danger'),
   UNKNOWN: meaning('Bilinmiyor', X, 'soft'), MISSING: meaning('Eksik', CircleAlert, 'warning'),
   PARTIAL: meaning('Kısmi', CircleAlert, 'warning'), INCONSISTENT: meaning('Tutarsız', CircleAlert, 'danger'),
+  SUPPORTED: meaning('Ayrıştırıldı', BadgeCheck, 'success'), UNSUPPORTED: meaning('Ayrıştırıcı Yok', CircleAlert, 'warning'),
+  NOT_PROVIDED: meaning('Kaynak Yok', CircleAlert, 'warning'),
   ESTIMATED: meaning('Tahmini', Activity), MEASURED: meaning('Ölçüldü', BadgeCheck, 'success'),
   CALCULATED: meaning('Hesaplandı', BadgeCheck, 'success'),
 }

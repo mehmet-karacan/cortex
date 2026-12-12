@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-test('yedi ekran, tablo ve dört audit alanı', async ({ page }) => {
+test('dört ana ekran, üst menüde ayarlar ve ayrıntıda dört audit alanı', async ({ page }) => {
   await page.goto('/')
-  for (const title of ['Genel Bakış', 'Kaynaklar', 'Derleme İşleri', 'Model Kullanımı',
-    'Bilgi Paketleri', 'Bilgi Kataloğu', 'Ayarlar']) {
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(4)
+  for (const title of ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']) {
     await page.getByRole('navigation').getByRole('link', { name: title }).click()
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
+  await page.getByRole('button', { name: 'Ayarlar' }).click()
+  await expect(page.getByRole('heading', { name: 'Ayarlar', exact: true })).toBeVisible()
   await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
   await expect(page.getByText('ddl.sql', { exact: true })).toBeVisible()
   const meaning = ['created_by', 'created_at', 'updated_by', 'updated_at']
@@ -14,9 +16,9 @@ test('yedi ekran, tablo ve dört audit alanı', async ({ page }) => {
   await expect(page.getByRole('radio')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Proje Seç' })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Proje Ekle' })).toHaveCount(0)
-  for (const key of meaning) await expect(page.locator('[data-meaning="' + key + '"]').first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Oluşturulma Zamanı' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Görüntüle' }).click()
-  await expect(page.getByRole('dialog').getByText('Oluşturulma Zamanı')).toBeVisible()
+  for (const key of meaning) await expect(page.getByRole('dialog').locator('[data-meaning="' + key + '"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('combobox', { name: 'Proje Seç' }).click()
@@ -25,9 +27,9 @@ test('yedi ekran, tablo ve dört audit alanı', async ({ page }) => {
   await expect(page.getByText('ddl.sql', { exact: true })).toHaveCount(0)
 })
 
-test('tarama işlemleri panelde sıralanır ve boş model kullanımı açıklanır', async ({ page }) => {
+test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page }, info) => {
   await page.goto('/#jobs')
-  await page.getByRole('button', { name: 'Taramayı Başlat' }).click()
+  await page.getByRole('button', { name: 'Derle', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('combobox', { name: 'Kaynaklar' }).click()
   await page.getByText('ddl.sql · DDL Export', { exact: true }).click()
@@ -40,9 +42,31 @@ test('tarama işlemleri panelde sıralanır ve boş model kullanımı açıklan�
   await expect(events.getByText('Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.')).toBeVisible()
   await expect(events.getByText('Metin arama indeksi oluşturuluyor.')).toBeVisible()
   await expect(events.getByText('Paket bütünlüğü ve kanıt bağlantıları doğrulanıyor.')).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Model Kullanımı' }).click()
+  await page.getByRole('tab', { name: 'Model Kullanımı' }).click()
   await expect(page.getByText('Bu işte model çağrısı kaydedilmedi.')).toBeVisible()
-  await expect(page.getByText(/Bu akış embedding veya başka bir model çağrısı başlatmaz/)).toBeVisible()
+  await page.getByRole('link', { name: 'Genel Bakış' }).click()
+  await expect(page.getByRole('region', { name: 'Paket toplamları' })).toContainText('Nesneler2')
+  await expect(page.getByRole('region', { name: 'İlişki Dağılımı' })).toContainText('İçerir 1')
+  await expect(page.getByRole('region', { name: 'Kaynak Kapsamı' })).toContainText('1 / 1 dosya')
+  await page.screenshot({ path: info.outputPath('genel-bakis-1280.png'), fullPage: true })
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.getByRole('button', { name: 'Koyu Temaya Geç' }).click()
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' })).toHaveCSS('color', 'rgb(238, 243, 250)')
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.screenshot({ path: info.outputPath('genel-bakis-320-koyu.png'), fullPage: true, animations: 'disabled' })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.getByRole('button', { name: 'Bilgi Keşfinde Aç' }).click()
+  await expect(page).toHaveURL(/#catalog\?component=db$/)
+  const row = page.getByRole('row').filter({ has: page.getByText('GPU.DEMO', { exact: true }) }).first()
+  await row.getByRole('button', { name: 'Görüntüle' }).click()
+  await expect(page.getByRole('region', { name: 'Doğrudan ilişkiler' })).toContainText('GPU.DEMO.ID')
+  await expect(page.getByRole('dialog').getByText('ddl.sql', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('combobox', { name: 'Proje Seç' }).click()
+  await page.getByRole('option', { name: 'SKY' }).click()
+  await expect(page).toHaveURL(/#catalog$/)
+  await expect(page.getByText('İncelenebilir bilgi paketi bulunamadı.')).toBeVisible()
+  await expect(page.getByText('GPU.DEMO', { exact: true })).toHaveCount(0)
 })
 
 test('320 pikselde sayfa taşmaz, koyu tema ve filtre çalışır', async ({ page }) => {
@@ -87,8 +111,7 @@ test('Ana İçeriğe Geç seçili ekranda odağı taşır', async ({ page }) => 
 
 test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişilebilir kalır', async ({ page }) => {
   test.setTimeout(90_000)
-  const screens = ['Genel Bakış', 'Kaynaklar', 'Derleme İşleri', 'Model Kullanımı',
-    'Bilgi Paketleri', 'Bilgi Kataloğu', 'Ayarlar']
+  const screens = ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']
   await page.goto('/')
   for (const width of [320, 390, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 })
@@ -98,6 +121,9 @@ test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişi
       await expect(page.getByRole('heading', { name: screen, exact: true })).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     }
+    await page.getByRole('button', { name: 'Ayarlar' }).click()
+    await expect(page.getByRole('heading', { name: 'Ayarlar', exact: true })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await menu.getByRole('link', { name: 'Kaynaklar', exact: true }).click()
     const details = page.getByRole('row').filter({ hasText: 'ddl.sql' }).first().getByRole('button', { name: 'Görüntüle' })
     await expect(details).toBeInViewport({ ratio: 1 })

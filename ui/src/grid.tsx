@@ -40,6 +40,7 @@ export function RecordFields({ record, keys }: { record: Row; keys: string[] }) 
 type Props = {
   rows: Row[]
   keys: string[]
+  detailKeys?: string[]
   loading?: boolean
   emptyText?: string
   label?: string
@@ -49,7 +50,7 @@ type Props = {
   detailContent?: (row: Row) => React.ReactNode
 }
 
-export function DataGrid({ rows, keys, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose, detailContent }: Props) {
+export function DataGrid({ rows, keys, detailKeys = keys, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose, detailContent }: Props) {
   const [detail, setDetail] = useState<Row | null>(null)
   const close = () => { setDetail(null); onClose?.() }
   const show = (row: Row) => { setDetail(row); onOpen?.(row) }
@@ -76,7 +77,7 @@ export function DataGrid({ rows, keys, loading, emptyText, label = 'Kayıtlar', 
     />
     <Modal title="Kayıt Ayrıntısı" open={detail !== null} footer={null} onCancel={close} destroyOnHidden>
       {detail && <>
-        <RecordFields record={detail} keys={keys} />
+        <RecordFields record={detail} keys={detailKeys} />
         {detailContent?.(detail)}
         {actions?.(detail, close)}
       </>}

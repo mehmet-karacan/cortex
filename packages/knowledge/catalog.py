@@ -171,6 +171,53 @@ class Catalog:
         }
         return {name: self._all(sql)[0][0] for name, sql in queries.items()}
 
+    def inventory(self):
+        sources = self._all(f"""
+            SELECT s.source_key,s.kind,s.component_id,v.status,v.inspected_count,v.unresolved_count,
+                   sum(CASE WHEN f.parse_status IN ('PARSED','PARTIAL') THEN 1 ELSE 0 END) AS parsed_files
+            FROM coverage v JOIN source_snapshot_item s ON v.source_snapshot_item_id=s.id
+            LEFT JOIN source_file f ON f.source_snapshot_item_id=s.id AND f.visibility_scope IN {ACL}
+            WHERE v.visibility_scope IN {ACL} AND v.capability='structural'
+            GROUP BY v.id ORDER BY s.component_id,s.source_key
+        """)
+        kinds = self._all(f"""
+            SELECT s.component_id,e.kind,count(*) AS count
+            FROM entity e JOIN source_file f ON f.id=e.source_file_id
+            JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+            WHERE e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            GROUP BY s.component_id,e.kind ORDER BY s.component_id,e.kind
+        """)
+        technologies = self._all(f"""
+            SELECT s.component_id,f.language AS language,f.parser_id AS parser,count(*) AS count
+            FROM source_file f JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+            WHERE f.visibility_scope IN {ACL}
+            GROUP BY s.component_id,f.language,f.parser_id ORDER BY s.component_id,f.language,f.parser_id
+        """)
+        links = self._all(f"""
+            SELECT sf.component_id AS origin,st.component_id AS target,r.kind,r.verification_status,count(*) AS count
+            FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
+            JOIN source_file fa ON a.source_file_id=fa.id JOIN source_file fb ON b.source_file_id=fb.id
+            JOIN source_snapshot_item sf ON fa.source_snapshot_item_id=sf.id
+            JOIN source_snapshot_item st ON fb.source_snapshot_item_id=st.id
+            WHERE r.visibility_scope IN {ACL} AND a.visibility_scope IN {ACL} AND b.visibility_scope IN {ACL}
+            AND fa.visibility_scope IN {ACL} AND fb.visibility_scope IN {ACL}
+            GROUP BY sf.component_id,st.component_id,r.kind,r.verification_status
+            ORDER BY sf.component_id,st.component_id,r.kind,r.verification_status
+        """)
+        return dict(sources=list(map(dict, sources)), kinds=list(map(dict, kinds)),
+                    technologies=list(map(dict, technologies)), links=list(map(dict, links)))
+
+    def browse(self, components=None, kinds=None, limit=30):
+        return self._all(f"""
+            SELECT e.* FROM entity e JOIN source_file f ON f.id=e.source_file_id
+            JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+            WHERE e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            AND (:components IS NULL OR s.component_id IN (SELECT value FROM json_each(:components)))
+            AND (:kinds IS NULL OR e.kind IN (SELECT value FROM json_each(:kinds)))
+            ORDER BY e.display_name,e.id LIMIT :limit
+        """, components=json.dumps(components) if components else None,
+            kinds=json.dumps(kinds) if kinds else None, limit=limit)
+
     def components(self):
         return [row[0] for row in self._all(f"""
             SELECT DISTINCT s.component_id FROM source_snapshot_item s JOIN source_file f ON f.source_snapshot_item_id=s.id

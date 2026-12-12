@@ -33,6 +33,8 @@ def fixture(path, root, *, assets=None):
             return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu"}))
         if token == "local-test-both":
             return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu", "sky"}))
+        if token == "local-test-aggregate-restricted":
+            return Principal("sentetik-kullanıcı", SCOPES - {"catalog:source.read"}, frozenset({"gpu"}))
         return None
     return create_app(path, root, auth, origin=ORIGIN, assets=assets), gpu, sky
 
@@ -92,6 +94,22 @@ class ManagementTests(unittest.TestCase):
         package = packages["items"][0]
         m = read_manifest(self.root / "packages" / package["package_id"] / "manifest.json")
         self.assertFalse(m["compatibility"]["activation_allowed"])
+        overview_route = "/api/v1/catalog/overview"
+        summary = self.client.get(overview_route, params={"project_id": self.gpu}, headers=self.headers).json()
+        self.assertEqual((summary["data_status"], summary["active_available"]), ("candidate", False))
+        self.assertEqual(sum(row["count"] for row in summary["kinds"]), 2)
+        self.assertEqual([(row["kind"], row["count"]) for row in summary["links"]], [("contains", 1)])
+        self.assertEqual((summary["sources"][0]["inspected_count"], summary["sources"][0]["parsed_files"]), (1, 1))
+        self.assertEqual(self.client.get(overview_route, params={"project_id": self.sky}, headers=self.headers).status_code, 403)
+        restricted = self.client.get(overview_route, params={"project_id": self.gpu},
+                                     headers={"authorization": "Bearer local-test-aggregate-restricted"}).json()
+        self.assertEqual((restricted["sources"], restricted["kinds"], restricted["links"]), ([], [], []))
+        rows = self.client.get("/api/v1/catalog", params={"project_id": self.gpu, "component": "db", "kind": "table"},
+                               headers=self.headers).json()["items"]
+        self.assertEqual([row["qualified_name"] for row in rows], ["GPU.DEMO"])
+        links = self.client.get("/api/v1/catalog/relations", params={"project_id": self.gpu, "entity_id": rows[0]["entity_id"]},
+                                headers=self.headers).json()["items"]
+        self.assertEqual([(link["origin"], link["target"]) for link in links], [("GPU.DEMO", "GPU.DEMO.ID")])
 
     def test_permission_and_if_match(self):
         self.assertEqual(self.client.get("/api/v1/projects").status_code, 401)

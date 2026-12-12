@@ -29,7 +29,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
   grid-template-areas: "top top" "nav main"; grid-template-columns: 15rem minmax(0, 1fr);
   grid-template-rows: minmax(64px, auto) 1fr;
 }
-:root[data-theme="dark"] {
+:root[data-theme="dark"], .shell[data-theme="dark"] {
   --color-info: #6a9bff; --color-teal: #22d3ee; --color-warning: #fbbf24;
   --color-violet: #a78bfa; --color-pink: #f472b6; --color-success: #34d399;
   --color-danger: #f87171; --color-soft: #a7b5c7;
@@ -52,7 +52,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 }
 .rail a {
   display: flex; padding: 11px 12px; text-decoration: none; border-radius: 7px;
-  color: var(--ink); font-size: .9rem; font-weight: 650;
+  color: var(--ink); font-size: .9rem; font-weight: 650; transition: none;
 }
 .rail a[aria-current="page"] { background: var(--active); color: var(--active-ink); box-shadow: inset 3px 0 #ed3340; }
 .rail a:hover { background: var(--active); }
@@ -101,6 +101,37 @@ main > * + * { margin-top: 16px; }
 .upload { display: grid; gap: 8px; margin: 10px 0 18px; }
 .upload input { width: 100%; min-width: 0; }
 .proof { margin: 12px 0; padding: 12px; border: 1px solid #9aa9bb; border-radius: 8px; overflow-wrap: anywhere; }
+.overview-totals, .overview-layout { display: grid; gap: 14px; }
+.overview-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overview-totals > div, .overview-panel { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.overview-totals > div { display: grid; gap: 7px; }
+.overview-totals strong { font-size: 1.45rem; }
+.overview-layout { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }
+.overview-panel h2 { margin: 0 0 13px; font-size: 1.14rem; }
+.overview-panel h3 { margin: 13px 0 8px; font-size: 1rem; }
+.overview-actions, .component-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: start; }
+.overview-panel .ant-empty .overview-actions { justify-content: center; }
+.component-buttons button { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; cursor: pointer; color: inherit; overflow-wrap: anywhere; max-width: 100%; }
+.component-buttons button[aria-pressed="true"] { border-color: var(--color-info); }
+.component-details { padding: 12px; border-radius: 8px; background: var(--surface); margin-top: 10px; overflow-wrap: anywhere; }
+.component-details h3 { margin: 0; }
+.overview-heading, .coverage-bars li > div { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.overview-links, .chart-legend, .coverage-bars { list-style: none; padding: 0; margin: 0; }
+.overview-links { max-height: 18rem; overflow: auto; }
+.overview-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.overview-links button { padding: 0; }
+.overview-edge { color: var(--color-success); display: inline-flex; }
+.overview-edge[data-state="CANDIDATE"] { color: var(--color-warning); border-bottom: 1px dashed; }
+.overview-donut { border-radius: 50%; width: min(11rem, 85%); aspect-ratio: 1; margin: 13px auto; display: grid; place-items: center; }
+.overview-donut span { border-radius: 50%; width: 73%; aspect-ratio: 1; display: grid; place-items: center; background: var(--paper); font-weight: 750; font-size: 1.35rem; }
+.chart-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-block: 6px; }
+.chart-legend i { height: 10px; width: 10px; border-radius: 50%; }
+.coverage-bars li { margin: 10px 0; display: grid; gap: 4px; }
+.coverage-bars progress { width: 100%; accent-color: var(--color-teal); }
+@media (max-width: 720px) {
+  .overview-layout { grid-template-columns: minmax(0, 1fr); }
+  .overview-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 950px) {
   .shell { grid-template-areas: "top" "nav" "main"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
   .rail { flex-direction: row; flex-wrap: wrap; padding: 8px 12px; border-inline-end: 0; border-bottom: 1px solid var(--line); }

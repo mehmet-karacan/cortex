@@ -1,6 +1,6 @@
 import type { Row } from './grid'
 
-export type Listing = { items: Row[]; next_cursor: string | null; available?: boolean }
+export type Listing = { items: Row[]; next_cursor: string | null; available?: boolean; data_status?: string }
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch('/api/v1' + path, {

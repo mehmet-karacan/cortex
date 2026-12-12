@@ -56,7 +56,7 @@ AKIŞ referansındaki global semantic nesne sistemi aynen temel alınır:
 | Güncelleyen | UserRoundPen | violet / mor veya referanstaki nötr rol |
 | Güncellenme Zamanı | Clock3 | warning / amber |
 
-Ortak global tokenlar (`--color-info`, `--color-teal`, `--color-warning`, `--color-violet`, `--color-pink`, `--color-success`, `--color-danger`, secondary/neutral) ve merkezi semantic ikon haritası kullanılır. Sayfa özelinde yeni hex, aynı anlama farklı ikon veya metin, ya da ikinci bir tema sistemi oluşturulmaz. Yeni ürün nesneleri (proje, model, kaynak, derleme, paket vb.) ortak haritada bir kez tanımlanır. Kolon başlıkları dahil tüm kullanıcı alanları ortak `RecordFieldIcon`/semantic label bileşeninden beslenir; aynı alanın ikon, metin ve renk rolü kart/liste/tablo/detayda değişmez. Renk büyük yüzeye değil, anlamlı küçük vurguya uygulanır. Açık ve koyu temada rol sabit, yalnız kontrast tonu değişebilir. Simgeler metni ikame etmez, yinelenmez. T13 kabulünde tüm yedi ekranda ortak map/token kullanımı ve temsilî anlamların ekranlar arası tutarlılığı gerçek tarayıcıda doğrulanır; HTML taslak yerleşim referansı olarak korunur.
+Ortak global tokenlar (`--color-info`, `--color-teal`, `--color-warning`, `--color-violet`, `--color-pink`, `--color-success`, `--color-danger`, secondary/neutral) ve merkezi semantic ikon haritası kullanılır. Sayfa özelinde yeni hex, aynı anlama farklı ikon veya metin, ya da ikinci bir tema sistemi oluşturulmaz. Yeni ürün nesneleri (proje, model, kaynak, derleme, paket vb.) ortak haritada bir kez tanımlanır. Kolon başlıkları dahil tüm kullanıcı alanları ortak `RecordFieldIcon`/semantic label bileşeninden beslenir; aynı alanın ikon, metin ve renk rolü kart/liste/tablo/detayda değişmez. Renk büyük yüzeye değil, anlamlı küçük vurguya uygulanır. Açık ve koyu temada rol sabit, yalnız kontrast tonu değişebilir. Simgeler metni ikame etmez, yinelenmez. Ortak harita ve token kullanımı dört ana ekran ve ilgili ayrıntılarda gerçek tarayıcıda doğrulanır; HTML taslak yerleşim referansı olarak korunur.
 
 ### 3.1 Uygulama Bileşenleri
 
@@ -155,13 +155,12 @@ Bilginin yokluğu “başarılı”, “etkisiz”, “kesinti yok” veya `0` o
 
 | Ekran | Kullanıcının Tamamladığı İş | Ana Eylem | Görünür Sınır |
 | --- | --- | --- | --- |
-| Genel Bakış | Projenin kaynak, derleme ve etkin paket durumunu anlama | İlgili işe/pakete gitme | Proje, veri zamanı, örnek/gerçek ayrımı |
-| Projeler Ve Kaynaklar | Kaynak tanımı ve dal politikasını inceleme/düzenleme | Kaynak ekle/düzenle | Varsayılan dal, çözülmüş commit, secret referansı |
-| Derleme İşleri | Aşama, ilerleme, hata ve tekrar denemeyi izleme | İşi görüntüle; yetkiye göre yeniden dene | Kalıcı iş kimliği ve son olay |
-| Model Kullanımı | Her çağrı denemesinin token ve maliyetini inceleme | Deneme ayrıntısını görüntüle | Bilinen/eksik kullanım; tahmini tutar |
-| Bilgi Paketleri | Adayı inceleme, onaylama ve etkinleştirme | Onay; ardından ayrı etkinleştirme | Current, aday ve dal önizlemesi |
-| Bilgi Kataloğu | Etkin paketin kaynak kanıtlarını inceleme | Etkin nesnenin ayrıntısını görüntüle | Yalnız current; geçmiş sorgulama seçeneği yok |
-| Ayarlar | Proje, model referansı ve arama politikasını yönetme | Yetkiye göre ayarı kaydet | Gizli değer yerine referans; tek proje runtime |
+| Genel Bakış | Paket kapsamını ve mimari ilişkileri anlama | Bileşenden Bilgi Keşfine geçme | Aday/etkin durumu, yetkili sayılar ve doğrulama durumu |
+| Kaynaklar | Kaynak tanımını ve dal politikasını yönetme | Kaynak ekle veya düzenle | Kaynak türü, dal ve son güncelleme |
+| Derlemeler | Canlı akışı, model kullanımını ve paketleri inceleme | Derle, akışı izle veya paketi aç | Model ve paket görünümleri bu ekranın sekmeleridir |
+| Bilgi Keşfi | Nesne, ilişkileri ve kaynak kanıtını inceleme | Filtrele ve nesneyi aç | Yalnız güncel aday veya etkin paket |
+
+Ayarlar üst bardan açılır. Küresel proje seçici tek proje bağlamını belirler. Aşağıdaki eski prototip alt bölümleri tarihsel ekran referansıdır ve dört ekranın uygulama navigasyonunu belirlemez.
 
 Proje seçici yönetim kabuğunda görünür kalır. Seçim değiştiğinde kaynak, iş, paket, çağrı kaydı, filtre ve seçili detay aynı proje sınırıyla yenilenir. Önceki projeden geç gelen yanıt yeni görünümü değiştiremez. Ürün API’sinde de aynı proje denetimi bulunmalıdır; yalnız arayüzde gizleme erişim kontrolü sayılmaz.
 

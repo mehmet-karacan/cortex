@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 
+from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, read_catalog
 from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
@@ -464,23 +465,65 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                              price_source="user_supplied_internal_config"))
         return {"items": rows, "next_cursor": None}
 
-    @app.get("/api/v1/catalog")
-    def catalog(request: Request, project_id: str, query: str = ""):
-        user = authorized(request, "catalog:read")
+    def catalog_view(project_id, user, *, summary=False, **options):
         with read_db() as db:
             project = verify_project(db, project_id, user.projects)["code"]
-        if current_catalog is None:
-            return {"items": [], "next_cursor": None, "available": False}
-        return current_catalog(project, user, query=query)
+            candidate = db.execute(
+                "SELECT a.package_id,a.manifest_sha256 FROM build_artifact a JOIN job j ON j.id=a.job_id "
+                "WHERE a.project_id=? AND j.project_id=a.project_id AND j.status='SUCCEEDED' "
+                "AND a.status IN ('VALIDATED','APPROVED') ORDER BY a.created_at DESC,a.id DESC LIMIT 1",
+                (project_id,),
+            ).fetchone()
+        active = None
+        if current_catalog is not None:
+            try:
+                active = current_catalog(project)
+            except PACKAGE_ERRORS:
+                pass
+        active_id = active[0]["package_id"] if active else None
+        try:
+            if candidate is not None and candidate["package_id"] != active_id:
+                if active:
+                    active[1].close()
+                selected = candidate_catalog(workspace, project, candidate)
+                status = "candidate"
+            else:
+                selected, status = active, "active"
+            if selected:
+                result = read_catalog(selected, user, status, summary=summary, **options)
+                return result | {"active_available": bool(active_id)}
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, "CATALOG_UNAVAILABLE") from None
+        return {"data_status": "empty", "items": [], "next_cursor": None, "available": False,
+                "active_available": False}
+
+    @app.get("/api/v1/catalog/overview")
+    def catalog_overview(request: Request, project_id: str):
+        return catalog_view(project_id, authorized(request, "catalog:read"), summary=True)
+
+    @app.get("/api/v1/catalog")
+    def catalog(request: Request, project_id: str, query: str = "", component: str = "", kind: str = ""):
+        user = authorized(request, "catalog:read")
+        if any(len(value) > 128 for value in (component, kind)):
+            raise ValueError("CATALOG_FILTER_INVALID")
+        return catalog_view(project_id, user, query=query, component=component, kind=kind)
+
+    @app.get("/api/v1/catalog/relations")
+    def catalog_relations(request: Request, project_id: str, entity_id: str):
+        user = authorized(request, "catalog:read")
+        if not re.fullmatch(r"[a-f0-9]{64}", entity_id):
+            raise ValueError("CATALOG_ENTITY_INVALID")
+        return catalog_view(project_id, user, entity=entity_id)
 
     @app.get("/api/v1/catalog/evidence")
     def catalog_evidence(request: Request, project_id: str, ids: str):
         user = authorized(request, "catalog:source.read")
-        if "catalog:read" not in user.scopes or current_catalog is None:
+        if "catalog:read" not in user.scopes:
             raise HTTPException(403, "SCOPE_REQUIRED")
-        with read_db() as db:
-            project = verify_project(db, project_id, user.projects)["code"]
-        return current_catalog(project, user, identifiers=ids.split(","))
+        identifiers = ids.split(",")
+        if not 1 <= len(identifiers) <= 8 or any(not 1 <= len(key) <= 128 for key in identifiers):
+            raise ValueError("EVIDENCE_INPUT_INVALID")
+        return catalog_view(project_id, user, identifiers=identifiers)
 
     @app.get("/api/v1/packages/{package_id}")
     def package(request: Request, package_id: str):

@@ -8,6 +8,7 @@
 ## İlerleme kaydı
 
 - Başlangıç dosyası depoya alındı. Tarihsel T01–T16 ve pilot kayıtları korunuyor. Önceki erişilebilirlik ve responsive regresyonları A08 kanıtına temel oluşturuyor. A01–A12 kapanışı için bu görevde yeni kanıt gerekiyor.
+- Başlangıç ve önceki arayüz regresyonu `e86ddff` ile `origin/main` üzerinde doğrulandı. Dört ana menü, tek proje seçici, aday paket envanteri ve ilişkili Bilgi Keşfi A08/A12 için uygulandı. Kaynak ve model yönetimi ile gerçek pilot kanıtı ayrıca tamamlanacak.
 
 ## 1. Başlangıç ve çalışma yetkisi
 
