@@ -1,0 +1,81 @@
+# Tasarım örneği. Gerçek endpoint/parola içermez. Ürün henüz bu dosyayı okumuyor.
+config_version: 1
+language: tr-TR
+management:
+  database: management.sqlite
+  workspace_root_env: PI_WORKSPACE_ROOT
+  worker_count: 1
+  model_concurrency: 1
+  lease_seconds: 60
+  heartbeat_seconds: 15
+  auto_publish: false
+  secret_provider: environment
+  local_secret_path: "%LOCALAPPDATA%/cortex/.env"
+  secrets_from_git: false
+  github_or_bitbucket_write_enabled: false
+git:
+  server_profile: kurum-bitbucket
+  allowed_origin_env: PI_GIT_ALLOWED_ORIGIN
+  ca_bundle_env: PI_CA_BUNDLE
+  base_url_ref: env:BITBUCKET_BASE_URL
+  username_ref: env:BITBUCKET_USERNAME
+  authentication: user_token
+  credential_ref: env:BITBUCKET_TOKEN
+  password_ref: env:BITBUCKET_PASSWORD
+  default_branch: null  # Gerçek repodan alınır, master/main varsayılmaz.
+  allow_submodules: false
+  allow_lfs: false
+  run_hooks_or_build_scripts: false
+models:
+  base_url_ref: env:LITELLM_BASE_URL
+  allowed_origin_ref: env:PI_LITELLM_ALLOWED_ORIGIN
+  # Yönetim anahtarının LiteLLM panelindeki etiketi: cortex-management
+  api_key_ref: env:LITELLM_API_KEY
+  query_api_key_ref: env:LITELLM_QUERY_API_KEY
+  management_key_alias: cortex-management
+  query_key_alias: cortex-query
+  default_completion_alias: deepseek-ai/DeepSeek-V4.1-Flash-IT
+  comparison_alias: Qwen3.8-27B-IT
+  embedding_alias: Embedding-IT
+  disabled_aliases:
+    - GLM-5.3-Flash-IT
+  enable_after_smoke_test: true
+  max_network_attempts: 3
+  max_json_repair_attempts: 1
+  job_budget_requires_explicit_limit: true
+  log_raw_prompt: false
+  log_raw_response: false
+  log_hidden_reasoning: false
+runtime:
+  project_id: gpu  # SKY ayrı kurulumda sky olur.
+  package_root_env: PI_PACKAGE_ROOT
+  active_pointer: active.json
+  knowledge_db_name: knowledge.sqlite
+  verify_project_id: true
+  require_deployment_match: true
+  allow_historical_query: false
+  database_connections: false
+  sql_execution: false
+  completion_calls: false
+  query_embedding_mode: off
+  identity_profile_ref: env:PI_IDENTITY_PROFILE
+  default_deny: true
+retrieval:
+  default_limit: 10
+  maximum_search_limit: 30
+  maximum_relation_limit: 100
+  maximum_depth: 3
+  maximum_query_chars: 2000
+  maximum_literal_terms: 32
+  rrf_k: 60
+  vector_storage: sqlite_blob
+  vector_backend: blocked_cosine
+  require_normalized_finite_vectors: true
+  expose_raw_scores: false
+publication:
+  maximum_knowledge_bytes: 2147483648
+  require_source_revision_manifest: true
+  require_secret_scan: true
+  require_coverage_policy: true
+  require_authorized_publisher: true
+  activation_requires_actual_release_receipt: true

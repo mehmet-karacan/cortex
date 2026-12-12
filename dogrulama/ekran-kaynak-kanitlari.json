@@ -1,0 +1,74 @@
+[
+  {
+    "arsiv": "gpu-ai-skills-master@b5a0ea48757(1).zip",
+    "arsiv_ici_yol": "docs/COMMON_AGENT_INSTRUCTIONS.md",
+    "acilmis_goreli_yol": "gpu-ai-skills/docs/COMMON_AGENT_INSTRUCTIONS.md",
+    "sha256": "36a63b13b3144f612c1fb231d199e69bbd19b0fae8e700fe08c060c56f1a8d86"
+  },
+  {
+    "arsiv": "gpu-ai-skills-master@b5a0ea48757(1).zip",
+    "arsiv_ici_yol": "docs/DOCUMENT_WRITING_STANDARD.md",
+    "acilmis_goreli_yol": "gpu-ai-skills/docs/DOCUMENT_WRITING_STANDARD.md",
+    "sha256": "bcfdcc58b4bb41e301df7fb4dbeac9790ca1aa90c64b932c9df4448cf7c9e77d"
+  },
+  {
+    "arsiv": "sky-data-integrator-master@bb4b214540a.zip",
+    "arsiv_ici_yol": "docs/UI_REFERANS_EKRANI_STANDARTLARI.md",
+    "acilmis_goreli_yol": "sky-data-integrator/docs/UI_REFERANS_EKRANI_STANDARTLARI.md",
+    "sha256": "70d76edd4b6747624fa48ca2847427b465bff29a0b10b077c99d45ab2b2ba340"
+  },
+  {
+    "arsiv": "sky-data-integrator-master@bb4b214540a.zip",
+    "arsiv_ici_yol": "frontend/src/core/ui/DataGrid.tsx",
+    "acilmis_goreli_yol": "sky-data-integrator/frontend/src/core/ui/DataGrid.tsx",
+    "sha256": "4fa473bfe77ab2590e676e65a91c4af27304c245db15586b652652ee1c0534b9"
+  },
+  {
+    "arsiv": "sky-data-integrator-master@bb4b214540a.zip",
+    "arsiv_ici_yol": "frontend/src/core/ui/FilterSection.tsx",
+    "acilmis_goreli_yol": "sky-data-integrator/frontend/src/core/ui/FilterSection.tsx",
+    "sha256": "3c2581a03953136f0cf616da393cafdd83c37df9caa87b6191a51f705c4aef0b"
+  },
+  {
+    "arsiv": "gpu-schema-compare-master@745b6d5f883(1).zip",
+    "arsiv_ici_yol": "docs/ARAYUZ_STANDARTLARI.md",
+    "acilmis_goreli_yol": "gpu-schema-compare/docs/ARAYUZ_STANDARTLARI.md",
+    "sha256": "ec614e10d1782ca61678bf910133de783b7a93bf20db810132c0542edb00caf0"
+  },
+  {
+    "arsiv": "katalog-mcp-kaynak.zip",
+    "arsiv_ici_yol": "katalog-mcp/src/web/styles.css",
+    "acilmis_goreli_yol": "katalog-mcp/katalog-mcp/src/web/styles.css",
+    "sha256": "ee245a356ceed517134e920670bce54a27db3651676c261cdbdb2bb23f96d278"
+  },
+  {
+    "arsiv": "katalog-mcp-kaynak.zip",
+    "arsiv_ici_yol": "katalog-mcp/src/web/index.html",
+    "acilmis_goreli_yol": "katalog-mcp/katalog-mcp/src/web/index.html",
+    "sha256": "dde9b3b239d6800e70b58b6059e576ec4f5ee6996d74e21da31876d2cf6e2d8d"
+  },
+  {
+    "arsiv": "katalog-mcp-kaynak.zip",
+    "arsiv_ici_yol": "katalog-mcp/src/web/branding/innova-logo.svg",
+    "acilmis_goreli_yol": "katalog-mcp/katalog-mcp/src/web/branding/innova-logo.svg",
+    "sha256": "e55b6e6b168811442490d1ceca0f937c0c55676c90e9f924b2dba877a0ef3d78"
+  },
+  {
+    "arsiv": "katalog-mcp-kaynak.zip",
+    "arsiv_ici_yol": "katalog-mcp/src/web/branding/open-sans-latin.woff2",
+    "acilmis_goreli_yol": "katalog-mcp/katalog-mcp/src/web/branding/open-sans-latin.woff2",
+    "sha256": "d8e4fe0452aa2076429a9bb5d8757d00a994dd95986cf950e9a1a371b9a072a0"
+  },
+  {
+    "arsiv": "katalog-mcp-kaynak.zip",
+    "arsiv_ici_yol": "katalog-mcp/src/web/branding/open-sans-latin-ext.woff2",
+    "acilmis_goreli_yol": "katalog-mcp/katalog-mcp/src/web/branding/open-sans-latin-ext.woff2",
+    "sha256": "d5bab8e28732fe3d10dcef4f77b9c248605bbb2a87d289a2539251ceafab536a"
+  },
+  {
+    "arsiv": "katalog-mcp-kaynak.zip",
+    "arsiv_ici_yol": "katalog-mcp/src/web/branding/open-sans-OFL.txt",
+    "acilmis_goreli_yol": "katalog-mcp/katalog-mcp/src/web/branding/open-sans-OFL.txt",
+    "sha256": "fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602"
+  }
+]

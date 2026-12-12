@@ -1,0 +1,116 @@
+# Doğrulama Sonuçları
+
+## Sonuç
+
+Hazırlık sözleşmeleri, kaynak incelemesi ve taslak etkileşimleri için yapılan yerel kontroller başarılı. Ürün kodu ve kurum entegrasyonları henüz uygulanmadığından bunlar çalışan servis veya PROD uygunluğu kanıtı değildir.
+
+Yerel PoC koşum ortamı Python 3.12.16, SQLite 3.53.1. Koşum zamanı UTC olarak `2026-12-12T01:01:47.373487+00:00` kaydedildi. Bu ortamın sürüm/performansı kurum sunucusu adına bir varsayım oluşturmaz.
+
+| Kontrol Grubu | Gerçek Sonuç | Kanıt | Sınır |
+|---|---:|---|---|
+| SQLite/sözleşme/current-only/kanıt/kapsam/maliyet PoC | 31 PASS / 0 FAIL | dogrulama/yerel_sonuclar.json | Sentetik yerel prototip; gerçek servis değil |
+| Kaynak sayacı davranışı ve ölçüm tohumu tutarlılığı | 6 PASS / 0 FAIL | dogrulama/kaynak-sayaci-sonuclari.json | Sentetik güvenlik fixture'ı + mevcut gerçek sayım raporuna karşı kontrol |
+| Ekran JS durum ve HTML üretimi | 20 PASS / 0 FAIL | dogrulama/ekran-durum-kontrolu.json | Node vm; gerçek DOM/render değil |
+| Yedi ekranın HTML etiket ve tablo yapısı | 7 ekran kontrol edildi | dogrulama/ekran-html-semantik-kontrolu.json | Tek h1, etiket, id ve hücre sayıları; görsel okunabilirlik ölçümü değil |
+| Gömülü logo/font/SVG referansları | PASS | dogrulama/ekran-varlik-kontrolu.json | Kaynak byte eşliği; tasarım onayı değil |
+| Manifest ve beş MCP aracının giriş/çıkış şemaları | PASS | PoC L25 | JSON Schema; wire protocol entegrasyonu değil |
+| Yönetim OpenAPI bileşenleri ve yerel referanslar | PASS | PoC L31 | 24 operasyon; çalışan HTTP endpoint veya tam OpenAPI araç doğrulaması değil |
+
+## Doğrulanan Teknik Değişmezler
+
+Salt okunur SQLite bağlantısında yazma engellendi. ATTACH ayrı authorizer kontrolüyle reddedildi. Kullanıcı değerinin parametre binding üzerinden SQL'e komut olarak girememesi ve sınırlı literal FTS dönüştürme gösterildi. Bu küçük PoC, ürün uygulamasında bütün query yollarının güvenli olduğu iddiası değildir.
+
+Yeni tam paket fixture'ında eski ekran, ona ait ilişki, metin indeksi ve vektör kaydı bulunmadı. Yanlış project_id ve eski expected_package_id reddedildi. Yerel tek süreçte pointer replace davranışı kontrol edildi; çökme anı, eşzamanlı worker ve Windows dosya kilidi testi yapılmadı.
+
+VERIFIED relation'ın LLM yöntemiyle kendini doğrulaması, kanıtsız verified kayıt ve kanıtsız chunk reddedildi. Kapsam mirası source_file→evidence/entity, entity→chunk ve dayanak evidence→türetilmiş nesne yollarında kontrol edildi. Şema incelemesinde tespit edilen eksik miras yolları test eklenerek düzeltildi.
+
+Model muhasebesinde cache tokenları input'a, reasoning tokenları output'a ikinci kez eklenmedi. İlk deneme başarısız ve kullanım bilinmiyorsa NULL kaydı korundu. Sonraki başarılı deneme öncekinin kaydını silmedi. Sınırlı formül testleri kullanıcı konfigürasyonundaki fiyatla matematik davranışını doğrular; sağlayıcıya gerçek çağrı yapılmadı.
+
+Yönetim connection profile'ı projeye bağlandı. API sözleşmesi Git/import tür ayrımı, aynı proje kaynak aidiyeti, geçerli import handle ve secret_ref izin listesi kurallarını açıklaştırıyor. Bunlar bağımsız tasarım incelemesinde görülen risklere karşı sözleşme düzeltmeleridir; çalışan HTTP auth testinin sonucu değildir.
+
+## Kaynaklardan Öğrenilenler
+
+İnceleme 12 girdi arşivi/dosyası üzerinden yürütüldü. Yedi kaynak kökünün kapsamlı sayacı 24.406 dosya ve 144.632.423 bayt kaydetti. Diğer arşivler ortak UI, skill ve template incelemesi için kullanıldı. Dosyaların tamamının iş semantiğinin elle doğrulandığı iddia edilmiyor.
+
+ODI XML: 62.801.770 bayt; 54 sınıf; 41.442 nesne; 676.786 alan. 295 SourceTab parent bağı veri kümesi üzerinden çözülüyor. Tasarım adımlarında IStep, scenario adımlarında ScenNo/Nno anahtarı kullanılıyor. Bu bulgular gerçek dosya sayımı ve referans tutarlılığı sonucudur. Tam uygulama/kolon lineage'i elde edilmiş değildir.
+
+SKY backend'deki 4.977 JavaScript dosyası derlenmiş Next statikleridir. Aynı frontend kaynak deposuyla tekrar indekslenmemesi tasarıma eklendi. Dinamik SQL ve çalışma zamanı seçimi gibi çözülemeyen alanlar coverage olarak kalır.
+
+İncelenen kaynak kopyasının SHA-256/byte kimliği `dogrulama/girdi-kimlikleri.json` ve `kaynak_envanteri.json` içinde. Dosya adındaki commit ipucu uzaktaki repo veya PROD'da doğrulanmış revizyon değildir.
+
+## Dar Performans Ölçümü
+
+2.000 sentetik FTS satırı üzerinde, bellekte tutulan SQLite'ta 50 tekrar yapıldı. Aynı süreçte ölçülen p50 0.0046 ms, p95 0.0074 ms. Disk, ağ, model, yetki altyapısı ve gerçek korpus bu deneyde yoktur. Bu sayılar ürün SLA'sı veya model kalitesi olarak kullanılmamalıdır.
+
+Vektör biçimi fixture'ı dört boyutlu sentetik vektör kullanır. BGE-M3 1.024 boyutlu gerçek endpoint testi yapılmadı. Boyut/sonluluk ret mekanizması ile gerçek embedding kalitesi ayrı konulardır.
+
+## NOT_RUN Olanlar
+
+- Gerçek Bitbucket token/kullanıcı/parola ve kurum CA bağlantısı.
+- Kurum içi LiteLLM erişimi, gerçek embedding boyutu, token sayaçları ve görev kalitesi.
+- Çalışan MCP/HTTP araç çağrıları, SSO audience/scope ve proxy davranışı.
+- Gerçek ürün üzerinde 35 negatif + 5 normal güvenlik kabul vakası.
+- Gerçek LLM ile dolaylı prompt injection ve RAG zehirleme dayanıklılığı.
+- Gerçek browser DOM/CSS yerleşimi, mobil görünüm, modal klavye odağı ve kontrast ölçümü.
+- Windows/POSIX çok süreç/çökme enjeksiyonlu etkin paket geçişi.
+- Uygulama dağıtım receipt'iyle gerçek PROD eşleşmesi, yük testi ve siber güvenlik/komite onayı.
+
+Ekran görsel kontrolünde yerel tarayıcı ikilisi bulunmadı; bağlantılı browser bağlamı yoktu. Bulut tarayıcı yerel file URL'sini güvenlik politikası nedeniyle açmadı. Bu nedenle görsel PASS veya ekran görüntüsü üretilmedi. Ekran dosyası doğrudan kullanıcının tarayıcısında açılabilen etkileşimli taslaktır.
+
+## Tekrar Çalıştırma
+
+Paket kökünde:
+
+```bash
+python dogrulama/yerel_dogrulama.py
+python dogrulama/kaynak-sayaci-kontrolu.py
+node dogrulama/ekran_dogrula.cjs
+```
+
+İlk komut Python jsonschema gerektirir. Diğer bağımlılık ve kapsam notları betik başlıklarındadır. Tam gerçek kaynak sayımını yeniden yapmak için orijinal arşivleri tekrar sağlamak gerekir; güvenlik ve gereksiz çoğaltmayı önlemek için bu teslim paketinde orijinal kaynaklar yoktur.
+
+```bash
+python dogrulama/kaynak_incele.py --sources-root /yerel/acilmis-kaynaklar --odi-xml /yerel/odi.xml --output /yerel/kaynak-envanteri.json
+```
+
+Bu örnek yerel yollar doldurulmadan çalıştırılmaz. Kurum smoke betiği ayrı `--run` bayrağı ve yerel ortam sırları ister; hazırlık kontrollerinin parçası olarak otomatik ağ çağrısı yapmaz.
+
+
+## Teslim Revizyonu
+
+Son kullanıcı kararıyla UI semantic ikon–metin–renk önceliği, gerçek LiteLLM yönetim anahtarı ve T01–T16 kesintisiz görev protokolü dokümanlara işlendi. Ürün kodu ve sentetik HTML prototipi değiştirilmedi. Önceki yerel PoC sonuçları hazırlık sürümünün sonuçlarıdır; gerçek LiteLLM erişimi, model benchmarkı ve canlı tarayıcı testleri bu revizyonda çalıştırılmadı.
+
+
+## Cortex Son Paket Kontrolü
+
+İsim, ortak skill, yerel secret ve iki model profili güncellemesinden sonra yerel doğrulama yeniden çalıştırıldı: 31 PASS, 0 FAIL. Node VM ekran durumu kontrolü: 20 PASS, 0 FAIL. Model smoke betiği Python sözdizimi kontrolünden geçti; gerçek çağrı yapılmadı. Önceki kaynak sayaçları bu turda tekrar çalıştırılmadı. Bitbucket token/parola eksik, kurum ağı ve tarayıcı görsel testleri NOT_RUN. Yeni ortak UI standardı üretim kabulüdür, HTML görsel doğrulaması değildir.
+## Ürün geliştirme koşumları
+
+Ürün testleri yukarıdaki hazırlık kontrollerinden ayrıdır. T01 yerel koşumu Windows x64, Python 3.13.17 ve SQLite 3.50.4 ile yapıldı. Ortak yönergeler kurulu gpu-ai-skills dizininden okundu. Dizin Git üstverisi içermediği için fba6790f230 ile ilişkisi doğrulanamadı.
+
+| Görev | Yerel sonuç | Kanıt ve kalan sınır |
+|---|---|---|
+| T01 | PASS | İzole runtime ortamında `python -m unittest tests.test_t01 -v` 7/7, `pip check` başarılı. FastMCP 4.2.9 ve belgeli `http_app` içe aktarıldı. Yanlış proje, bozuk hash, yanlış şema, geçersiz manifest ve runtime yazma reddedildi. Dağıtım ve MCP taşıması T10/T14 kapsamındadır. |
+| T02 | PASS yerel / BLOCKED kurum | `python -m unittest tests.test_t02 -v` 4/4. Proje kapsamı, sır referansı, aynı origin, yönlendirme reddi ve commit sabitleme mock ile geçti. Kurum Bitbucket tokenı bekleniyor. REST uçları [Atlassian Bitbucket Data Center belgelerine](https://developer.atlassian.com/server/bitbucket/rest/v1000/api-group-repository/) göre seçildi. |
+| T03 | PASS yerel | `python -m unittest tests.test_t01 tests.test_t02 tests.test_t03 -v` 14/14. ZIP traversal, Windows yol ve sembolik bağ, büyük üye, DTD, XML derinliği, üretim çıktısı ve sır alanı dışlama kontrol edildi. Büyük kurum export'u ve kurum karantina dizini izinleri doğrulanmadı. |
+| T04 | PASS yerel çekirdek | `python -m unittest tests.test_t04 -v` 3/3. Süresi geçen lease, kesinti, aynı checkpoint'in tekrar kullanımı, eski worker reddi, iptal ve Last-Event-ID olay biçimi doğrulandı. Yönetim HTTP rotası üzerinden uçtan uca akış T13 kapsamındadır. |
+| T05 | PASS desteklenen alt küme | `python -m unittest tests.test_t05 -v` 3/3. GPU `bb1047d4` DDL 4 varlık ve 3 ilişki, SKY `e8fe8022` DDL 25 varlık ve 24 ilişki üretti. GPU `97814d90` ve SKY `e62c9b69` bağımlılık export'larından sırasıyla 2 ve 4 açık başvuru okundu. Paket gövdesi ve çalıştırma semantiği için kesin lineage üretilmedi. |
+| T06 | PASS GPU yerel export | `python -m unittest tests.test_t06 -v` 3/3. Gerçek `d98cdf5c` GPU export'u 7.597 varlık ve 12.183 yapısal başvuru üretti. Dataset zinciri 295, paket Ok/Ko 1.057/316, senaryo Ok/Ko 824/197 eşleşti. 35 ilişkisel başvuru ile expression lineage kapsam dışı veya çözümsüz kaldı. SKY ODI export'u NOT_RUN. |
+| T07 | PASS yerel fixture | `python -m unittest tests.test_t07 -v` 3/3. Spring route ve overload kimliği, TSX bileşeni, dinamik çağrı kapsamı ve generated JS dışlama doğrulandı. Kurum proxy/alias eşlemesi sağlanmadan web çağrısı kesin backend ilişkisi üretmiyor. |
+| T08 | PASS yerel | `python -m unittest tests.test_t08 -v` 3/3. Derlenmiş knowledge paketi read-only açıldı. FTS içerikle doğrulandı, kanıtsız kayıt ve daha dar scope reddedildi, eksik kaynak etkinleştirme engeli olarak kaldı. |
+| T09 | PASS yerel | `python -m unittest tests.test_t09 -v` 3/3. Exact ve FTS sırası, ACL-before-limit, literal FTS, kapsamlı grafik ve yetkisiz kanıt reddi doğrulandı. Kurum korpusunda gecikme ve FTS istatistiksel yan kanal kapısı açık. |
+| T10 | PASS yerel taşıma / NOT_RUN kurum SSO | İzole ortamda `python -m unittest tests.test_t10 -v` 3/3. FastMCP 4.2.9 ile 2025-11-25 initialize, beş tools/list ve structured tools/call, yanlış audience 401, yanlış proje 403, Host/Origin ve yasak parametre reddi geçti. Kurum anahtarı ve issuer eşlemesi sınanmadı. [FastMCP taşıma belgesi](https://gofastmcp.com/docs/deployment/running-server). |
+| T11 | PASS mock / NOT_RUN kurum LiteLLM | `python -m unittest tests.test_t11 -v` 4/4. Kullanım ve cache semantiği, çelişki/eksik kullanım, bloke alias ve kanıt kapsamı doğrulandı. `python -m apps.management.smoke both` iki profil için `APPROVED_ORIGIN_MISSING` döndürdü. Kurum uç noktasına çağrı yapılmadı. |
+| T12 | PASS sentetik / NOT_RUN kurum | `python -m unittest tests.test_t12 -v` 2/2. Sentetik corpus'ta lexical eşleşmesi olmayan sorgu bir izinli dense sonuç döndürdü, exact eşleşme önceliğini korudu. Yanlış fingerprint, boyut veya sonluluk reddedildi. Kurum boyutu, sabit deployment kimliği ve kalite karşılaştırması NOT_RUN. |
+| T13 | PASS yerel API ve tarayıcı | `python -m unittest tests.test_t13 -v` 2/2. Yetkili upload → snapshot → worker → paket ve Last-Event-ID SSE yerel API ile doğrulandı. `npm run build` başarılı. `npm test` Edge 2/2. Yedi ekran, dört audit alanı, üç görünüm, proje geçişi, 320 px, koyu tema, Enter ve modal kontrol edildi. Kod paketi boyutu için Vite uyarı verdi. Kurum oturumu NOT_RUN. [İnnova kurumsal kimlik](https://www.innova.com.tr/kurumsal-kimlik). |
+| T14 | PASS yerel / NOT_RUN kurum yayın kaydı | `python -m unittest tests.test_t13 tests.test_t14 -v` 5/5. Ed25519 imzalı sentetik makbuzla iki yerel sürüm, süren isteğin tutarlı paketi, yanlış proje, eksik kaynak, yanlış release, başarısız pointer replace ve doğrulanmış yeniden deneme sınandı. Kurum deploy kanalı, makbuzu ve PROD etkinleştirme NOT_RUN. |
+| T15 | PASS yerel | `python -m unittest tests.test_t13 tests.test_t15 -v` 3/3. Değişmeyen dosyada cache hit, kapsam değişikliğinde cache miss ve silinen girdinin cache, entity/kanıt/ilişki, FTS ve vektörden çıkması doğrulandı. Aynı snapshot'ın tam derleme ve cache'li sonucundaki kanıt ve indeks kayıtları eşleşti. |
+| T16 | Yerel pilot PASS, açık kapılar kayıtlı | İzole yönetim ortamında 46 PASS, ayrılan 3 MCP testi runtime ortamında geçti. Runtime tekrarlı T01 dahil 10/10. Edge 2/2 ve TypeScript/Vite derlemesi başarılı. DDL → worker → onay → imzalı sentetik yerel release → beş MCP aracı uçtan uca geçti. Sentetik GPU/SKY exact Top1 ve kanıt 24/24. Üç SBOM üretildi. Kurum SSO/Bitbucket/LiteLLM, uzman retrieval/LLM, tam güvenlik matrisi ve gerçek dağıtım kapıları [kabul ve işletim kaydında](18_ISLETIM_VE_KABUL.md) belirtildi. |
+
+### T11 bağlantı takibi
+
+OpenCode ayarlarında tek uygun HTTPS LiteLLM sağlayıcısı bulundu. Adres ve origin yalnız smoke işleminin ortamına aktarıldı. Yönetim anahtarıyla DeepSeek ve Qwen beklenen sentetik JSON yanıtını döndürdü. Embedding-IT 1.024 boyutlu sonlu ve sıfır olmayan vektör döndürdü. Üç denemede de kullanım ölçüldü. Query anahtarı Cortex yükleyicisinde çözülemedi, query çağrısı yapılmadı. Bu koşum sabit embedding deployment kimliğini veya model kalite kabulünü doğrulamaz.
+
+### Repo dışı LiteLLM yapılandırması
+
+Yerel giriş dosyasındaki LiteLLM gateway adresi OpenCode yapılandırmasıyla eşleşti. Yönetim ve query anahtarlarıyla DeepSeek ve Qwen sentetik JSON yanıtı, Embedding-IT ise 1.024 boyutlu sonlu vektör döndürdü. Sonuç 6/6 PASS. İzinli HTTPS origin eklenerek Cortex'in repo dışı dosyası oluşturuldu. Süreç ortamındaki anahtarlar kullanılmadan Cortex yükleyicisiyle dosya geri okuma kontrolü geçti. Bitbucket kimliği giriş dosyasında bulunmadığı için ağ denemesi yapılmadı.

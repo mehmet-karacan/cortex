@@ -1,0 +1,97 @@
+{
+  "tarih": "2026-12-12",
+  "arac": "Node.js vm + üretilen HTML kontrolleri",
+  "kapsam": "JavaScript durum/HTML üretim doğrulaması; gerçek DOM, CSS yerleşimi veya tarayıcı ekran görüntüsü değildir.",
+  "kontroller": [
+    {
+      "kontrol": "JavaScript ilk ekranı hata vermeden üretir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "İki projenin yedi ekranı ayrı bağlamda üretilir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Tablo, liste ve kart aynı kayıt kimliklerini korur",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Yükleniyor, boş ve hata durumlarında kayıt ve KPI uydurulmaz",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Yazılan filtre Sorgula öncesi uygulanmaz; submit sonrası uygulanır",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Kolon ve durum filtresi sayfalama öncesinde uygulanır",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Sayfa sınırı ve sonraki sayfa doğru kayıtları üretir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Sayısal sıralama null maliyeti bilinen tutarlardan sonra tutar",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Bildirilmemiş token sıfıra çevrilmez; bilinen maliyet alt toplamı korunur",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Her deneme tek satırdır ve yeniden deneme önceki sonucu silmez",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Kaldırılan ekran iki projede ve bütün katalog görünümlerinde dönmez",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Kaldırılan ekran yalnız yönetim paket fark özetinde gösterilir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Dal paketi onay veya etkinleştirme düğmesi açmaz",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Paket onayı current değiştirmez; ayrı inceleme ve etkinleştirme gerekir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Model ayrıntısı kullanım, fiyat görüntüsü ve eksik tahmini ayrı gösterir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Kaynak tanımında URL ve secret referansı var; gerçek token alanı yok",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Elle ilerleme olay kaydını ve iş görünümünü birlikte değiştirir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Tüm ayrıntı türleri pencere başlığı ve kapanış aksiyonu üretir",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Ağ çağrısı, dış script ve dış font bağımlılığı yok",
+      "sonuc": "PASS"
+    },
+    {
+      "kontrol": "Gömülü font lisansı, logo ve klavye odak stili korunur",
+      "sonuc": "PASS"
+    }
+  ],
+  "basarili": 20,
+  "basarisiz": 0,
+  "tarayici_dogrulamasi": {
+    "sonuc": "NOT_RUN",
+    "neden": [
+      "Yerel /usr/bin/chromium wrapper gerçek Chromium ikilisini bulamadı.",
+      "Browser eklentisi kaynak tarayıcı bağlamı olmadığını bildirdi.",
+      "Bulut tarayıcısının file URL erişimi URL güvenlik politikasıyla reddedildi."
+    ]
+  }
+}

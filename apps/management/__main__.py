@@ -1,0 +1,36 @@
+import argparse
+import sqlite3
+from pathlib import Path
+from uuid import uuid4
+
+from packages.contracts.sqlite_schema import create_database
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Cortex yönetim araçları")
+    commands = parser.add_subparsers(dest="operation", required=True)
+    commands.add_parser("init").add_argument("database", type=Path)
+    serve_parser = commands.add_parser("serve")
+    serve_parser.add_argument("database", type=Path)
+    serve_parser.add_argument("--workspace", type=Path, required=True)
+    serve_parser.add_argument("--port", type=int, default=8765)
+    worker = commands.add_parser("worker")
+    worker.add_argument("database", type=Path)
+    worker.add_argument("--workspace", type=Path, required=True)
+    worker.add_argument("--once", action="store_true")
+    arguments = parser.parse_args()
+    try:
+        if arguments.operation == "init":
+            create_database(arguments.database, "management")
+        elif arguments.operation == "serve":
+            from apps.management.local import serve
+            serve(arguments.database, arguments.workspace, arguments.port)
+        else:
+            from apps.management.local import work
+            work(arguments.database, arguments.workspace, str(uuid4()), arguments.once)
+    except (KeyError, OSError, ValueError, RuntimeError, sqlite3.Error):
+        parser.exit(1, "Cortex yönetim işlemi tamamlanamadı. Kurulum ve iş durumunu kontrol edin.\n")
+
+
+if __name__ == "__main__":
+    main()

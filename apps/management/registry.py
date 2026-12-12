@@ -1,0 +1,85 @@
+import re
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from apps.management.settings import secret_name
+
+
+REPO = re.compile(r"[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_.-]{1,128}")
+KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+CREDENTIAL = {
+    "user_password": "BITBUCKET_PASSWORD", "user_token": "BITBUCKET_TOKEN",
+    "repository_token": "BITBUCKET_TOKEN", "project_token": "BITBUCKET_TOKEN",
+}
+
+
+def now():
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+@contextmanager
+def transaction(path):
+    connection = sqlite3.connect(path, isolation_level=None)
+    connection.row_factory = sqlite3.Row
+    try:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=5000")
+        connection.execute("BEGIN IMMEDIATE")
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def verify_project(database, project_id, project_codes):
+    project = database.execute("SELECT * FROM project WHERE id=?", (project_id,)).fetchone()
+    if project is None or project["code"] not in project_codes:
+        raise PermissionError("PROJECT_SCOPE_MISMATCH")
+    return project
+
+
+def new_project(database, code, label, actor, project_codes):
+    if code not in {"gpu", "sky"} or code not in project_codes:
+        raise PermissionError("PROJECT_SCOPE_MISMATCH")
+    project_id, timestamp = str(uuid4()), now()
+    database.execute(
+        "INSERT INTO project VALUES (?,?,?,1,?,?,?,?)",
+        (project_id, code, label, actor, timestamp, actor, timestamp),
+    )
+    return project_id
+
+
+def new_connection(database, project, actor, project_codes, *, label, server_profile, auth, reference):
+    verify_project(database, project, project_codes)
+    if auth not in CREDENTIAL or secret_name(reference) != CREDENTIAL[auth] or not KEY.fullmatch(server_profile):
+        raise ValueError("CONNECTION_PROFILE_INVALID")
+    profile_id, timestamp = str(uuid4()), now()
+    database.execute(
+        "INSERT INTO connection_profile "
+        "(id,project_id,label,server_profile,authentication,secret_ref,created_by,created_at,updated_by,updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (profile_id, project, label, server_profile, auth, reference, actor, timestamp, actor, timestamp),
+    )
+    return profile_id
+
+
+def new_git_source(database, project, actor, project_codes, *, profile, key, component, repository):
+    record = verify_project(database, project, project_codes)
+    if component == "partner" and record["code"] != "gpu":
+        raise ValueError("COMPONENT_PROJECT_MISMATCH")
+    if not KEY.fullmatch(key) or not KEY.fullmatch(component) or not REPO.fullmatch(repository):
+        raise ValueError("SOURCE_CONFIG_INVALID")
+    if repository.split("/")[1] in {".", ".."}:
+        raise ValueError("SOURCE_CONFIG_INVALID")
+    connection = database.execute("SELECT project_id FROM connection_profile WHERE id=?", (profile,)).fetchone()
+    if not connection or connection[0] != project:
+        raise PermissionError("CONNECTION_PROJECT_MISMATCH")
+    source_id, timestamp = str(uuid4()), now()
+    database.execute(
+        "INSERT INTO source_config (id,project_id,source_key,kind,component_id,connection_profile_id,"
+        "repository_ref,created_by,created_at,updated_by,updated_at) VALUES (?,?,?,'git',?,?,?,?,?,?,?)",
+        (source_id, project, key, component, profile, repository, actor, timestamp, actor, timestamp),
+    )
+    return source_id

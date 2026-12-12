@@ -1,0 +1,4865 @@
+{
+  "report_format": "project_intelligence_source_inspection_v1",
+  "method": "Read-only source hashing, safe aggregate inventory, Python AST structure, and streaming ODI numeric-ID consistency. No application, SQL, Git hook, or model executed.",
+  "repositories": [
+    {
+      "repository": "katalog-mcp",
+      "file_count": 59,
+      "bytes": 734016,
+      "aggregate_tree_sha256": "03945ef7078312150d122e4f348bb990ad62a6676ede0eab6c35b68351f3c0d0",
+      "extensions": {
+        ".css": 2,
+        ".html": 2,
+        ".js": 2,
+        ".md": 1,
+        ".py": 41,
+        ".svg": 1,
+        ".toml": 1,
+        ".txt": 3,
+        ".woff2": 2,
+        ".yml": 1,
+        "[none]": 3
+      },
+      "classification_counts": {
+        "candidate_source": 34,
+        "other_or_asset": 14,
+        "test_material": 11
+      },
+      "lexical_signal_file_counts": {
+        "ui_fetch_or_axios_files": 2
+      },
+      "database_manifests": [],
+      "dependency_metadata_counts": {},
+      "sql_definition_file_counts": {}
+    },
+    {
+      "repository": "gpu-fusion",
+      "file_count": 2475,
+      "bytes": 15189795,
+      "aggregate_tree_sha256": "31be33a0313d29617a24c3d79085ead3ea22365d472620f047e6d45e283569d9",
+      "extensions": {
+        ".cjs": 22,
+        ".css": 26,
+        ".example": 3,
+        ".html": 2,
+        ".ico": 2,
+        ".java": 1201,
+        ".jrxml": 29,
+        ".js": 89,
+        ".json": 21,
+        ".local": 2,
+        ".lock": 1,
+        ".log": 1,
+        ".md": 8,
+        ".mjs": 5,
+        ".png": 13,
+        ".properties": 9,
+        ".provider": 1,
+        ".py": 59,
+        ".sample": 4,
+        ".scss": 15,
+        ".sql": 72,
+        ".svg": 6,
+        ".ts": 392,
+        ".tsx": 455,
+        ".txt": 2,
+        ".xls": 1,
+        ".xlsx": 10,
+        ".xml": 13,
+        ".yaml": 2,
+        ".yml": 2,
+        "[none]": 7
+      },
+      "classification_counts": {
+        "candidate_source": 1676,
+        "other_or_asset": 80,
+        "sensitive_config_excluded": 7,
+        "test_material": 712
+      },
+      "lexical_signal_file_counts": {
+        "java_batch_job_or_step_builder_files": 20,
+        "java_jpa_table_files": 76,
+        "java_native_query_files": 11,
+        "java_scheduled_files": 2,
+        "java_simple_jdbc_call_files": 6,
+        "java_spring_mapping_files": 29,
+        "sql_dynamic_execute_immediate_files": 9,
+        "ui_fetch_or_axios_files": 22,
+        "ui_rtk_query_files": 31
+      },
+      "database_manifests": [],
+      "dependency_metadata_counts": {},
+      "sql_definition_file_counts": {}
+    },
+    {
+      "repository": "gpu-db",
+      "file_count": 5654,
+      "bytes": 7771437,
+      "aggregate_tree_sha256": "6e972249531298425a15a294ba097f08b6858e27c6edd9bb99f8873b437334eb",
+      "extensions": {
+        ".json": 498,
+        ".md": 1954,
+        ".sql": 3202
+      },
+      "classification_counts": {
+        "candidate_source": 5654
+      },
+      "lexical_signal_file_counts": {
+        "sql_database_link_syntax_files": 1,
+        "sql_dbms_sql_files": 2,
+        "sql_dynamic_execute_immediate_files": 28
+      },
+      "database_manifests": [
+        {
+          "path": "gpu_user/_manifest.json",
+          "object_count": 2455,
+          "counts": {
+            "INDEX": 568,
+            "PACKAGE": 40,
+            "PROCEDURE": 3,
+            "SEQUENCE": 570,
+            "TABLE": 1086,
+            "TRIGGER": 42,
+            "TYPE": 16,
+            "VIEW": 130
+          },
+          "layout_version": 1
+        },
+        {
+          "path": "innova_odi/_manifest.json",
+          "object_count": 320,
+          "counts": {
+            "INDEX": 209,
+            "PACKAGE": 10,
+            "SEQUENCE": 9,
+            "TABLE": 84,
+            "TRIGGER": 7,
+            "VIEW": 1
+          },
+          "layout_version": 1
+        }
+      ],
+      "dependency_metadata_counts": {
+        "documents": 494,
+        "depends_on_entries": 1403,
+        "used_by_entries": 1505
+      },
+      "sql_definition_file_counts": {
+        "ddl.sql": 1884,
+        "body.sql": 48,
+        "dependencies.json": 494,
+        "spec.sql": 66
+      }
+    },
+    {
+      "repository": "sky-db",
+      "file_count": 9047,
+      "bytes": 13563628,
+      "aggregate_tree_sha256": "6cd4fd075d3edc1f920fab952d5671f00538ab2251576cd9ac821939e722c8ab",
+      "extensions": {
+        ".json": 814,
+        ".md": 2675,
+        ".sql": 5558
+      },
+      "classification_counts": {
+        "candidate_source": 9047
+      },
+      "lexical_signal_file_counts": {
+        "sql_database_link_syntax_files": 2,
+        "sql_dbms_sql_files": 4,
+        "sql_dynamic_execute_immediate_files": 36
+      },
+      "database_manifests": [
+        {
+          "path": "innova_odi/_manifest.json",
+          "object_count": 576,
+          "counts": {
+            "FUNCTION": 4,
+            "INDEX": 108,
+            "PACKAGE": 7,
+            "PROCEDURE": 10,
+            "SEQUENCE": 31,
+            "TABLE": 410,
+            "TRIGGER": 2,
+            "VIEW": 4
+          },
+          "layout_version": 1
+        },
+        {
+          "path": "ttbp/_manifest.json",
+          "object_count": 3734,
+          "counts": {
+            "FUNCTION": 19,
+            "INDEX": 1516,
+            "MATERIALIZED VIEW": 1,
+            "PACKAGE": 75,
+            "PROCEDURE": 64,
+            "SEQUENCE": 571,
+            "TABLE": 1271,
+            "TRIGGER": 15,
+            "TYPE": 9,
+            "VIEW": 193
+          },
+          "layout_version": 1
+        }
+      ],
+      "dependency_metadata_counts": {
+        "documents": 810,
+        "depends_on_entries": 2677,
+        "used_by_entries": 2676
+      },
+      "sql_definition_file_counts": {
+        "ddl.sql": 2580,
+        "dependencies.json": 810,
+        "body.sql": 77,
+        "spec.sql": 91
+      }
+    },
+    {
+      "repository": "sky-microservis",
+      "file_count": 6810,
+      "bytes": 101824427,
+      "aggregate_tree_sha256": "35d2a367d67ca3d9d46a395b1fc0ab0331a92bf5d46fd7977c5dc82122bbd99d",
+      "extensions": {
+        ".bmp": 20,
+        ".cmd": 1,
+        ".css": 63,
+        ".gif": 1,
+        ".html": 137,
+        ".ico": 2,
+        ".iml": 1,
+        ".jar": 1,
+        ".jasper": 36,
+        ".java": 1461,
+        ".jpg": 2,
+        ".jrxml": 35,
+        ".js": 4977,
+        ".md": 1,
+        ".pb": 1,
+        ".png": 9,
+        ".properties": 11,
+        ".sql": 3,
+        ".svg": 4,
+        ".woff": 2,
+        ".woff2": 2,
+        ".xjb": 8,
+        ".xlsx": 2,
+        ".xml": 15,
+        ".xsd": 10,
+        ".yml": 1,
+        "[none]": 4
+      },
+      "classification_counts": {
+        "candidate_source": 1492,
+        "generated_or_dependency": 5044,
+        "other_or_asset": 248,
+        "test_material": 14,
+        "tool_metadata": 12
+      },
+      "lexical_signal_file_counts": {
+        "java_batch_job_or_step_builder_files": 1,
+        "java_jpa_table_files": 174,
+        "java_native_query_files": 25,
+        "java_scheduled_files": 1,
+        "java_simple_jdbc_call_files": 3,
+        "java_spring_mapping_files": 48
+      },
+      "database_manifests": [],
+      "dependency_metadata_counts": {},
+      "sql_definition_file_counts": {}
+    },
+    {
+      "repository": "sky-spring-ui",
+      "file_count": 348,
+      "bytes": 5495901,
+      "aggregate_tree_sha256": "d744d38c9d829b0fa7eefa44becd89121f8a90e6c27eb0cb43f68706cdfe24b6",
+      "extensions": {
+        ".css": 7,
+        ".gif": 1,
+        ".ico": 1,
+        ".iml": 1,
+        ".jpg": 2,
+        ".js": 306,
+        ".json": 4,
+        ".local": 1,
+        ".md": 2,
+        ".png": 3,
+        ".svg": 4,
+        ".test": 1,
+        ".ts": 2,
+        ".tsx": 2,
+        ".xlsx": 2,
+        ".xml": 7,
+        "[none]": 2
+      },
+      "classification_counts": {
+        "candidate_source": 316,
+        "other_or_asset": 21,
+        "sensitive_config_excluded": 2,
+        "tool_metadata": 9
+      },
+      "lexical_signal_file_counts": {
+        "ui_fetch_or_axios_files": 188
+      },
+      "database_manifests": [],
+      "dependency_metadata_counts": {},
+      "sql_definition_file_counts": {}
+    },
+    {
+      "repository": "arastirma",
+      "file_count": 13,
+      "bytes": 53219,
+      "aggregate_tree_sha256": "3970b69b2cb38f38162922922f833b53fc99f99baa65acac0e2b90bf263c2255",
+      "extensions": {
+        ".md": 13
+      },
+      "classification_counts": {
+        "candidate_source": 13
+      },
+      "lexical_signal_file_counts": {},
+      "database_manifests": [],
+      "dependency_metadata_counts": {},
+      "sql_definition_file_counts": {}
+    }
+  ],
+  "catalog_python_structure": {
+    "method": "Python AST only; modules not imported or executed",
+    "files": [
+      {
+        "path": "katalog-mcp/src/backend_source.py",
+        "imports": [
+          "collections",
+          "ddl_input",
+          "defusedxml",
+          "defusedxml.common",
+          "java_source",
+          "pathlib",
+          "re",
+          "report_source",
+          "tree_sitter"
+        ],
+        "functions": [
+          {
+            "name": "backend_document",
+            "line_start": 23,
+            "line_end": 27
+          },
+          {
+            "name": "_project_version",
+            "line_start": 30,
+            "line_end": 42
+          },
+          {
+            "name": "_reference",
+            "line_start": 45,
+            "line_end": 49
+          },
+          {
+            "name": "_unique",
+            "line_start": 52,
+            "line_end": 53
+          },
+          {
+            "name": "_owner",
+            "line_start": 56,
+            "line_end": 72
+          },
+          {
+            "name": "_database_ref",
+            "line_start": 75,
+            "line_end": 77
+          },
+          {
+            "name": "_call_target",
+            "line_start": 80,
+            "line_end": 87
+          },
+          {
+            "name": "_procedure_name",
+            "line_start": 90,
+            "line_end": 95
+          },
+          {
+            "name": "_jdbc_templates",
+            "line_start": 98,
+            "line_end": 130
+          },
+          {
+            "name": "_configured_procedures",
+            "line_start": 133,
+            "line_end": 149
+          },
+          {
+            "name": "_link_java",
+            "line_start": 152,
+            "line_end": 271
+          },
+          {
+            "name": "_sql_resource",
+            "line_start": 274,
+            "line_end": 282
+          },
+          {
+            "name": "scan_backend",
+            "line_start": 285,
+            "line_end": 333
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/batch_failure.py",
+        "imports": [
+          "business_rules",
+          "java_source",
+          "json",
+          "tree_sitter"
+        ],
+        "functions": [
+          {
+            "name": "_text",
+            "line_start": 14,
+            "line_end": 15
+          },
+          {
+            "name": "_field",
+            "line_start": 18,
+            "line_end": 19
+          },
+          {
+            "name": "_parents",
+            "line_start": 22,
+            "line_end": 25
+          },
+          {
+            "name": "_statements",
+            "line_start": 28,
+            "line_end": 29
+          },
+          {
+            "name": "_evidence",
+            "line_start": 32,
+            "line_end": 33
+          },
+          {
+            "name": "_method",
+            "line_start": 36,
+            "line_end": 50
+          },
+          {
+            "name": "_call",
+            "line_start": 53,
+            "line_end": 56
+          },
+          {
+            "name": "_arguments",
+            "line_start": 59,
+            "line_end": 61
+          },
+          {
+            "name": "_initializer",
+            "line_start": 64,
+            "line_end": 70
+          },
+          {
+            "name": "_handlers",
+            "line_start": 73,
+            "line_end": 79
+          },
+          {
+            "name": "_receiver_is_launcher",
+            "line_start": 82,
+            "line_end": 102
+          },
+          {
+            "name": "_launcher",
+            "line_start": 105,
+            "line_end": 148
+          },
+          {
+            "name": "_status_call",
+            "line_start": 151,
+            "line_end": 153
+          },
+          {
+            "name": "_direct_call",
+            "line_start": 156,
+            "line_end": 160
+          },
+          {
+            "name": "_orchestrator",
+            "line_start": 163,
+            "line_end": 234
+          },
+          {
+            "name": "explain_batch_failure",
+            "line_start": 237,
+            "line_end": 256
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/business_rules.py",
+        "imports": [
+          "date_range",
+          "datetime",
+          "java_source",
+          "json",
+          "report_rules",
+          "report_source",
+          "tree_sitter",
+          "zlib"
+        ],
+        "functions": [
+          {
+            "name": "_backend_file",
+            "line_start": 14,
+            "line_end": 20
+          },
+          {
+            "name": "_check_calendar_month",
+            "line_start": 23,
+            "line_end": 41
+          },
+          {
+            "name": "read_rules",
+            "line_start": 44,
+            "line_end": 136
+          },
+          {
+            "name": "column_key",
+            "line_start": 46,
+            "line_end": 47
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/catalog.py",
+        "imports": [
+          "array",
+          "catalog_settings",
+          "collections",
+          "contextlib",
+          "embedding",
+          "hashlib",
+          "itertools",
+          "json",
+          "math",
+          "pathlib",
+          "re",
+          "sqlite3",
+          "sys",
+          "textwrap",
+          "zlib"
+        ],
+        "functions": [
+          {
+            "name": "_document_location",
+            "line_start": 28,
+            "line_end": 31
+          },
+          {
+            "name": "_load_catalog_json",
+            "line_start": 34,
+            "line_end": 36
+          },
+          {
+            "name": "identity",
+            "line_start": 63,
+            "line_end": 65
+          },
+          {
+            "name": "source_reference",
+            "line_start": 68,
+            "line_end": 73
+          },
+          {
+            "name": "_identifier_words",
+            "line_start": 76,
+            "line_end": 77
+          },
+          {
+            "name": "searchable_text",
+            "line_start": 80,
+            "line_end": 130
+          },
+          {
+            "name": "embedding_chunks",
+            "line_start": 133,
+            "line_end": 144
+          },
+          {
+            "name": "_dimensions",
+            "line_start": 147,
+            "line_end": 151
+          },
+          {
+            "name": "_decode",
+            "line_start": 154,
+            "line_end": 159
+          },
+          {
+            "name": "build_package",
+            "line_start": 162,
+            "line_end": 218
+          },
+          {
+            "name": "__init__",
+            "line_start": 224,
+            "line_end": 226
+          },
+          {
+            "name": "objects",
+            "line_start": 228,
+            "line_end": 231
+          },
+          {
+            "name": "source_snapshots",
+            "line_start": 233,
+            "line_end": 243
+          },
+          {
+            "name": "settings",
+            "line_start": 245,
+            "line_end": 250
+          },
+          {
+            "name": "oracle_package_count",
+            "line_start": 252,
+            "line_end": 256
+          },
+          {
+            "name": "java_file_count",
+            "line_start": 258,
+            "line_end": 264
+          },
+          {
+            "name": "vector_cache",
+            "line_start": 266,
+            "line_end": 268
+          },
+          {
+            "name": "exact",
+            "line_start": 270,
+            "line_end": 278
+          },
+          {
+            "name": "lookup",
+            "line_start": 280,
+            "line_end": 290
+          },
+          {
+            "name": "describe",
+            "line_start": 292,
+            "line_end": 314
+          },
+          {
+            "name": "report_sql",
+            "line_start": 316,
+            "line_end": 329
+          },
+          {
+            "name": "source_excerpt",
+            "line_start": 331,
+            "line_end": 372
+          },
+          {
+            "name": "diagnostic_files",
+            "line_start": 374,
+            "line_end": 380
+          },
+          {
+            "name": "diagnostic_message_matches",
+            "line_start": 382,
+            "line_end": 402
+          },
+          {
+            "name": "_node",
+            "line_start": 405,
+            "line_end": 416
+          },
+          {
+            "name": "_edge",
+            "line_start": 419,
+            "line_end": 433
+          },
+          {
+            "name": "_report_path",
+            "line_start": 435,
+            "line_end": 453
+          },
+          {
+            "name": "_screen_report_options",
+            "line_start": 456,
+            "line_end": 462
+          },
+          {
+            "name": "screen_flow",
+            "line_start": 464,
+            "line_end": 520
+          },
+          {
+            "name": "_flow_links",
+            "line_start": 522,
+            "line_end": 544
+          },
+          {
+            "name": "table_lineage",
+            "line_start": 546,
+            "line_end": 585
+          },
+          {
+            "name": "_table_procedure_flows",
+            "line_start": 587,
+            "line_end": 618
+          },
+          {
+            "name": "application_flow",
+            "line_start": 620,
+            "line_end": 631
+          },
+          {
+            "name": "_flow_graph",
+            "line_start": 633,
+            "line_end": 663
+          },
+          {
+            "name": "_search_scope",
+            "line_start": 666,
+            "line_end": 675
+          },
+          {
+            "name": "document_excerpt",
+            "line_start": 677,
+            "line_end": 688
+          },
+          {
+            "name": "lexical",
+            "line_start": 690,
+            "line_end": 705
+          },
+          {
+            "name": "semantic",
+            "line_start": 707,
+            "line_end": 723
+          },
+          {
+            "name": "hits",
+            "line_start": 725,
+            "line_end": 738
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/catalog_settings.py",
+        "imports": [
+          "collections",
+          "pydantic",
+          "typing"
+        ],
+        "functions": [
+          {
+            "name": "bind_business_terms",
+            "line_start": 74,
+            "line_end": 87
+          },
+          {
+            "name": "key",
+            "line_start": 20,
+            "line_end": 21
+          },
+          {
+            "name": "validate_settings",
+            "line_start": 41,
+            "line_end": 48
+          },
+          {
+            "name": "prompt_guidance",
+            "line_start": 50,
+            "line_end": 71
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/config.py",
+        "imports": [
+          "os",
+          "pathlib"
+        ],
+        "functions": [
+          {
+            "name": "mcp_name",
+            "line_start": 32,
+            "line_end": 33
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/date_range.py",
+        "imports": [
+          "datetime",
+          "operator",
+          "re",
+          "sqlglot"
+        ],
+        "functions": [
+          {
+            "name": "_parameter",
+            "line_start": 19,
+            "line_end": 20
+          },
+          {
+            "name": "_bound",
+            "line_start": 23,
+            "line_end": 44
+          },
+          {
+            "name": "_comparison",
+            "line_start": 47,
+            "line_end": 67
+          },
+          {
+            "name": "_and_terms",
+            "line_start": 70,
+            "line_end": 72
+          },
+          {
+            "name": "_null_guard",
+            "line_start": 75,
+            "line_end": 85
+          },
+          {
+            "name": "range_rule",
+            "line_start": 88,
+            "line_end": 110
+          },
+          {
+            "name": "local_datetime",
+            "line_start": 113,
+            "line_end": 116
+          },
+          {
+            "name": "check_range",
+            "line_start": 119,
+            "line_end": 165
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/ddl_input.py",
+        "imports": [
+          "ntpath",
+          "os",
+          "pathlib",
+          "stat",
+          "typing",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "_interested",
+            "line_start": 23,
+            "line_end": 27
+          },
+          {
+            "name": "_text",
+            "line_start": 30,
+            "line_end": 41
+          },
+          {
+            "name": "_check_size",
+            "line_start": 44,
+            "line_end": 48
+          },
+          {
+            "name": "directory_documents",
+            "line_start": 51,
+            "line_end": 85
+          },
+          {
+            "name": "uploaded_directory",
+            "line_start": 88,
+            "line_end": 108
+          },
+          {
+            "name": "uploaded_documents",
+            "line_start": 111,
+            "line_end": 125
+          },
+          {
+            "name": "archive_documents",
+            "line_start": 128,
+            "line_end": 161
+          },
+          {
+            "name": "handle_walk_error",
+            "line_start": 63,
+            "line_end": 64
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/ddl_parser.py",
+        "imports": [
+          "collections",
+          "ddl_input",
+          "json",
+          "pathlib",
+          "re"
+        ],
+        "functions": [
+          {
+            "name": "_mask",
+            "line_start": 58,
+            "line_end": 64
+          },
+          {
+            "name": "_name",
+            "line_start": 67,
+            "line_end": 68
+          },
+          {
+            "name": "_qualified",
+            "line_start": 71,
+            "line_end": 73
+          },
+          {
+            "name": "_normalized_kind",
+            "line_start": 76,
+            "line_end": 77
+          },
+          {
+            "name": "_group",
+            "line_start": 80,
+            "line_end": 94
+          },
+          {
+            "name": "_items",
+            "line_start": 97,
+            "line_end": 110
+          },
+          {
+            "name": "_column_names",
+            "line_start": 113,
+            "line_end": 119
+          },
+          {
+            "name": "_type",
+            "line_start": 122,
+            "line_end": 132
+          },
+          {
+            "name": "_reference",
+            "line_start": 135,
+            "line_end": 141
+          },
+          {
+            "name": "_key",
+            "line_start": 144,
+            "line_end": 169
+          },
+          {
+            "name": "_table",
+            "line_start": 172,
+            "line_end": 197
+          },
+          {
+            "name": "_literal",
+            "line_start": 200,
+            "line_end": 208
+          },
+          {
+            "name": "_card",
+            "line_start": 211,
+            "line_end": 232
+          },
+          {
+            "name": "_contextual_schema",
+            "line_start": 235,
+            "line_end": 239
+          },
+          {
+            "name": "_package_operations",
+            "line_start": 242,
+            "line_end": 272
+          },
+          {
+            "name": "_unique_index",
+            "line_start": 275,
+            "line_end": 294
+          },
+          {
+            "name": "_definition_files",
+            "line_start": 297,
+            "line_end": 356
+          },
+          {
+            "name": "_json",
+            "line_start": 359,
+            "line_end": 366
+          },
+          {
+            "name": "parse_snapshot",
+            "line_start": 369,
+            "line_end": 491
+          },
+          {
+            "name": "block",
+            "line_start": 59,
+            "line_end": 63
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/diagnostics.py",
+        "imports": [
+          "catalog",
+          "collections",
+          "dataclasses",
+          "frontend_source",
+          "json",
+          "re"
+        ],
+        "functions": [
+          {
+            "name": "redact_diagnostic",
+            "line_start": 33,
+            "line_end": 35
+          },
+          {
+            "name": "_clean_path",
+            "line_start": 38,
+            "line_end": 39
+          },
+          {
+            "name": "_trace_ids",
+            "line_start": 42,
+            "line_end": 43
+          },
+          {
+            "name": "_incident",
+            "line_start": 53,
+            "line_end": 62
+          },
+          {
+            "name": "_log_incident",
+            "line_start": 65,
+            "line_end": 82
+          },
+          {
+            "name": "_server_log",
+            "line_start": 85,
+            "line_end": 92
+          },
+          {
+            "name": "_correlate",
+            "line_start": 95,
+            "line_end": 142
+          },
+          {
+            "name": "_frames",
+            "line_start": 145,
+            "line_end": 151
+          },
+          {
+            "name": "_source",
+            "line_start": 154,
+            "line_end": 155
+          },
+          {
+            "name": "_frame_locations",
+            "line_start": 158,
+            "line_end": 167
+          },
+          {
+            "name": "_message_signatures",
+            "line_start": 170,
+            "line_end": 179
+          },
+          {
+            "name": "_mappings",
+            "line_start": 182,
+            "line_end": 190
+          },
+          {
+            "name": "_routes",
+            "line_start": 193,
+            "line_end": 201
+          },
+          {
+            "name": "_forwarded_paths",
+            "line_start": 204,
+            "line_end": 217
+          },
+          {
+            "name": "_related",
+            "line_start": 220,
+            "line_end": 255
+          },
+          {
+            "name": "diagnose",
+            "line_start": 258,
+            "line_end": 333
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/document_source.py",
+        "imports": [
+          "catalog",
+          "collections",
+          "ddl_input",
+          "docx",
+          "docx.opc.exceptions",
+          "docx.text.paragraph",
+          "io",
+          "json",
+          "lxml.etree",
+          "pathlib",
+          "pypdf",
+          "pypdf.errors",
+          "re",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "document_input",
+            "line_start": 32,
+            "line_end": 38
+          },
+          {
+            "name": "_manifest",
+            "line_start": 41,
+            "line_end": 65
+          },
+          {
+            "name": "_word_blocks",
+            "line_start": 68,
+            "line_end": 89
+          },
+          {
+            "name": "_pdf_blocks",
+            "line_start": 92,
+            "line_end": 97
+          },
+          {
+            "name": "_chunks",
+            "line_start": 100,
+            "line_end": 107
+          },
+          {
+            "name": "_record",
+            "line_start": 110,
+            "line_end": 112
+          },
+          {
+            "name": "scan_documents",
+            "line_start": 115,
+            "line_end": 175
+          },
+          {
+            "name": "link_documents",
+            "line_start": 178,
+            "line_end": 209
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/embedding.py",
+        "imports": [
+          "httpx",
+          "math",
+          "pydantic",
+          "ssl",
+          "urllib.parse"
+        ],
+        "functions": [
+          {
+            "name": "clean_base_url",
+            "line_start": 30,
+            "line_end": 40
+          },
+          {
+            "name": "__init__",
+            "line_start": 46,
+            "line_end": 48
+          },
+          {
+            "name": "_request",
+            "line_start": 50,
+            "line_end": 63
+          },
+          {
+            "name": "_client",
+            "line_start": 65,
+            "line_end": 72
+          },
+          {
+            "name": "models",
+            "line_start": 74,
+            "line_end": 100
+          },
+          {
+            "name": "embed",
+            "line_start": 102,
+            "line_end": 128
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/frontend_source.py",
+        "imports": [
+          "collections",
+          "dataclasses",
+          "ddl_input",
+          "json",
+          "pathlib",
+          "posixpath",
+          "re",
+          "tree_sitter",
+          "tree_sitter_typescript"
+        ],
+        "functions": [
+          {
+            "name": "frontend_document",
+            "line_start": 29,
+            "line_end": 35
+          },
+          {
+            "name": "_project_version",
+            "line_start": 38,
+            "line_end": 50
+          },
+          {
+            "name": "_walk",
+            "line_start": 53,
+            "line_end": 59
+          },
+          {
+            "name": "_raw",
+            "line_start": 62,
+            "line_end": 63
+          },
+          {
+            "name": "_field",
+            "line_start": 66,
+            "line_end": 67
+          },
+          {
+            "name": "_text",
+            "line_start": 70,
+            "line_end": 71
+          },
+          {
+            "name": "_quoted",
+            "line_start": 74,
+            "line_end": 77
+          },
+          {
+            "name": "_properties",
+            "line_start": 80,
+            "line_end": 89
+          },
+          {
+            "name": "_args",
+            "line_start": 92,
+            "line_end": 94
+          },
+          {
+            "name": "_line",
+            "line_start": 97,
+            "line_end": 99
+          },
+          {
+            "name": "_record",
+            "line_start": 102,
+            "line_end": 107
+          },
+          {
+            "name": "_reference",
+            "line_start": 110,
+            "line_end": 112
+          },
+          {
+            "name": "_segments",
+            "line_start": 115,
+            "line_end": 116
+          },
+          {
+            "name": "_route_keys",
+            "line_start": 119,
+            "line_end": 127
+          },
+          {
+            "name": "route_candidates",
+            "line_start": 130,
+            "line_end": 146
+          },
+          {
+            "name": "_path",
+            "line_start": 149,
+            "line_end": 167
+          },
+          {
+            "name": "_scope",
+            "line_start": 291,
+            "line_end": 295
+          },
+          {
+            "name": "_find_module",
+            "line_start": 310,
+            "line_end": 312
+          },
+          {
+            "name": "_imports",
+            "line_start": 315,
+            "line_end": 343
+          },
+          {
+            "name": "_query_endpoints",
+            "line_start": 346,
+            "line_end": 378
+          },
+          {
+            "name": "_endpoint_hook",
+            "line_start": 381,
+            "line_end": 388
+          },
+          {
+            "name": "_visible_name",
+            "line_start": 391,
+            "line_end": 403
+          },
+          {
+            "name": "_attribute_value",
+            "line_start": 406,
+            "line_end": 410
+          },
+          {
+            "name": "_component_usage",
+            "line_start": 413,
+            "line_end": 421
+          },
+          {
+            "name": "_module_actions",
+            "line_start": 424,
+            "line_end": 546
+          },
+          {
+            "name": "_control_sources",
+            "line_start": 549,
+            "line_end": 559
+          },
+          {
+            "name": "_report_options",
+            "line_start": 562,
+            "line_end": 596
+          },
+          {
+            "name": "_proxy",
+            "line_start": 599,
+            "line_end": 620
+          },
+          {
+            "name": "_entry",
+            "line_start": 623,
+            "line_end": 635
+          },
+          {
+            "name": "_page_title",
+            "line_start": 638,
+            "line_end": 645
+          },
+          {
+            "name": "scan_frontend",
+            "line_start": 648,
+            "line_end": 721
+          },
+          {
+            "name": "link_frontend",
+            "line_start": 724,
+            "line_end": 754
+          },
+          {
+            "name": "__init__",
+            "line_start": 173,
+            "line_end": 189
+          },
+          {
+            "name": "summary",
+            "line_start": 191,
+            "line_end": 202
+          },
+          {
+            "name": "requests",
+            "line_start": 204,
+            "line_end": 288
+          },
+          {
+            "name": "calls",
+            "line_start": 306,
+            "line_end": 307
+          },
+          {
+            "name": "scoped",
+            "line_start": 448,
+            "line_end": 456
+          },
+          {
+            "name": "resolve_calls",
+            "line_start": 474,
+            "line_end": 507
+          },
+          {
+            "name": "link",
+            "line_start": 734,
+            "line_end": 740
+          },
+          {
+            "name": "resolve",
+            "line_start": 215,
+            "line_end": 220
+          },
+          {
+            "name": "location",
+            "line_start": 222,
+            "line_end": 237
+          },
+          {
+            "name": "http_method",
+            "line_start": 239,
+            "line_end": 254
+          },
+          {
+            "name": "config",
+            "line_start": 256,
+            "line_end": 261
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/java_source.py",
+        "imports": [
+          "collections",
+          "json",
+          "re",
+          "report_source",
+          "textwrap",
+          "tree_sitter",
+          "tree_sitter_java"
+        ],
+        "functions": [
+          {
+            "name": "walk",
+            "line_start": 39,
+            "line_end": 46
+          },
+          {
+            "name": "_raw",
+            "line_start": 49,
+            "line_end": 50
+          },
+          {
+            "name": "_field",
+            "line_start": 53,
+            "line_end": 54
+          },
+          {
+            "name": "_strings",
+            "line_start": 57,
+            "line_end": 70
+          },
+          {
+            "name": "_annotations",
+            "line_start": 73,
+            "line_end": 82
+          },
+          {
+            "name": "_annotation_values",
+            "line_start": 85,
+            "line_end": 95
+          },
+          {
+            "name": "_routes",
+            "line_start": 98,
+            "line_end": 109
+          },
+          {
+            "name": "_line",
+            "line_start": 112,
+            "line_end": 113
+          },
+          {
+            "name": "_base_type",
+            "line_start": 116,
+            "line_end": 117
+          },
+          {
+            "name": "_members",
+            "line_start": 120,
+            "line_end": 129
+          },
+          {
+            "name": "_declarations",
+            "line_start": 132,
+            "line_end": 143
+          },
+          {
+            "name": "_constant_strings",
+            "line_start": 146,
+            "line_end": 159
+          },
+          {
+            "name": "_receiver_type",
+            "line_start": 162,
+            "line_end": 171
+          },
+          {
+            "name": "_query_sql",
+            "line_start": 174,
+            "line_end": 175
+          },
+          {
+            "name": "_arguments",
+            "line_start": 178,
+            "line_end": 180
+          },
+          {
+            "name": "_local_initializers",
+            "line_start": 183,
+            "line_end": 188
+          },
+          {
+            "name": "_split_maps",
+            "line_start": 191,
+            "line_end": 229
+          },
+          {
+            "name": "_batch_metadata",
+            "line_start": 232,
+            "line_end": 266
+          },
+          {
+            "name": "java_rules",
+            "line_start": 269,
+            "line_end": 309
+          },
+          {
+            "name": "_java_method",
+            "line_start": 312,
+            "line_end": 539
+          },
+          {
+            "name": "_java_type",
+            "line_start": 542,
+            "line_end": 593
+          },
+          {
+            "name": "parse_java",
+            "line_start": 596,
+            "line_end": 625
+          },
+          {
+            "name": "span",
+            "line_start": 272,
+            "line_end": 273
+          },
+          {
+            "name": "code",
+            "line_start": 275,
+            "line_end": 276
+          },
+          {
+            "name": "binding",
+            "line_start": 362,
+            "line_end": 386
+          },
+          {
+            "name": "jdbc_receiver",
+            "line_start": 388,
+            "line_end": 396
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/logger.py",
+        "imports": [
+          "logging",
+          "sys"
+        ],
+        "functions": []
+      },
+      {
+        "path": "katalog-mcp/src/main.py",
+        "imports": [
+          "base64",
+          "binascii",
+          "config",
+          "embedding",
+          "fastmcp",
+          "logger",
+          "management",
+          "oracle_source",
+          "oracledb",
+          "os",
+          "pathlib",
+          "pilot",
+          "secrets",
+          "starlette.datastructures",
+          "starlette.middleware.trustedhost",
+          "starlette.responses",
+          "starlette.types",
+          "tools",
+          "urllib.parse",
+          "utils.auth",
+          "uvicorn",
+          "workspace"
+        ],
+        "functions": [
+          {
+            "name": "fetch_mcp_client",
+            "line_start": 75,
+            "line_end": 79
+          },
+          {
+            "name": "resolve_app",
+            "line_start": 82,
+            "line_end": 84
+          },
+          {
+            "name": "create_app",
+            "line_start": 87,
+            "line_end": 116
+          },
+          {
+            "name": "__init__",
+            "line_start": 34,
+            "line_end": 37
+          },
+          {
+            "name": "__call__",
+            "line_start": 39,
+            "line_end": 72
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/management.py",
+        "imports": [
+          "catalog_settings",
+          "config",
+          "ddl_input",
+          "embedding",
+          "functools",
+          "html",
+          "logger",
+          "oracle_source",
+          "pathlib",
+          "postgres_source",
+          "pydantic",
+          "starlette.concurrency",
+          "starlette.datastructures",
+          "starlette.exceptions",
+          "starlette.formparsers",
+          "starlette.responses",
+          "starlette.routing",
+          "starlette.staticfiles",
+          "typing",
+          "workspace"
+        ],
+        "functions": [
+          {
+            "name": "catalog_page",
+            "line_start": 34,
+            "line_end": 36
+          },
+          {
+            "name": "_protected_result",
+            "line_start": 93,
+            "line_end": 117
+          },
+          {
+            "name": "management_routes",
+            "line_start": 120,
+            "line_end": 343
+          },
+          {
+            "name": "handler",
+            "line_start": 95,
+            "line_end": 115
+          },
+          {
+            "name": "home",
+            "line_start": 122,
+            "line_end": 123
+          },
+          {
+            "name": "script",
+            "line_start": 125,
+            "line_end": 126
+          },
+          {
+            "name": "styles",
+            "line_start": 128,
+            "line_end": 129
+          },
+          {
+            "name": "health",
+            "line_start": 131,
+            "line_end": 132
+          },
+          {
+            "name": "settings",
+            "line_start": 134,
+            "line_end": 135
+          },
+          {
+            "name": "catalog_settings",
+            "line_start": 137,
+            "line_end": 138
+          },
+          {
+            "name": "save_catalog_settings",
+            "line_start": 140,
+            "line_end": 142
+          },
+          {
+            "name": "catalog_setting_targets",
+            "line_start": 144,
+            "line_end": 145
+          },
+          {
+            "name": "engine_for",
+            "line_start": 147,
+            "line_end": 151
+          },
+          {
+            "name": "save_database",
+            "line_start": 153,
+            "line_end": 157
+          },
+          {
+            "name": "test_database",
+            "line_start": 159,
+            "line_end": 160
+          },
+          {
+            "name": "schemas",
+            "line_start": 162,
+            "line_end": 163
+          },
+          {
+            "name": "scan_database",
+            "line_start": 165,
+            "line_end": 167
+          },
+          {
+            "name": "save_schemas",
+            "line_start": 169,
+            "line_end": 171
+          },
+          {
+            "name": "scan_configured",
+            "line_start": 173,
+            "line_end": 174
+          },
+          {
+            "name": "save_gateway",
+            "line_start": 176,
+            "line_end": 178
+          },
+          {
+            "name": "models",
+            "line_start": 180,
+            "line_end": 182
+          },
+          {
+            "name": "test_embedding",
+            "line_start": 184,
+            "line_end": 188
+          },
+          {
+            "name": "scan",
+            "line_start": 190,
+            "line_end": 192
+          },
+          {
+            "name": "scan_ddl",
+            "line_start": 194,
+            "line_end": 196
+          },
+          {
+            "name": "scan_backend",
+            "line_start": 198,
+            "line_end": 200
+          },
+          {
+            "name": "scan_frontend",
+            "line_start": 202,
+            "line_end": 204
+          },
+          {
+            "name": "scan_odi",
+            "line_start": 206,
+            "line_end": 208
+          },
+          {
+            "name": "scan_documents",
+            "line_start": 210,
+            "line_end": 212
+          },
+          {
+            "name": "handle_archive",
+            "line_start": 214,
+            "line_end": 241
+          },
+          {
+            "name": "upload_ddl",
+            "line_start": 243,
+            "line_end": 244
+          },
+          {
+            "name": "upload_backend",
+            "line_start": 246,
+            "line_end": 247
+          },
+          {
+            "name": "upload_frontend",
+            "line_start": 249,
+            "line_end": 250
+          },
+          {
+            "name": "upload_odi",
+            "line_start": 252,
+            "line_end": 253
+          },
+          {
+            "name": "upload_documents",
+            "line_start": 255,
+            "line_end": 256
+          },
+          {
+            "name": "upload_folder",
+            "line_start": 258,
+            "line_end": 297
+          },
+          {
+            "name": "publish",
+            "line_start": 299,
+            "line_end": 301
+          },
+          {
+            "name": "catalog_status",
+            "line_start": 303,
+            "line_end": 304
+          },
+          {
+            "name": "limited_body",
+            "line_start": 268,
+            "line_end": 275
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/odi_source.py",
+        "imports": [
+          "catalog",
+          "collections",
+          "ddl_input",
+          "defusedxml",
+          "defusedxml.common",
+          "io",
+          "json",
+          "pathlib",
+          "re",
+          "xml.sax",
+          "xml.sax.handler",
+          "xml.sax.saxutils"
+        ],
+        "functions": [
+          {
+            "name": "odi_document",
+            "line_start": 53,
+            "line_end": 55
+          },
+          {
+            "name": "_index",
+            "line_start": 128,
+            "line_end": 134
+          },
+          {
+            "name": "scan_odi",
+            "line_start": 297,
+            "line_end": 344
+          },
+          {
+            "name": "link_odi",
+            "line_start": 347,
+            "line_end": 395
+          },
+          {
+            "name": "__init__",
+            "line_start": 61,
+            "line_end": 75
+          },
+          {
+            "name": "setDocumentLocator",
+            "line_start": 77,
+            "line_end": 78
+          },
+          {
+            "name": "endDocument",
+            "line_start": 80,
+            "line_end": 81
+          },
+          {
+            "name": "startElement",
+            "line_start": 83,
+            "line_end": 103
+          },
+          {
+            "name": "characters",
+            "line_start": 105,
+            "line_end": 108
+          },
+          {
+            "name": "endElement",
+            "line_start": 110,
+            "line_end": 125
+          },
+          {
+            "name": "__init__",
+            "line_start": 140,
+            "line_end": 168
+          },
+          {
+            "name": "datastore",
+            "line_start": 170,
+            "line_end": 189
+          },
+          {
+            "name": "mapping",
+            "line_start": 191,
+            "line_end": 204
+          },
+          {
+            "name": "inventory",
+            "line_start": 206,
+            "line_end": 226
+          },
+          {
+            "name": "interfaces",
+            "line_start": 228,
+            "line_end": 241
+          },
+          {
+            "name": "_component_store",
+            "line_start": 243,
+            "line_end": 254
+          },
+          {
+            "name": "mappings",
+            "line_start": 256,
+            "line_end": 294
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/oracle_source.py",
+        "imports": [
+          "collections",
+          "contextlib",
+          "oracledb",
+          "pydantic"
+        ],
+        "functions": [
+          {
+            "name": "connect",
+            "line_start": 39,
+            "line_end": 66
+          },
+          {
+            "name": "test",
+            "line_start": 68,
+            "line_end": 77
+          },
+          {
+            "name": "schemas",
+            "line_start": 79,
+            "line_end": 86
+          },
+          {
+            "name": "scan",
+            "line_start": 88,
+            "line_end": 182
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/package_admin.py",
+        "imports": [
+          "argparse",
+          "config",
+          "cryptography.fernet",
+          "json",
+          "package_releases",
+          "pathlib",
+          "re",
+          "sqlite3",
+          "storage",
+          "sys"
+        ],
+        "functions": [
+          {
+            "name": "sha256_value",
+            "line_start": 16,
+            "line_end": 19
+          },
+          {
+            "name": "main",
+            "line_start": 22,
+            "line_end": 77
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/package_releases.py",
+        "imports": [
+          "catalog_settings",
+          "contextlib",
+          "datetime",
+          "hashlib",
+          "json",
+          "os",
+          "pathlib",
+          "re",
+          "shutil",
+          "sqlite3",
+          "storage",
+          "tempfile",
+          "uuid"
+        ],
+        "functions": [
+          {
+            "name": "_checksum",
+            "line_start": 22,
+            "line_end": 24
+          },
+          {
+            "name": "_catalog_info",
+            "line_start": 27,
+            "line_end": 60
+          },
+          {
+            "name": "_timestamp",
+            "line_start": 63,
+            "line_end": 64
+          },
+          {
+            "name": "_release_id",
+            "line_start": 67,
+            "line_end": 68
+          },
+          {
+            "name": "_matches_model",
+            "line_start": 71,
+            "line_end": 73
+          },
+          {
+            "name": "_sync_directory",
+            "line_start": 76,
+            "line_end": 82
+          },
+          {
+            "name": "__init__",
+            "line_start": 88,
+            "line_end": 93
+          },
+          {
+            "name": "_state",
+            "line_start": 95,
+            "line_end": 108
+          },
+          {
+            "name": "_activate",
+            "line_start": 110,
+            "line_end": 124
+          },
+          {
+            "name": "publish",
+            "line_start": 126,
+            "line_end": 137
+          },
+          {
+            "name": "is_archived",
+            "line_start": 139,
+            "line_end": 141
+          },
+          {
+            "name": "deploy",
+            "line_start": 143,
+            "line_end": 168
+          },
+          {
+            "name": "rollback",
+            "line_start": 170,
+            "line_end": 186
+          },
+          {
+            "name": "history",
+            "line_start": 188,
+            "line_end": 195
+          },
+          {
+            "name": "export",
+            "line_start": 197,
+            "line_end": 210
+          },
+          {
+            "name": "_public",
+            "line_start": 212,
+            "line_end": 221
+          },
+          {
+            "name": "_copy",
+            "line_start": 224,
+            "line_end": 237
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/pilot.py",
+        "imports": [
+          "asyncio",
+          "contextlib",
+          "diagnostics",
+          "fastmcp",
+          "httpx",
+          "json",
+          "management",
+          "pathlib",
+          "pydantic",
+          "ssl",
+          "starlette.concurrency",
+          "starlette.responses",
+          "starlette.routing",
+          "typing",
+          "urllib.parse",
+          "workspace"
+        ],
+        "functions": [
+          {
+            "name": "_sources",
+            "line_start": 100,
+            "line_end": 120
+          },
+          {
+            "name": "_event",
+            "line_start": 123,
+            "line_end": 124
+          },
+          {
+            "name": "_diagnostic_summary",
+            "line_start": 127,
+            "line_end": 152
+          },
+          {
+            "name": "pilot_routes",
+            "line_start": 301,
+            "line_end": 336
+          },
+          {
+            "name": "__init__",
+            "line_start": 158,
+            "line_end": 163
+          },
+          {
+            "name": "_with_catalog_guidance",
+            "line_start": 165,
+            "line_end": 173
+          },
+          {
+            "name": "events",
+            "line_start": 175,
+            "line_end": 260
+          },
+          {
+            "name": "diagnostic_events",
+            "line_start": 262,
+            "line_end": 298
+          },
+          {
+            "name": "screen",
+            "line_start": 305,
+            "line_end": 306
+          },
+          {
+            "name": "style",
+            "line_start": 308,
+            "line_end": 309
+          },
+          {
+            "name": "script",
+            "line_start": 311,
+            "line_end": 312
+          },
+          {
+            "name": "state",
+            "line_start": 314,
+            "line_end": 321
+          },
+          {
+            "name": "chat",
+            "line_start": 323,
+            "line_end": 333
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/postgres_source.py",
+        "imports": [
+          "contextlib",
+          "psycopg",
+          "pydantic"
+        ],
+        "functions": [
+          {
+            "name": "connect",
+            "line_start": 31,
+            "line_end": 45
+          },
+          {
+            "name": "test",
+            "line_start": 47,
+            "line_end": 51
+          },
+          {
+            "name": "schemas",
+            "line_start": 53,
+            "line_end": 61
+          },
+          {
+            "name": "scan",
+            "line_start": 63,
+            "line_end": 76
+          },
+          {
+            "name": "_item",
+            "line_start": 78,
+            "line_end": 83
+          },
+          {
+            "name": "_relations",
+            "line_start": 85,
+            "line_end": 114
+          },
+          {
+            "name": "_constraints",
+            "line_start": 116,
+            "line_end": 139
+          },
+          {
+            "name": "_view_dependencies",
+            "line_start": 141,
+            "line_end": 155
+          },
+          {
+            "name": "_routines",
+            "line_start": 157,
+            "line_end": 170
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/report_rules.py",
+        "imports": [
+          "date_range",
+          "re",
+          "sqlglot",
+          "sqlglot.dialects.oracle",
+          "sqlglot.errors",
+          "sqlglot.optimizer.scope"
+        ],
+        "functions": [
+          {
+            "name": "_integer_list",
+            "line_start": 50,
+            "line_end": 61
+          },
+          {
+            "name": "_block_path",
+            "line_start": 64,
+            "line_end": 76
+          },
+          {
+            "name": "_table_key",
+            "line_start": 79,
+            "line_end": 80
+          },
+          {
+            "name": "_column_origin",
+            "line_start": 83,
+            "line_end": 91
+          },
+          {
+            "name": "_month_filter",
+            "line_start": 94,
+            "line_end": 127
+          },
+          {
+            "name": "query_rules",
+            "line_start": 133,
+            "line_end": 252
+          },
+          {
+            "name": "_parse_group",
+            "line_start": 14,
+            "line_end": 19
+          },
+          {
+            "name": "_parse_equality",
+            "line_start": 21,
+            "line_end": 26
+          },
+          {
+            "name": "_parse_disjunction",
+            "line_start": 28,
+            "line_end": 33
+          },
+          {
+            "name": "_parse_placeholder",
+            "line_start": 35,
+            "line_end": 40
+          },
+          {
+            "name": "_parse_case",
+            "line_start": 42,
+            "line_end": 47
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/report_source.py",
+        "imports": [
+          "defusedxml",
+          "defusedxml.common",
+          "pathlib",
+          "re",
+          "report_rules",
+          "sqlglot",
+          "sqlglot.errors",
+          "xml.etree.ElementTree"
+        ],
+        "functions": [
+          {
+            "name": "evidence",
+            "line_start": 25,
+            "line_end": 30
+          },
+          {
+            "name": "sql_tables",
+            "line_start": 33,
+            "line_end": 53
+          },
+          {
+            "name": "_text",
+            "line_start": 56,
+            "line_end": 57
+          },
+          {
+            "name": "_tag",
+            "line_start": 60,
+            "line_end": 61
+          },
+          {
+            "name": "parse_report",
+            "line_start": 64,
+            "line_end": 150
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/sql_tools.py",
+        "imports": [
+          "catalog",
+          "collections",
+          "itertools",
+          "json",
+          "pydantic",
+          "re",
+          "sqlglot",
+          "sqlglot.errors",
+          "sqlglot.optimizer.normalize_identifiers",
+          "sqlglot.optimizer.qualify",
+          "sqlglot.optimizer.scope",
+          "typing"
+        ],
+        "functions": [
+          {
+            "name": "_summary",
+            "line_start": 86,
+            "line_end": 87
+          },
+          {
+            "name": "_physical_name",
+            "line_start": 90,
+            "line_end": 91
+          },
+          {
+            "name": "_table",
+            "line_start": 94,
+            "line_end": 108
+          },
+          {
+            "name": "_foreign_keys",
+            "line_start": 111,
+            "line_end": 125
+          },
+          {
+            "name": "_sql_table",
+            "line_start": 128,
+            "line_end": 129
+          },
+          {
+            "name": "validate_query",
+            "line_start": 132,
+            "line_end": 174
+          },
+          {
+            "name": "_identifier",
+            "line_start": 177,
+            "line_end": 180
+          },
+          {
+            "name": "_quote",
+            "line_start": 183,
+            "line_end": 184
+          },
+          {
+            "name": "_from",
+            "line_start": 187,
+            "line_end": 188
+          },
+          {
+            "name": "_column",
+            "line_start": 191,
+            "line_end": 202
+          },
+          {
+            "name": "_join",
+            "line_start": 205,
+            "line_end": 223
+          },
+          {
+            "name": "_filter",
+            "line_start": 226,
+            "line_end": 244
+          },
+          {
+            "name": "prepare_query",
+            "line_start": 247,
+            "line_end": 310
+          },
+          {
+            "name": "query_context",
+            "line_start": 313,
+            "line_end": 365
+          },
+          {
+            "name": "__init__",
+            "line_start": 81,
+            "line_end": 83
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/storage.py",
+        "imports": [
+          "contextlib",
+          "cryptography.fernet",
+          "json",
+          "os",
+          "pathlib",
+          "sqlite3"
+        ],
+        "functions": [
+          {
+            "name": "__init__",
+            "line_start": 18,
+            "line_end": 23
+          },
+          {
+            "name": "_local_key",
+            "line_start": 25,
+            "line_end": 34
+          },
+          {
+            "name": "transaction",
+            "line_start": 37,
+            "line_end": 41
+          },
+          {
+            "name": "get",
+            "line_start": 43,
+            "line_end": 51
+          },
+          {
+            "name": "put",
+            "line_start": 53,
+            "line_end": 65
+          },
+          {
+            "name": "remove",
+            "line_start": 67,
+            "line_end": 73
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/tools/__init__.py",
+        "imports": [
+          "fastmcp",
+          "pydantic",
+          "sql_tools",
+          "typing",
+          "workspace"
+        ],
+        "functions": [
+          {
+            "name": "register_tools",
+            "line_start": 15,
+            "line_end": 212
+          },
+          {
+            "name": "catalog_status",
+            "line_start": 20,
+            "line_end": 22
+          },
+          {
+            "name": "get_catalog_instructions",
+            "line_start": 25,
+            "line_end": 28
+          },
+          {
+            "name": "search_catalog",
+            "line_start": 31,
+            "line_end": 44
+          },
+          {
+            "name": "describe_object",
+            "line_start": 47,
+            "line_end": 53
+          },
+          {
+            "name": "list_columns",
+            "line_start": 56,
+            "line_end": 75
+          },
+          {
+            "name": "get_business_rules",
+            "line_start": 78,
+            "line_end": 86
+          },
+          {
+            "name": "explain_missing_result",
+            "line_start": 89,
+            "line_end": 111
+          },
+          {
+            "name": "explain_batch_failure",
+            "line_start": 114,
+            "line_end": 123
+          },
+          {
+            "name": "get_report_sql",
+            "line_start": 126,
+            "line_end": 128
+          },
+          {
+            "name": "get_application_flow",
+            "line_start": 131,
+            "line_end": 138
+          },
+          {
+            "name": "get_screen_flow",
+            "line_start": 141,
+            "line_end": 149
+          },
+          {
+            "name": "get_table_lineage",
+            "line_start": 152,
+            "line_end": 160
+          },
+          {
+            "name": "search_documents",
+            "line_start": 163,
+            "line_end": 169
+          },
+          {
+            "name": "get_document_excerpt",
+            "line_start": 172,
+            "line_end": 174
+          },
+          {
+            "name": "get_sql_context",
+            "line_start": 177,
+            "line_end": 182
+          },
+          {
+            "name": "prepare_sql",
+            "line_start": 185,
+            "line_end": 187
+          },
+          {
+            "name": "validate_sql",
+            "line_start": 190,
+            "line_end": 192
+          },
+          {
+            "name": "get_source_excerpt",
+            "line_start": 195,
+            "line_end": 202
+          },
+          {
+            "name": "diagnose_error",
+            "line_start": 205,
+            "line_end": 212
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/utils/auth.py",
+        "imports": [
+          "config",
+          "contextvars",
+          "fastmcp",
+          "os",
+          "starlette.types",
+          "typing"
+        ],
+        "functions": [
+          {
+            "name": "get_auth_header",
+            "line_start": 16,
+            "line_end": 45
+          },
+          {
+            "name": "set_auth_token",
+            "line_start": 48,
+            "line_end": 50
+          },
+          {
+            "name": "__init__",
+            "line_start": 59,
+            "line_end": 60
+          },
+          {
+            "name": "__call__",
+            "line_start": 62,
+            "line_end": 72
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/src/workspace.py",
+        "imports": [
+          "backend_source",
+          "batch_failure",
+          "business_rules",
+          "catalog",
+          "catalog_settings",
+          "collections",
+          "config",
+          "contextlib",
+          "datetime",
+          "ddl_input",
+          "ddl_parser",
+          "diagnostics",
+          "document_source",
+          "embedding",
+          "frontend_source",
+          "odi_source",
+          "oracle_source",
+          "package_releases",
+          "pathlib",
+          "postgres_source",
+          "sql_tools",
+          "sqlite3",
+          "storage",
+          "threading",
+          "typing",
+          "uuid"
+        ],
+        "functions": [
+          {
+            "name": "__init__",
+            "line_start": 42,
+            "line_end": 50
+          },
+          {
+            "name": "settings",
+            "line_start": 52,
+            "line_end": 62
+          },
+          {
+            "name": "_public_settings",
+            "line_start": 64,
+            "line_end": 67
+          },
+          {
+            "name": "published_catalog_settings",
+            "line_start": 69,
+            "line_end": 71
+          },
+          {
+            "name": "catalog_settings",
+            "line_start": 73,
+            "line_end": 81
+          },
+          {
+            "name": "_editable_catalog",
+            "line_start": 83,
+            "line_end": 87
+          },
+          {
+            "name": "catalog_setting_targets",
+            "line_start": 89,
+            "line_end": 96
+          },
+          {
+            "name": "save_catalog_settings",
+            "line_start": 98,
+            "line_end": 111
+          },
+          {
+            "name": "save_database",
+            "line_start": 113,
+            "line_end": 130
+          },
+          {
+            "name": "_saved_database",
+            "line_start": 132,
+            "line_end": 136
+          },
+          {
+            "name": "_database_profile",
+            "line_start": 138,
+            "line_end": 140
+          },
+          {
+            "name": "test_database",
+            "line_start": 142,
+            "line_end": 144
+          },
+          {
+            "name": "database_schemas",
+            "line_start": 146,
+            "line_end": 148
+          },
+          {
+            "name": "save_database_schemas",
+            "line_start": 150,
+            "line_end": 160
+          },
+          {
+            "name": "save_gateway",
+            "line_start": 162,
+            "line_end": 174
+          },
+          {
+            "name": "embedding_profile",
+            "line_start": 176,
+            "line_end": 181
+          },
+          {
+            "name": "test_embedding",
+            "line_start": 183,
+            "line_end": 190
+          },
+          {
+            "name": "scan_database",
+            "line_start": 192,
+            "line_end": 195
+          },
+          {
+            "name": "scan_configured_database",
+            "line_start": 197,
+            "line_end": 201
+          },
+          {
+            "name": "_schema_names",
+            "line_start": 203,
+            "line_end": 212
+          },
+          {
+            "name": "_scan_database",
+            "line_start": 214,
+            "line_end": 227
+          },
+          {
+            "name": "scan_ddl_directory",
+            "line_start": 229,
+            "line_end": 234
+          },
+          {
+            "name": "scan_ddl_zip",
+            "line_start": 236,
+            "line_end": 240
+          },
+          {
+            "name": "scan_backend_directory",
+            "line_start": 242,
+            "line_end": 248
+          },
+          {
+            "name": "scan_backend_zip",
+            "line_start": 250,
+            "line_end": 255
+          },
+          {
+            "name": "scan_frontend_directory",
+            "line_start": 257,
+            "line_end": 262
+          },
+          {
+            "name": "scan_frontend_zip",
+            "line_start": 264,
+            "line_end": 268
+          },
+          {
+            "name": "scan_odi_directory",
+            "line_start": 270,
+            "line_end": 275
+          },
+          {
+            "name": "scan_odi_zip",
+            "line_start": 277,
+            "line_end": 282
+          },
+          {
+            "name": "scan_documents_directory",
+            "line_start": 284,
+            "line_end": 289
+          },
+          {
+            "name": "scan_documents_zip",
+            "line_start": 291,
+            "line_end": 295
+          },
+          {
+            "name": "scan_uploaded_folder",
+            "line_start": 297,
+            "line_end": 315
+          },
+          {
+            "name": "_active_sources",
+            "line_start": 317,
+            "line_end": 328
+          },
+          {
+            "name": "_combined",
+            "line_start": 330,
+            "line_end": 394
+          },
+          {
+            "name": "_source_state",
+            "line_start": 396,
+            "line_end": 400
+          },
+          {
+            "name": "_pending_sources",
+            "line_start": 403,
+            "line_end": 408
+          },
+          {
+            "name": "_discard_pending_source",
+            "line_start": 410,
+            "line_end": 418
+          },
+          {
+            "name": "_stage",
+            "line_start": 420,
+            "line_end": 424
+          },
+          {
+            "name": "_save_draft",
+            "line_start": 426,
+            "line_end": 429
+          },
+          {
+            "name": "_prepare_draft",
+            "line_start": 431,
+            "line_end": 491
+          },
+          {
+            "name": "publish",
+            "line_start": 493,
+            "line_end": 534
+          },
+          {
+            "name": "status",
+            "line_start": 536,
+            "line_end": 552
+          },
+          {
+            "name": "_active_catalog",
+            "line_start": 555,
+            "line_end": 566
+          },
+          {
+            "name": "describe",
+            "line_start": 568,
+            "line_end": 571
+          },
+          {
+            "name": "business_rules",
+            "line_start": 573,
+            "line_end": 577
+          },
+          {
+            "name": "batch_failure",
+            "line_start": 579,
+            "line_end": 583
+          },
+          {
+            "name": "report_sql",
+            "line_start": 585,
+            "line_end": 588
+          },
+          {
+            "name": "application_flow",
+            "line_start": 590,
+            "line_end": 593
+          },
+          {
+            "name": "screen_flow",
+            "line_start": 595,
+            "line_end": 598
+          },
+          {
+            "name": "table_lineage",
+            "line_start": 600,
+            "line_end": 603
+          },
+          {
+            "name": "source_excerpt",
+            "line_start": 605,
+            "line_end": 608
+          },
+          {
+            "name": "document_excerpt",
+            "line_start": 610,
+            "line_end": 613
+          },
+          {
+            "name": "diagnose_error",
+            "line_start": 615,
+            "line_end": 618
+          },
+          {
+            "name": "sql_context",
+            "line_start": 620,
+            "line_end": 623
+          },
+          {
+            "name": "prepare_sql",
+            "line_start": 625,
+            "line_end": 628
+          },
+          {
+            "name": "validate_sql",
+            "line_start": 630,
+            "line_end": 633
+          },
+          {
+            "name": "search",
+            "line_start": 635,
+            "line_end": 678
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_application.py",
+        "imports": [
+          "asyncio",
+          "contextlib",
+          "copy",
+          "embedding",
+          "httpx",
+          "io",
+          "json",
+          "main",
+          "oracle_source",
+          "package_releases",
+          "postgres_source",
+          "pytest",
+          "sqlite3",
+          "starlette.testclient",
+          "storage",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "remote_data",
+            "line_start": 20,
+            "line_end": 37
+          },
+          {
+            "name": "app",
+            "line_start": 41,
+            "line_end": 75
+          },
+          {
+            "name": "save_profiles",
+            "line_start": 78,
+            "line_end": 99
+          },
+          {
+            "name": "test_database_batch_requires_explicit_schemas_and_keeps_previous_draft_on_failure",
+            "line_start": 102,
+            "line_end": 156
+          },
+          {
+            "name": "publish",
+            "line_start": 159,
+            "line_end": 164
+          },
+          {
+            "name": "mcp_call",
+            "line_start": 167,
+            "line_end": 178
+          },
+          {
+            "name": "test_oracle_package_is_available_over_the_mcp_http_transport",
+            "line_start": 181,
+            "line_end": 200
+          },
+          {
+            "name": "test_removed_object_leaves_catalog_after_successful_publication",
+            "line_start": 203,
+            "line_end": 214
+          },
+          {
+            "name": "test_rejected_republication_keeps_previous_package",
+            "line_start": 217,
+            "line_end": 234
+          },
+          {
+            "name": "test_publish_reuses_unchanged_embeddings",
+            "line_start": 236,
+            "line_end": 250
+          },
+          {
+            "name": "test_catalog_settings_publish_only_embeds_records_with_changed_terms",
+            "line_start": 253,
+            "line_end": 300
+          },
+          {
+            "name": "test_administration_and_mcp_use_different_access_credentials",
+            "line_start": 303,
+            "line_end": 314
+          },
+          {
+            "name": "enable_embedding",
+            "line_start": 316,
+            "line_end": 320
+          },
+          {
+            "name": "publish_scan",
+            "line_start": 323,
+            "line_end": 327
+          },
+          {
+            "name": "test_settings_offer_company_gateway_without_changing_saved_settings",
+            "line_start": 330,
+            "line_end": 335
+          },
+          {
+            "name": "test_browser_folder_upload_retains_relative_paths",
+            "line_start": 338,
+            "line_end": 359
+          },
+          {
+            "name": "test_folder_only_ddl_yields_oracle_metadata_and_file_evidence",
+            "line_start": 362,
+            "line_end": 389
+          },
+          {
+            "name": "test_ddl_zip_refresh_replaces_only_ddl_source",
+            "line_start": 392,
+            "line_end": 419
+          },
+          {
+            "name": "test_unpublished_sources_accumulate_and_rescan_replaces_its_kind",
+            "line_start": 422,
+            "line_end": 438
+          },
+          {
+            "name": "test_changing_oracle_keeps_unpublished_file_source",
+            "line_start": 441,
+            "line_end": 455
+          },
+          {
+            "name": "test_path_traversing_zip_is_rejected_without_replacing_draft",
+            "line_start": 458,
+            "line_end": 469
+          },
+          {
+            "name": "test_legacy_oracle_package_and_ddls_share_evidence",
+            "line_start": 470,
+            "line_end": 488
+          },
+          {
+            "name": "gateway",
+            "line_start": 49,
+            "line_end": 69
+          },
+          {
+            "name": "scan",
+            "line_start": 106,
+            "line_end": 115
+          },
+          {
+            "name": "archive",
+            "line_start": 396,
+            "line_end": 401
+          },
+          {
+            "name": "failing_scan",
+            "line_start": 146,
+            "line_end": 149
+          },
+          {
+            "name": "unavailable",
+            "line_start": 226,
+            "line_end": 227
+          },
+          {
+            "name": "no_new_embedding_needed",
+            "line_start": 243,
+            "line_end": 245
+          },
+          {
+            "name": "record",
+            "line_start": 265,
+            "line_end": 267
+          },
+          {
+            "name": "upload",
+            "line_start": 406,
+            "line_end": 409
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_backend.py",
+        "imports": [
+          "backend_source",
+          "catalog",
+          "embedding",
+          "io",
+          "report_source",
+          "starlette.testclient",
+          "storage",
+          "test_application",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "_backend_directory",
+            "line_start": 64,
+            "line_end": 70
+          },
+          {
+            "name": "test_backend_directory_exposes_original_report_and_application_flow",
+            "line_start": 73,
+            "line_end": 111
+          },
+          {
+            "name": "test_spring_procedure_wrapper_links_exact_subprogram_and_body",
+            "line_start": 114,
+            "line_end": 176
+          },
+          {
+            "name": "test_backend_zip_replaces_only_backend_source",
+            "line_start": 179,
+            "line_end": 200
+          },
+          {
+            "name": "test_overview_counts_java_files_and_unique_plsql_packages_in_current_and_legacy_catalogs",
+            "line_start": 203,
+            "line_end": 233
+          },
+          {
+            "name": "test_batch_bean_keeps_job_name_and_ordered_steps",
+            "line_start": 237,
+            "line_end": 253
+          },
+          {
+            "name": "test_batch_job_links_injected_flow_and_called_step",
+            "line_start": 256,
+            "line_end": 281
+          },
+          {
+            "name": "test_scheduled_batch_flow_resolves_callbacks_wiring_and_oracle_calls",
+            "line_start": 284,
+            "line_end": 381
+          },
+          {
+            "name": "test_reports_with_the_same_internal_name_remain_distinct_by_file",
+            "line_start": 384,
+            "line_end": 398
+          },
+          {
+            "name": "test_report_keeps_main_and_subdataset_original_queries_with_correct_anchors",
+            "line_start": 401,
+            "line_end": 425
+          },
+          {
+            "name": "test_report_compound_names_are_searchable_as_separate_words",
+            "line_start": 429,
+            "line_end": 434
+          },
+          {
+            "name": "test_report_heading_search_across_languages",
+            "line_start": 437,
+            "line_end": 474
+          },
+          {
+            "name": "flow",
+            "line_start": 364,
+            "line_end": 365
+          },
+          {
+            "name": "unavailable",
+            "line_start": 458,
+            "line_end": 460
+          },
+          {
+            "name": "search",
+            "line_start": 463,
+            "line_end": 464
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_batch_failure.py",
+        "imports": [
+          "pytest",
+          "starlette.testclient",
+          "test_application"
+        ],
+        "functions": [
+          {
+            "name": "test_batch_failure_from_active_package",
+            "line_start": 18,
+            "line_end": 68
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_business_rules.py",
+        "imports": [
+          "report_rules",
+          "starlette.testclient",
+          "test_application"
+        ],
+        "functions": [
+          {
+            "name": "test_report_branch_scope_and_java_handlers_from_published_package",
+            "line_start": 7,
+            "line_end": 46
+          },
+          {
+            "name": "test_join_case_and_unresolved_predicates_are_not_exclusions",
+            "line_start": 49,
+            "line_end": 63
+          },
+          {
+            "name": "test_nested_calendar_filter_tracks_only_the_supplied_source_row",
+            "line_start": 67,
+            "line_end": 103
+          },
+          {
+            "name": "test_disjunction_and_projection_do_not_exclude_an_outer_row",
+            "line_start": 106,
+            "line_end": 113
+          },
+          {
+            "name": "test_report_end_day_and_next_midnight_are_evaluated_per_branch",
+            "line_start": 117,
+            "line_end": 174
+          },
+          {
+            "name": "test_typed_date_bind_direction_and_unrelated_or_are_preserved",
+            "line_start": 178,
+            "line_end": 186
+          },
+          {
+            "name": "test_daily_group_key_has_source_and_distinguishes_numeric_truncation",
+            "line_start": 190,
+            "line_end": 201
+          },
+          {
+            "name": "branches",
+            "line_start": 86,
+            "line_end": 91
+          },
+          {
+            "name": "branches",
+            "line_start": 133,
+            "line_end": 138
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_documents.py",
+        "imports": [
+          "contextlib",
+          "docx",
+          "io",
+          "json",
+          "pypdf",
+          "pypdf.generic",
+          "sqlite3",
+          "starlette.testclient",
+          "storage",
+          "test_application",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "_documents",
+            "line_start": 21,
+            "line_end": 42
+          },
+          {
+            "name": "_call",
+            "line_start": 45,
+            "line_end": 46
+          },
+          {
+            "name": "test_directory_returns_word_paragraph_table_and_pdf_page",
+            "line_start": 49,
+            "line_end": 88
+          },
+          {
+            "name": "test_zip_replaces_documents_and_keeps_active_ddl",
+            "line_start": 91,
+            "line_end": 111
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_frontend.py",
+        "imports": [
+          "config",
+          "io",
+          "starlette.testclient",
+          "test_application",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "_directory",
+            "line_start": 101,
+            "line_end": 106
+          },
+          {
+            "name": "test_error_diagnosis_uses_published_code_and_correlates_exact_request_id",
+            "line_start": 109,
+            "line_end": 154
+          },
+          {
+            "name": "test_diagnosis_correlates_only_published_forwarding_routes",
+            "line_start": 157,
+            "line_end": 187
+          },
+          {
+            "name": "test_frontend_directory_exposes_screen_to_original_sql_over_mcp",
+            "line_start": 190,
+            "line_end": 218
+          },
+          {
+            "name": "test_screen_action_follows_its_own_confirmation_to_the_request",
+            "line_start": 221,
+            "line_end": 253
+          },
+          {
+            "name": "test_frontend_zip_replaces_only_frontend_and_exposes_unmatched_requests",
+            "line_start": 256,
+            "line_end": 284
+          },
+          {
+            "name": "test_same_route_stays_local_to_portal_and_relinks_when_backend_is_added",
+            "line_start": 287,
+            "line_end": 310
+          },
+          {
+            "name": "diagnose",
+            "line_start": 166,
+            "line_end": 169
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_odi.py",
+        "imports": [
+          "io",
+          "odi_source",
+          "starlette.testclient",
+          "test_application",
+          "xml.sax.saxutils",
+          "zipfile"
+        ],
+        "functions": [
+          {
+            "name": "_object",
+            "line_start": 15,
+            "line_end": 17
+          },
+          {
+            "name": "_xml",
+            "line_start": 20,
+            "line_end": 25
+          },
+          {
+            "name": "_publish_support",
+            "line_start": 64,
+            "line_end": 82
+          },
+          {
+            "name": "_flow",
+            "line_start": 85,
+            "line_end": 86
+          },
+          {
+            "name": "test_mcp_source_excerpt_reads_published_odi_fields_and_plsql",
+            "line_start": 89,
+            "line_end": 137
+          },
+          {
+            "name": "test_directory_links_odi_source_target_and_java_with_xml_line_evidence",
+            "line_start": 140,
+            "line_end": 161
+          },
+          {
+            "name": "test_package_and_procedure_exports_are_counted_without_table_mappings",
+            "line_start": 164,
+            "line_end": 184
+          },
+          {
+            "name": "test_zip_replaces_legacy_with_12c_and_preserves_other_sources",
+            "line_start": 187,
+            "line_end": 208
+          },
+          {
+            "name": "test_export_with_dtd_is_rejected",
+            "line_start": 211,
+            "line_end": 217
+          },
+          {
+            "name": "test_identical_schema_on_multiple_servers_requires_the_selected_binding",
+            "line_start": 220,
+            "line_end": 247
+          },
+          {
+            "name": "test_12c_keeps_an_intermediate_datastore_as_the_next_targets_source",
+            "line_start": 250,
+            "line_end": 265
+          },
+          {
+            "name": "excerpt",
+            "line_start": 117,
+            "line_end": 120
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_package_releases.py",
+        "imports": [
+          "json",
+          "main",
+          "pathlib",
+          "shutil",
+          "starlette.testclient",
+          "storage",
+          "subprocess",
+          "sys",
+          "test_application"
+        ],
+        "functions": [
+          {
+            "name": "run_cli",
+            "line_start": 18,
+            "line_end": 27
+          },
+          {
+            "name": "test_cli_deploy_and_rollback_switch_catalog_on_running_mcp",
+            "line_start": 30,
+            "line_end": 80
+          },
+          {
+            "name": "describe",
+            "line_start": 57,
+            "line_end": 58
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_pilot.py",
+        "imports": [
+          "catalog_settings",
+          "config",
+          "httpx",
+          "json",
+          "main",
+          "starlette.testclient",
+          "test_application",
+          "workspace"
+        ],
+        "functions": [
+          {
+            "name": "test_pilot_is_opt_in",
+            "line_start": 16,
+            "line_end": 18
+          },
+          {
+            "name": "test_server_and_pages_use_the_configured_project_name",
+            "line_start": 21,
+            "line_end": 36
+          },
+          {
+            "name": "test_pilot_applies_project_context_and_answer_preferences_when_mcp_is_connected",
+            "line_start": 39,
+            "line_end": 68
+          },
+          {
+            "name": "test_pilot_diagnosis_uses_max_effort_and_sends_only_structured_evidence",
+            "line_start": 71,
+            "line_end": 95
+          },
+          {
+            "name": "test_pilot_dispatches_real_mcp_tool_and_keeps_model_key_server_side",
+            "line_start": 98,
+            "line_end": 132
+          },
+          {
+            "name": "test_pilot_finishes_with_collected_evidence_when_tool_budget_is_exhausted",
+            "line_start": 135,
+            "line_end": 163
+          },
+          {
+            "name": "test_pilot_preserves_not_found_report_evidence_when_model_returns_empty",
+            "line_start": 166,
+            "line_end": 197
+          },
+          {
+            "name": "model",
+            "line_start": 51,
+            "line_end": 54
+          },
+          {
+            "name": "model",
+            "line_start": 72,
+            "line_end": 81
+          },
+          {
+            "name": "model",
+            "line_start": 101,
+            "line_end": 114
+          },
+          {
+            "name": "response",
+            "line_start": 136,
+            "line_end": 137
+          },
+          {
+            "name": "model",
+            "line_start": 139,
+            "line_end": 151
+          },
+          {
+            "name": "model",
+            "line_start": 174,
+            "line_end": 184
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_plsql_lineage.py",
+        "imports": [
+          "starlette.testclient",
+          "test_application"
+        ],
+        "functions": [
+          {
+            "name": "test_table_lineage_reports_only_the_matching_procedure_reads_and_writes",
+            "line_start": 7,
+            "line_end": 43
+          },
+          {
+            "name": "test_view_ddl_is_available_as_line_numbered_metadata",
+            "line_start": 46,
+            "line_end": 65
+          },
+          {
+            "name": "flow",
+            "line_start": 31,
+            "line_end": 34
+          }
+        ]
+      },
+      {
+        "path": "katalog-mcp/tests/test_sql_tools.py",
+        "imports": [
+          "starlette.testclient",
+          "test_application"
+        ],
+        "functions": [
+          {
+            "name": "_publish_test_catalog",
+            "line_start": 11,
+            "line_end": 20
+          },
+          {
+            "name": "_call",
+            "line_start": 23,
+            "line_end": 24
+          },
+          {
+            "name": "test_mcp_table_metadata_exposes_ordered_unique_index_keys",
+            "line_start": 27,
+            "line_end": 54
+          },
+          {
+            "name": "test_prepare_sql_uses_catalog_columns_foreign_key_and_named_binds",
+            "line_start": 57,
+            "line_end": 83
+          },
+          {
+            "name": "test_validate_sql_resolves_cte_and_rejects_invalid_or_non_select_statements",
+            "line_start": 86,
+            "line_end": 105
+          }
+        ]
+      }
+    ]
+  },
+  "odi": {
+    "file_bytes": 62801770,
+    "sha256": "d98cdf5c04092d8964e4ef3724d21f652599a32946dd34944457bda771d51195",
+    "root": "SunopsisExport",
+    "object_count": 41442,
+    "field_count": 676786,
+    "class_count": 54,
+    "class_counts": {
+      "SnpAgent": 1,
+      "SnpAllocAgent": 2,
+      "SnpCol": 4660,
+      "SnpConnect": 17,
+      "SnpContext": 3,
+      "SnpDataSet": 156,
+      "SnpDiagram": 304,
+      "SnpExpTxtHeader": 156,
+      "SnpFolder": 13,
+      "SnpGrpState": 3,
+      "SnpImportRep": 14,
+      "SnpJoin": 29,
+      "SnpJoinCol": 29,
+      "SnpKey": 41,
+      "SnpKeyCol": 63,
+      "SnpLagent": 1,
+      "SnpLineTrt": 875,
+      "SnpLineTrtUe": 168,
+      "SnpLschema": 32,
+      "SnpMImportRep": 14,
+      "SnpModFolder": 1,
+      "SnpModel": 22,
+      "SnpMorigTxt": 2,
+      "SnpMtxt": 18,
+      "SnpObjState": 113,
+      "SnpOrigTxt": 19,
+      "SnpPackage": 103,
+      "SnpPlanAgent": 11,
+      "SnpPop": 153,
+      "SnpPopClause": 305,
+      "SnpPopCol": 2851,
+      "SnpPopMapping": 2335,
+      "SnpProject": 2,
+      "SnpPschema": 32,
+      "SnpPschemaCont": 36,
+      "SnpReferencedObject": 16331,
+      "SnpScen": 119,
+      "SnpScenStep": 1044,
+      "SnpScenTask": 2963,
+      "SnpSeqScen": 14,
+      "SnpSequence": 11,
+      "SnpSourceTab": 295,
+      "SnpSrcSet": 120,
+      "SnpState2": 18,
+      "SnpStep": 1279,
+      "SnpSubModel": 22,
+      "SnpTable": 186,
+      "SnpTrt": 352,
+      "SnpTxtHeader": 5402,
+      "SnpUeOrig": 3,
+      "SnpUeUsed": 175,
+      "SnpUserExit": 156,
+      "SnpVar": 53,
+      "SnpVarScen": 315
+    },
+    "field_name_counts": {
+      "AgentName": 1,
+      "AgentName2": 1,
+      "AliasLength": 22,
+      "AlwaysExe": 875,
+      "ApplicationName": 1,
+      "Background": 304,
+      "BatchUpdateSize": 17,
+      "BegVersion": 24,
+      "Bytes": 4660,
+      "CatalogName": 32,
+      "CheckFlow": 4730,
+      "CheckNotNull": 2851,
+      "CheckStat": 4730,
+      "ClauseType": 305,
+      "Clean": 1279,
+      "CodMod": 22,
+      "CodSmod": 22,
+      "ColConnectId": 3838,
+      "ColContextCode": 3838,
+      "ColDecSep": 4660,
+      "ColEncKey": 2963,
+      "ColFormat": 4660,
+      "ColHeading": 4660,
+      "ColITxt": 875,
+      "ColIndCommit": 3838,
+      "ColIndEnc": 2963,
+      "ColIsolLevel": 3838,
+      "ColLschemaName": 3838,
+      "ColMandatory": 4660,
+      "ColName": 7511,
+      "ColNullIfErr": 4660,
+      "ColPlanComp": 3838,
+      "ColPrfTab": 32,
+      "ColTechIntName": 2963,
+      "ColTechno": 875,
+      "ColTxt": 2963,
+      "CommitWork": 153,
+      "ConName": 17,
+      "ConfPassw": 3,
+      "ConnectType": 17,
+      "ConsType": 41,
+      "ContextCode": 2632,
+      "ContextName": 3,
+      "CreateJournal": 1279,
+      "CreateSubcriber": 1279,
+      "DbSeqName": 25,
+      "DefActionGrp": 22,
+      "DefConPschema": 32,
+      "DefConnectId": 3838,
+      "DefCont": 3,
+      "DefContextCode": 3838,
+      "DefDate": 368,
+      "DefEncKey": 2963,
+      "DefITxt": 875,
+      "DefIndCommit": 3838,
+      "DefIndEnc": 2963,
+      "DefIsolLevel": 3838,
+      "DefLschemaName": 3838,
+      "DefN": 368,
+      "DefPlanComp": 3838,
+      "DefTechIntName": 2963,
+      "DefTechno": 875,
+      "DefTxt": 2963,
+      "DefV": 368,
+      "DefValue": 4660,
+      "Defer": 29,
+      "DelRule": 29,
+      "DeleteErrors": 1279,
+      "Description": 16331,
+      "DiagExt": 304,
+      "DiagName": 304,
+      "DistinctRows": 153,
+      "DropJournal": 1279,
+      "DropSubscriber": 1279,
+      "DsName": 156,
+      "DsOperator": 156,
+      "DsOrder": 156,
+      "DservName": 17,
+      "Enc": 5420,
+      "EncKey": 5420,
+      "ErrPrfTab": 32,
+      "ExeChannel": 2963,
+      "ExeDb": 5491,
+      "ExtName": 32,
+      "ExtVersion": 7555,
+      "ExtendJrn": 1279,
+      "FContextCode": 1044,
+      "FetchArrayServ": 17,
+      "FileDecSep": 186,
+      "FileEncField": 186,
+      "FileFirstRow": 186,
+      "FileFormat": 186,
+      "FilePos": 4660,
+      "FileSepField": 186,
+      "FileSepRow": 186,
+      "FirstDate": 11913,
+      "FirstUser": 11913,
+      "FkName": 29,
+      "FkType": 204,
+      "FolderName": 13,
+      "FullTxt": 18,
+      "GrpOrderDisp": 3,
+      "GrpStateCode": 3,
+      "GrpStateName": 3,
+      "HeightVal": 1999,
+      "HostName": 1,
+      "HostPort": 1,
+      "IAgent": 3,
+      "ICol": 7574,
+      "IColFk": 29,
+      "IColPk": 29,
+      "IConnect": 49,
+      "IContext": 41,
+      "IDataSet": 3515,
+      "IDefFolder": 22,
+      "IDiagram": 304,
+      "IEss": 1,
+      "IFolder": 621,
+      "IGrpState": 21,
+      "IHost": 17,
+      "IInstance": 288,
+      "IJoin": 58,
+      "IKey": 104,
+      "ILagent": 3,
+      "ILschema": 68,
+      "IMod": 2261,
+      "IModFolder": 23,
+      "IObjState": 113,
+      "IObject": 16444,
+      "IPackage": 1805,
+      "IPartition": 448,
+      "IPlanAgent": 11,
+      "IPop": 5582,
+      "IPopClause": 305,
+      "IPopCol": 5186,
+      "IPopSub": 295,
+      "IProject": 434,
+      "IPschema": 68,
+      "IScBasePackage": 103,
+      "IScBasePop": 153,
+      "IScBaseTable": 186,
+      "IScBaseTrt": 352,
+      "IScOrigPackage": 103,
+      "IScOrigPop": 153,
+      "IScOrigTable": 186,
+      "IScOrigTrt": 352,
+      "IScPackage": 103,
+      "IScPop": 1432,
+      "IScPopSub": 295,
+      "IScTable": 1913,
+      "IScTablePk": 29,
+      "IScTrt": 1631,
+      "IScenFolder": 119,
+      "ISmod": 1605,
+      "ISmodParent": 22,
+      "ISourceTab": 5481,
+      "ISrcCol": 4660,
+      "ISrcSet": 5906,
+      "IState": 739,
+      "IStep": 1279,
+      "ISubModel": 186,
+      "ITable": 6614,
+      "ITable1": 305,
+      "ITable2": 305,
+      "ITableFk": 29,
+      "ITablePk": 29,
+      "ITechno": 49,
+      "ITrt": 2949,
+      "ITrtKcm": 175,
+      "ITrtKdm": 22,
+      "ITrtKim": 153,
+      "ITrtKjm": 22,
+      "ITrtKlm": 273,
+      "ITrtSkm": 22,
+      "ITxt": 5576,
+      "ITxtAction": 1279,
+      "ITxtColDesc": 4660,
+      "ITxtComplex": 29,
+      "ITxtDefT": 315,
+      "ITxtDesc": 491,
+      "ITxtDescription": 1,
+      "ITxtDiagDesc": 304,
+      "ITxtJavaUrl": 17,
+      "ITxtJndiUrl": 17,
+      "ITxtMap": 5186,
+      "ITxtMapTxt": 2851,
+      "ITxtMemo": 113,
+      "ITxtMod": 22,
+      "ITxtOrig": 5441,
+      "ITxtPack": 103,
+      "ITxtPopLib": 153,
+      "ITxtScen": 119,
+      "ITxtSpcWhere": 11,
+      "ITxtSql": 305,
+      "ITxtSubscribers": 1279,
+      "ITxtTrtTxt": 352,
+      "ITxtUeHelp": 156,
+      "ITxtValue": 331,
+      "ITxtVar": 368,
+      "ITxtVarIn": 53,
+      "ITxtVarValTxt": 53,
+      "ITxtVarValue": 2323,
+      "ITxtWsBaseUrl": 17,
+      "ITxtWsdl": 186,
+      "ITxtXmiData": 304,
+      "IUeOrig": 178,
+      "IUserExit": 499,
+      "IVar": 1451,
+      "IconRes": 18,
+      "IdxPrfTab": 32,
+      "ImageableHeight": 304,
+      "ImageableWidth": 304,
+      "ImageableX": 304,
+      "ImageableY": 304,
+      "InUse": 18,
+      "Incr": 25,
+      "IndActive": 70,
+      "IndAutoIncrement": 3,
+      "IndChange": 7687,
+      "IndDb": 41,
+      "IndEnable": 3156,
+      "IndErr": 3838,
+      "IndErrDel": 186,
+      "IndEvoJdbc": 22,
+      "IndFilePosAuto": 186,
+      "IndIn": 4660,
+      "IndIns": 2851,
+      "IndInternal": 3,
+      "IndJndi": 17,
+      "IndJobType": 11,
+      "IndJrn": 481,
+      "IndJrnMethod": 374,
+      "IndKeyUpd": 2851,
+      "IndLogFinalCmd": 3838,
+      "IndLogMethod": 6161,
+      "IndLogNb": 3838,
+      "IndLookup": 600,
+      "IndMultiStates": 3,
+      "IndOut": 4660,
+      "IndOuter1": 305,
+      "IndOuter2": 305,
+      "IndPromptParam": 119,
+      "IndResident": 11,
+      "IndSelectLk": 295,
+      "IndShow": 186,
+      "IndStd": 25,
+      "IndStore": 368,
+      "IndSubAsDrvd": 295,
+      "IndSuppSetBased": 352,
+      "IndUd1": 2851,
+      "IndUd10": 2851,
+      "IndUd2": 2851,
+      "IndUd3": 2851,
+      "IndUd4": 2851,
+      "IndUd5": 2851,
+      "IndUd6": 2851,
+      "IndUd7": 2851,
+      "IndUd8": 2851,
+      "IndUd9": 2851,
+      "IndUpd": 2851,
+      "IndWorkTarg": 153,
+      "IndWrite": 4660,
+      "IndWs": 186,
+      "IndWsInsert": 4660,
+      "IndWsSelect": 4660,
+      "IndWsUpdate": 4660,
+      "IndexTypeCode1": 305,
+      "IndexTypeCode2": 305,
+      "InfoDate": 113,
+      "InfoNum": 113,
+      "InfoText": 113,
+      "IntPrfTab": 32,
+      "IntVersion": 7283,
+      "JavaDriver": 17,
+      "JndiAuthent": 17,
+      "JndiFactory": 17,
+      "JndiProto": 17,
+      "JndiPwd": 17,
+      "JndiRessource": 17,
+      "JndiUser": 17,
+      "JoinType": 305,
+      "JrnOrder": 186,
+      "JrnPrfTab": 32,
+      "JrnPrfTrg": 32,
+      "JrnPrfVie": 32,
+      "KcmAk": 875,
+      "KcmCond": 875,
+      "KcmErrDel": 875,
+      "KcmJoin": 875,
+      "KcmNull": 875,
+      "KcmPk": 875,
+      "KeyName": 194,
+      "KimDrvdSel": 875,
+      "KimIdx": 875,
+      "KimJrn": 875,
+      "KimJrnPop": 875,
+      "KimMultiDserver": 352,
+      "KjmCreate": 875,
+      "KjmDrop": 875,
+      "KjmExtend": 875,
+      "KjmLock": 875,
+      "KjmPurge": 875,
+      "KjmSetInstall": 875,
+      "KjmSetUninstall": 875,
+      "KjmSubscribe": 875,
+      "KjmTableOrder": 875,
+      "KjmUnlock": 875,
+      "KjmUnsubscribe": 875,
+      "KlmAfterInt": 875,
+      "KlmIdx": 875,
+      "KlmJrn": 875,
+      "KmDefault": 352,
+      "KmSrcTechno": 352,
+      "KmTechno": 352,
+      "KmVersion": 352,
+      "KoExit": 2323,
+      "KoExitCode": 2323,
+      "KoNextStep": 2323,
+      "KoRetry": 2323,
+      "KoRetryInterv": 2323,
+      "KxmUsed": 875,
+      "LChecksum": 352,
+      "LCode": 352,
+      "LagentName": 34,
+      "LastDate": 12026,
+      "LastUser": 12026,
+      "LocObjPattern": 32,
+      "LocSeqPattern": 32,
+      "LockJrn": 1279,
+      "LogLevDet": 3838,
+      "LogLevel": 11,
+      "Longc": 7511,
+      "LschemaName": 1624,
+      "MaxErr": 1197,
+      "MaxErrPrct": 1197,
+      "MaxThread": 1,
+      "ModCod": 1279,
+      "ModCode": 1492,
+      "ModFolderName": 1,
+      "ModName": 22,
+      "Nno": 5286,
+      "ObjectAKasString": 16331,
+      "ObjectPKasString": 16331,
+      "OkExit": 2323,
+      "OkExitCode": 2323,
+      "OkNextStep": 2323,
+      "OlapType": 186,
+      "OnConApplyCond": 17,
+      "OnConCmd": 17,
+      "OnConIndCommit": 17,
+      "OnConIndErr": 17,
+      "OnConLogLevel": 17,
+      "OnDcnApplyCond": 17,
+      "OnDcnCmd": 17,
+      "OnDcnIndCommit": 17,
+      "OnDcnIndErr": 17,
+      "OnDcnLogLevel": 17,
+      "OptCtxCode": 153,
+      "OrdClause": 305,
+      "OrdFolder": 621,
+      "OrdTrt": 4006,
+      "Orientation": 304,
+      "OrigName": 3,
+      "OrigineName": 21,
+      "PackName": 103,
+      "PaperHeight": 304,
+      "PaperWidth": 304,
+      "ParIFolder": 13,
+      "ParIModFolder": 1,
+      "PartPattern": 32,
+      "PartitionMeth": 186,
+      "Pass": 17,
+      "PkCatalog": 29,
+      "PkColName": 29,
+      "PkIMod": 29,
+      "PkSchema": 29,
+      "PkTableAlias": 29,
+      "PkTableName": 29,
+      "PopName": 153,
+      "Pos": 7603,
+      "PosX": 1999,
+      "PosY": 1999,
+      "Position": 156,
+      "ProjectCode": 2,
+      "ProjectName": 2,
+      "Protocol": 1,
+      "PrvVersion": 24,
+      "PurgeJrn": 1279,
+      "RCount": 186,
+      "RCycleUnit": 11,
+      "RDeadline": 11,
+      "RDeadlineUnit": 11,
+      "RDurCycle": 11,
+      "RDurInterval": 11,
+      "RIntervalUnit": 11,
+      "RTime": 11,
+      "RTimeError": 11,
+      "RecCodeList": 4660,
+      "RecurseSubmod": 1279,
+      "ReleaseTag": 35,
+      "RemObjPattern": 32,
+      "RemSeqPattern": 32,
+      "RepShortId": 28,
+      "RepTimestamp": 28,
+      "ResName": 1230,
+      "RevAliasLtrim": 22,
+      "RevApplyPattern": 22,
+      "RevContext": 22,
+      "RevInsert": 22,
+      "RevObjPatt": 22,
+      "RevObjType": 22,
+      "RevPatternOrder": 22,
+      "RevType": 22,
+      "RevUpdate": 22,
+      "SBeginDate": 11,
+      "SBeginHour": 11,
+      "SDay": 11,
+      "SEndDate": 11,
+      "SEndHour": 11,
+      "SExDaysMonth": 11,
+      "SExDaysWeek": 11,
+      "SHour": 11,
+      "SMinute": 11,
+      "SMonth": 11,
+      "SMonthDay": 11,
+      "SSecond": 11,
+      "SType": 11,
+      "SWeekDay": 11,
+      "SWeekDayRank": 11,
+      "SYear": 11,
+      "Scalec": 7511,
+      "Scaling": 304,
+      "ScdColType": 4660,
+      "ScenName": 130,
+      "ScenNo": 4455,
+      "ScenTaskNo": 2963,
+      "ScenVersion": 130,
+      "SchedCleanupHh": 1,
+      "SchedCleanupMm": 1,
+      "SchemaName": 32,
+      "SeqId": 11,
+      "SeqName": 25,
+      "SeqType": 11,
+      "SetInstallJrn": 1279,
+      "SetUninstallJrn": 1279,
+      "ShortValue": 331,
+      "ShowDesc": 18,
+      "SmodCod": 1279,
+      "SmodName": 22,
+      "SmodType": 22,
+      "SnpsCol": 24,
+      "SnpsTable": 24,
+      "SourceDt": 7511,
+      "SpcCol": 25,
+      "SpcTab": 25,
+      "SpcWhere": 25,
+      "SpcWhereTxt": 14,
+      "SqlIndGrp": 5402,
+      "SqlName": 875,
+      "SrcSetName": 120,
+      "SrcTabAlias": 295,
+      "StatPlan": 11,
+      "StateCode": 18,
+      "StateDatatype": 18,
+      "StateName": 18,
+      "StateOrder": 18,
+      "StdMax": 25,
+      "StdPos": 11,
+      "StepName": 2323,
+      "StepType": 2323,
+      "SubPartPattern": 32,
+      "SubPartitionMeth": 186,
+      "TabOrd": 295,
+      "TableAlias": 186,
+      "TableName": 2957,
+      "TableNamePattern": 22,
+      "TableType": 186,
+      "TargCtxCod": 153,
+      "TaskName1": 2963,
+      "TaskName2": 2963,
+      "TaskName3": 2963,
+      "TaskType": 2963,
+      "TechIntName": 22,
+      "TreeDisplay": 3,
+      "TrtName": 352,
+      "TrtType": 352,
+      "Txt": 5576,
+      "UeName": 156,
+      "UeSdesc": 156,
+      "UeType": 156,
+      "UnlockJrn": 1279,
+      "UpdRule": 29,
+      "UserName": 28,
+      "VLastDate": 829,
+      "VarDatatype": 368,
+      "VarIncr": 2323,
+      "VarLongValue": 1359,
+      "VarName": 1412,
+      "VarOp": 2323,
+      "VarParam": 315,
+      "VarParamOrder": 315,
+      "VarType": 53,
+      "WcatalogName": 32,
+      "WidthVal": 1999,
+      "WsDataSource": 22,
+      "WsDeployMode": 17,
+      "WsEntityName": 186,
+      "WsJavaPackage": 22,
+      "WsLschemaName": 22,
+      "WsName": 208,
+      "WsNameSpace": 22,
+      "WschemaName": 32,
+      "Wstage": 153
+    },
+    "retained_id_value_kinds": {
+      "positive": 62635,
+      "null_empty_or_noninteger": 22492,
+      "zero": 962
+    },
+    "primary_key_checks": {
+      "SnpProject": {
+        "key_fields": [
+          "IProject"
+        ],
+        "rows": 2,
+        "keys_present": 2,
+        "distinct_keys": 2,
+        "duplicate_rows": 0
+      },
+      "SnpFolder": {
+        "key_fields": [
+          "IFolder"
+        ],
+        "rows": 13,
+        "keys_present": 13,
+        "distinct_keys": 13,
+        "duplicate_rows": 0
+      },
+      "SnpModel": {
+        "key_fields": [
+          "IMod"
+        ],
+        "rows": 22,
+        "keys_present": 22,
+        "distinct_keys": 22,
+        "duplicate_rows": 0
+      },
+      "SnpSubModel": {
+        "key_fields": [
+          "ISmod"
+        ],
+        "rows": 22,
+        "keys_present": 22,
+        "distinct_keys": 22,
+        "duplicate_rows": 0
+      },
+      "SnpTable": {
+        "key_fields": [
+          "ITable"
+        ],
+        "rows": 186,
+        "keys_present": 186,
+        "distinct_keys": 186,
+        "duplicate_rows": 0
+      },
+      "SnpCol": {
+        "key_fields": [
+          "ICol"
+        ],
+        "rows": 4660,
+        "keys_present": 4660,
+        "distinct_keys": 4660,
+        "duplicate_rows": 0
+      },
+      "SnpKey": {
+        "key_fields": [
+          "IKey"
+        ],
+        "rows": 41,
+        "keys_present": 41,
+        "distinct_keys": 41,
+        "duplicate_rows": 0
+      },
+      "SnpJoin": {
+        "key_fields": [
+          "IJoin"
+        ],
+        "rows": 29,
+        "keys_present": 29,
+        "distinct_keys": 29,
+        "duplicate_rows": 0
+      },
+      "SnpPop": {
+        "key_fields": [
+          "IPop"
+        ],
+        "rows": 153,
+        "keys_present": 153,
+        "distinct_keys": 153,
+        "duplicate_rows": 0
+      },
+      "SnpDataSet": {
+        "key_fields": [
+          "IDataSet"
+        ],
+        "rows": 156,
+        "keys_present": 156,
+        "distinct_keys": 156,
+        "duplicate_rows": 0
+      },
+      "SnpSrcSet": {
+        "key_fields": [
+          "ISrcSet"
+        ],
+        "rows": 120,
+        "keys_present": 120,
+        "distinct_keys": 120,
+        "duplicate_rows": 0
+      },
+      "SnpSourceTab": {
+        "key_fields": [
+          "ISourceTab"
+        ],
+        "rows": 295,
+        "keys_present": 295,
+        "distinct_keys": 295,
+        "duplicate_rows": 0
+      },
+      "SnpPopCol": {
+        "key_fields": [
+          "IPopCol"
+        ],
+        "rows": 2851,
+        "keys_present": 2851,
+        "distinct_keys": 2851,
+        "duplicate_rows": 0
+      },
+      "SnpPopMapping": {
+        "key_fields": [
+          "IPopCol",
+          "IDataSet"
+        ],
+        "rows": 2335,
+        "keys_present": 2335,
+        "distinct_keys": 2335,
+        "duplicate_rows": 0
+      },
+      "SnpPopClause": {
+        "key_fields": [
+          "IPopClause"
+        ],
+        "rows": 305,
+        "keys_present": 305,
+        "distinct_keys": 305,
+        "duplicate_rows": 0
+      },
+      "SnpPackage": {
+        "key_fields": [
+          "IPackage"
+        ],
+        "rows": 103,
+        "keys_present": 103,
+        "distinct_keys": 103,
+        "duplicate_rows": 0
+      },
+      "SnpStep": {
+        "key_fields": [
+          "IStep"
+        ],
+        "rows": 1279,
+        "keys_present": 1279,
+        "distinct_keys": 1279,
+        "duplicate_rows": 0
+      },
+      "SnpTrt": {
+        "key_fields": [
+          "ITrt"
+        ],
+        "rows": 352,
+        "keys_present": 352,
+        "distinct_keys": 352,
+        "duplicate_rows": 0
+      },
+      "SnpScen": {
+        "key_fields": [
+          "ScenNo"
+        ],
+        "rows": 119,
+        "keys_present": 119,
+        "distinct_keys": 119,
+        "duplicate_rows": 0
+      },
+      "SnpScenStep": {
+        "key_fields": [
+          "ScenNo",
+          "Nno"
+        ],
+        "rows": 1044,
+        "keys_present": 1044,
+        "distinct_keys": 1044,
+        "duplicate_rows": 0
+      },
+      "SnpScenTask": {
+        "key_fields": [
+          "ScenNo",
+          "Nno",
+          "ScenTaskNo"
+        ],
+        "rows": 2963,
+        "keys_present": 2963,
+        "distinct_keys": 2963,
+        "duplicate_rows": 0
+      },
+      "SnpTxtHeader": {
+        "key_fields": [
+          "ITxt"
+        ],
+        "rows": 5402,
+        "keys_present": 5402,
+        "distinct_keys": 5402,
+        "duplicate_rows": 0
+      },
+      "SnpExpTxtHeader": {
+        "key_fields": [
+          "ITxt"
+        ],
+        "rows": 156,
+        "keys_present": 156,
+        "distinct_keys": 156,
+        "duplicate_rows": 0
+      },
+      "SnpConnect": {
+        "key_fields": [
+          "IConnect"
+        ],
+        "rows": 17,
+        "keys_present": 17,
+        "distinct_keys": 17,
+        "duplicate_rows": 0
+      },
+      "SnpLschema": {
+        "key_fields": [
+          "ILschema"
+        ],
+        "rows": 32,
+        "keys_present": 32,
+        "distinct_keys": 32,
+        "duplicate_rows": 0
+      },
+      "SnpPschema": {
+        "key_fields": [
+          "IPschema"
+        ],
+        "rows": 32,
+        "keys_present": 32,
+        "distinct_keys": 32,
+        "duplicate_rows": 0
+      },
+      "SnpContext": {
+        "key_fields": [
+          "IContext"
+        ],
+        "rows": 3,
+        "keys_present": 3,
+        "distinct_keys": 3,
+        "duplicate_rows": 0
+      }
+    },
+    "reference_checks": [
+      {
+        "rule": "SnpCol.ITable -> SnpTable.ITable",
+        "source_rows": 4660,
+        "resolved_unique": 4660,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpTable.IMod -> SnpModel.IMod",
+        "source_rows": 186,
+        "resolved_unique": 186,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpKeyCol.IKey -> SnpKey.IKey",
+        "source_rows": 63,
+        "resolved_unique": 63,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpKeyCol.ICol -> SnpCol.ICol",
+        "source_rows": 63,
+        "resolved_unique": 63,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpJoin.ITableFk -> SnpTable.ITable",
+        "source_rows": 29,
+        "resolved_unique": 29,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpJoin.ITablePk -> SnpTable.ITable",
+        "source_rows": 29,
+        "resolved_unique": 12,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 17
+      },
+      {
+        "rule": "SnpJoinCol.IColFk -> SnpCol.ICol",
+        "source_rows": 29,
+        "resolved_unique": 29,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpJoinCol.IColPk -> SnpCol.ICol",
+        "source_rows": 29,
+        "resolved_unique": 11,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 18
+      },
+      {
+        "rule": "SnpPop.ITable -> SnpTable.ITable",
+        "source_rows": 153,
+        "resolved_unique": 153,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpDataSet.IPop -> SnpPop.IPop",
+        "source_rows": 156,
+        "resolved_unique": 156,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpSrcSet.IPop -> SnpPop.IPop",
+        "source_rows": 120,
+        "resolved_unique": 0,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 120
+      },
+      {
+        "rule": "SnpSrcSet.IDataSet -> SnpDataSet.IDataSet",
+        "source_rows": 120,
+        "resolved_unique": 120,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpSourceTab.IPop -> SnpPop.IPop",
+        "source_rows": 295,
+        "resolved_unique": 0,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 295
+      },
+      {
+        "rule": "SnpSourceTab.ITable -> SnpTable.ITable",
+        "source_rows": 295,
+        "resolved_unique": 295,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpSourceTab.IDataSet -> SnpDataSet.IDataSet",
+        "source_rows": 295,
+        "resolved_unique": 295,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpSourceTab.IPopSub -> SnpPop.IPop",
+        "source_rows": 295,
+        "resolved_unique": 0,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 295
+      },
+      {
+        "rule": "SnpPopCol.IPop -> SnpPop.IPop",
+        "source_rows": 2851,
+        "resolved_unique": 2851,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPopCol.ICol -> SnpCol.ICol",
+        "source_rows": 2851,
+        "resolved_unique": 2851,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPopCol.ITxtMap -> SnpTxtHeader.ITxt",
+        "source_rows": 2851,
+        "resolved_unique": 540,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 2311
+      },
+      {
+        "rule": "SnpPopMapping.IPopCol -> SnpPopCol.IPopCol",
+        "source_rows": 2335,
+        "resolved_unique": 2335,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPopMapping.IDataSet -> SnpDataSet.IDataSet",
+        "source_rows": 2335,
+        "resolved_unique": 2335,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPopMapping.ISourceTab -> SnpSourceTab.ISourceTab",
+        "source_rows": 2335,
+        "resolved_unique": 1675,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 660
+      },
+      {
+        "rule": "SnpPopMapping.ITxtMap -> SnpTxtHeader.ITxt",
+        "source_rows": 2335,
+        "resolved_unique": 2335,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPopClause.IPop -> SnpPop.IPop",
+        "source_rows": 305,
+        "resolved_unique": 0,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 305
+      },
+      {
+        "rule": "SnpPopClause.ITxtSql -> SnpTxtHeader.ITxt",
+        "source_rows": 305,
+        "resolved_unique": 305,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpStep.IPackage -> SnpPackage.IPackage",
+        "source_rows": 1279,
+        "resolved_unique": 1279,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpStep.IPop -> SnpPop.IPop",
+        "source_rows": 1279,
+        "resolved_unique": 274,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 1005
+      },
+      {
+        "rule": "SnpStep.ITrt -> SnpTrt.ITrt",
+        "source_rows": 1279,
+        "resolved_unique": 414,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 865
+      },
+      {
+        "rule": "SnpScen.IPackage -> SnpPackage.IPackage",
+        "source_rows": 119,
+        "resolved_unique": 73,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 46
+      },
+      {
+        "rule": "SnpScen.IPop -> SnpPop.IPop",
+        "source_rows": 119,
+        "resolved_unique": 4,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 115
+      },
+      {
+        "rule": "SnpScenStep.ScenNo -> SnpScen.ScenNo",
+        "source_rows": 1044,
+        "resolved_unique": 1044,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpScenTask.ScenNo -> SnpScen.ScenNo",
+        "source_rows": 2963,
+        "resolved_unique": 2963,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpLineTrt.ITrt -> SnpTrt.ITrt",
+        "source_rows": 875,
+        "resolved_unique": 875,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpLineTrt.ColITxt -> SnpTxtHeader.ITxt",
+        "source_rows": 875,
+        "resolved_unique": 151,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 724
+      },
+      {
+        "rule": "SnpLineTrt.DefITxt -> SnpTxtHeader.ITxt",
+        "source_rows": 875,
+        "resolved_unique": 846,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 29
+      },
+      {
+        "rule": "SnpPschemaCont.IContext -> SnpContext.IContext",
+        "source_rows": 36,
+        "resolved_unique": 36,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPschemaCont.ILschema -> SnpLschema.ILschema",
+        "source_rows": 36,
+        "resolved_unique": 36,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      },
+      {
+        "rule": "SnpPschemaCont.IPschema -> SnpPschema.IPschema",
+        "source_rows": 36,
+        "resolved_unique": 36,
+        "unresolved": 0,
+        "ambiguous": 0,
+        "absent_or_nonpositive": 0
+      }
+    ],
+    "control_flow_candidate_key_checks": [
+      {
+        "source_class": "SnpStep",
+        "field": "OkNextStep",
+        "parent_field": "IPackage",
+        "id_field": "IStep",
+        "positive_values": 1057,
+        "matches_parent_nno": 0,
+        "matches_parent_id": 1057,
+        "absent_or_nonpositive": 222
+      },
+      {
+        "source_class": "SnpStep",
+        "field": "KoNextStep",
+        "parent_field": "IPackage",
+        "id_field": "IStep",
+        "absent_or_nonpositive": 963,
+        "positive_values": 316,
+        "matches_parent_nno": 0,
+        "matches_parent_id": 316
+      },
+      {
+        "source_class": "SnpScenStep",
+        "field": "OkNextStep",
+        "parent_field": "ScenNo",
+        "id_field": "Nno",
+        "absent_or_nonpositive": 220,
+        "positive_values": 824,
+        "matches_parent_nno": 824,
+        "matches_parent_id": 824
+      },
+      {
+        "source_class": "SnpScenStep",
+        "field": "KoNextStep",
+        "parent_field": "ScenNo",
+        "id_field": "Nno",
+        "absent_or_nonpositive": 847,
+        "positive_values": 197,
+        "matches_parent_nno": 197,
+        "matches_parent_id": 197
+      }
+    ],
+    "contextual_reference_checks": [
+      {
+        "rule": "SnpSourceTab.IDataSet -> SnpDataSet.IPop -> SnpPop",
+        "rows": 295,
+        "resolved_chain": 295
+      },
+      {
+        "rule": "SnpSrcSet.IDataSet -> SnpDataSet.IPop -> SnpPop",
+        "rows": 120,
+        "resolved_chain": 120
+      },
+      {
+        "rule": "SnpPopClause.IDataSet -> SnpDataSet.IPop -> SnpPop",
+        "rows": 305,
+        "resolved_chain": 305
+      },
+      {
+        "rule": "SnpPopCol.ICol owning table equals SnpPop target table",
+        "rows": 2851,
+        "matching_parent": 2851
+      },
+      {
+        "rule": "SnpPopMapping target column and dataset have same SnpPop",
+        "rows": 2335,
+        "matching_parent": 2335
+      }
+    ],
+    "interpretation": "Only integer reference consistency checked inside this XML. Resolution is not deployed-state, executed-flow, physical-binding, or column-lineage proof.",
+    "sensitive_values_emitted": false
+  },
+  "scope_limits": [
+    "Archive contents do not prove Git commit or production deployment.",
+    "Path classification is a preparation heuristic, not a final allowlist.",
+    "Lexical signals can include comments and tests; no AST-level relation claim.",
+    "No real model or embedding endpoint was called.",
+    "All XML text/credential/host/user values omitted from report."
+  ]
+}

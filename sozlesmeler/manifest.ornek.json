@@ -1,0 +1,98 @@
+{
+  "format_version": "1.0.0",
+  "package_id": "example-gpu-20261212-001",
+  "project_id": "gpu",
+  "built_at": "2026-12-12T00:00:00Z",
+  "source_snapshot": {
+    "snapshot_id": "example-snapshot-gpu-001",
+    "production_status": "unverified",
+    "items": [
+      {
+        "source_key": "example-gpu-repository",
+        "kind": "git",
+        "revision": "SYNTHETIC_REVISION_NOT_A_REAL_COMMIT",
+        "content_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "component_id": "gpu_core",
+        "deployment_marker": null
+      },
+      {
+        "source_key": "example-gpu-partner",
+        "kind": "git",
+        "revision": "SYNTHETIC_PARTNER_REVISION",
+        "content_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "component_id": "partner",
+        "deployment_marker": null
+      }
+    ]
+  },
+  "compatibility": {
+    "knowledge_schema_version": 1,
+    "mcp_protocol_baseline": "2025-11-25",
+    "runtime_contract_version": "1.0.0",
+    "activation_allowed": false,
+    "application_release_id": null
+  },
+  "artifacts": {
+    "knowledge": {
+      "path": "knowledge.sqlite",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "bytes": 4096
+    },
+    "sbom": null
+  },
+  "coverage": {
+    "policy_id": "example-coverage-v1",
+    "blocking_issue_count": 1,
+    "unresolved_count": 0,
+    "expected_source_keys": [
+      "example-gpu-repository",
+      "example-gpu-partner"
+    ],
+    "known_limitations": [
+      "SCHEMA_EXAMPLE_ONLY: Kimlikler, revizyonlar, boyut ve hash değerleri sentetiktir; gerçek knowledge.sqlite dosyasını doğrulamaz.",
+      "CURRENT_PRODUCTION_NOT_VERIFIED: Dağıtım kaydı sağlanmadığı için etkinleştirilemez."
+    ]
+  },
+  "security": {
+    "policy_version": "scope-policy-v1",
+    "redaction_version": "redaction-v1",
+    "visibility_policies": [
+      {
+        "id": "internal",
+        "requires_all": [
+          "catalog:read"
+        ]
+      },
+      {
+        "id": "source_restricted",
+        "requires_all": [
+          "catalog:read",
+          "catalog:source.read"
+        ]
+      }
+    ],
+    "attestation": {
+      "mode": "unsigned",
+      "key_id": null
+    }
+  },
+  "provenance": {
+    "compiler_version": "PREIMPLEMENTATION_EXAMPLE",
+    "parser_set_version": "parser-contract-v1",
+    "prompt_version": "none",
+    "model_profile": {
+      "embedding": {
+        "enabled": false,
+        "provider": null,
+        "model_id": null,
+        "model_revision": null,
+        "dimensions": null,
+        "normalization": null,
+        "preprocessing_version": null
+      },
+      "reasoning_model_id": null,
+      "reasoning_model_revision": null
+    },
+    "source_manifest_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  }
+}

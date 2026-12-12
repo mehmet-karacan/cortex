@@ -1,0 +1,71 @@
+# Karar Kaydı
+
+## Kararların Dayanağı
+
+Kullanıcının kapsam kararı, incelenen kodun mevcut davranışı ve bu hazırlıkta seçilen tasarım farklı dayanaklardır. Aşağıdaki teknik seçimler geliştirmeyi başlatmak için belirlenmiştir; uygulandığı veya kurumca onaylandığı iddia edilmez. Mevcut örnek projeler üzerinde değişiklik yapılmamıştır.
+
+| Karar | Seçim | Dayanak Ve Gerekçe |
+|---|---|---|
+| D01 | Ürün adı Cortex, repo önerisi cortex | Kullanıcının isim tercihini kabul etmesi; gerçek yeni repo henüz açılmadı |
+| D02 | Yönetim/derleyici ile MCP runtime ayrılır | Kullanıcı MCP'yi küçük bilgi katmanı istedi; örnek katalog uygulamasının aynı süreçteki yapısı taşınmaz |
+| D03 | Python yönetim, React + TypeScript arayüz, SQLite | Hafif işletim; kurum template'inin Python düzeni ve mevcut kaynaklarla uyum |
+| D04 | Tek makinede tek kalıcı derleme worker'ı | İş kuyruğu SQLite'ta; ilk sürüm Redis/Celery gerektirmez |
+| D05 | GPU ve SKY ayrı runtime, tek proje/tek etkin paket | Kullanıcı ortamları ayrı istedi; Partner GPU component'i |
+| D06 | Tüm Git geçmişi yerine dağıtılmış güncel durum | Silinen ekran yeniden retrieval'a giremez; sürüm kanıtı manifestte kalır |
+| D07 | Değişiklik otomatik derleme adayı üretebilir; PROD yayını kontrollü | Varsayılan dalın son commit'i PROD'un sürümü sayılmaz |
+| D08 | Tam paket üretimi, kontrollü hesaplama önbelleği | Delta paket işletimi ve kırık bağımlılıklar azaltılır; artımlı analiz tam derleme ile karşılaştırılır |
+| D09 | SQLite FTS5 + yönlü ilişki tabloları + isteğe bağlı BLOB vektör | Ayrı vector DB / graph DB kurulmaz; anlamlı minimum ürün |
+| D10 | Önce yapısal çözümleme, sonra sınırlı LLM açıklaması | Model tüm repoyu yeniden yazmaz; kanıtsız bağ VERIFIED olamaz |
+| D11 | Modelin SQL/INSERT üretimi tüketici tarafında taslak | MCP'de execute_sql veya run_script aracı yok |
+| D12 | V1 canlı DB edinimi yok | DDL ve export yeterli başlangıç; eski konuşmadaki DB bilgileri teslimata kopyalanmaz |
+| D13 | .env yerel sır girdisi; YAML yalnız referans ve ayar | .env Git'e/pakete/loga/embedding'e girmez. Yönetim SQLite'ı sır deposu değildir |
+| D14 | LiteLLM sağlayıcı adaptörü; OpenAI zorunlu değil | Kullanıcı mevcut iç modelleri kullanacak; API uyumluluğu sağlayıcı lisansı/bağımlılığı anlamına gelmez |
+| D15 | GLM varsayılan dışı | Verilen yapılandırmada blocked=true. Başarı/erişilebilirlik varsayılmaz |
+| D16 | Bildirilmeyen token NULL; her deneme ayrı | Toplamı başarı gösteren hatalı muhasebeyi ve retry maliyetini gizlemeyi önler |
+| D17 | Backend auth ve kapsam kontrolü | UI rol seçimi/LLM talimatı/araç annotation'ı yetki kaynağı değildir |
+| D18 | Enjeksiyon için katmanlı kontrol ve negatif test | Prompt filtresi tek başına mutlak güvenlik garantisi vermez |
+| D19 | UI mevcut ortak referansa dayanır | `sky-data-integrator/docs/UI_REFERANS_EKRANI_STANDARTLARI.md`; ayrıntı 11'de |
+| D20 | AI klasörü altında Türkçe belgeler | `AKTIF_GOREV.md` dahil tek anlatım dili; AGENTS.md/JSON/Python alan adları teknik standart biçimde |
+| D21 | Hazırlık paketi kaynak kod dağıtımı içermez | Sır yayılımını ve gereksiz kaynak çoğaltmayı azaltır; kaynak envanteri hash/konumla izlenir |
+| D22 | MCP uyumluluk tabanı açıkça sabitlenir | Şablon isimleri uyumlu SDK garantisi değildir; 09'da protokol/SDK ayrımı |
+| D23 | T01–T16 kesintisiz geliştirme | Kullanıcı tüm planı tek başlangıçla yürütmek istiyor; aktif görev checkpoint olarak tutulur, tekrar görev onayı yoktur |
+| D24 | Birincil UI standardı semantic ikon–metin–renk uyumu | AKIŞ global anlam haritası tüm ekranlarda, tüm kayıt görünümlerinde ve temalarda korunur; Sorgula/Enter olağan etkileşim ayrıntısıdır |
+| D25 | Gerçek LiteLLM yönetim anahtarı alias: `cortex-management` | Kullanıcının oluşturacağı kısıtlı kurum anahtarıyla bağlantı, smoke ve bütçeli benchmark yapılır; OpenAI zorunlu değildir |
+
+## Önceki Araştırmadan Gelen Önerilerin Durumu
+
+Önceki 12 araştırma dosyası korunur; bu paket son kullanıcı kararlarını somutlaştırır. PostgreSQL, ayrı vektör servisi, geniş ajan ağı veya kurum geneli çok kiracılı dağıtım V1 için gerekli değildir. Araştırma metnindeki olası DB metadata adaptörü mevcut V1'e otomatik eklenmez. Canlı SQL yürütme ve uygulama içinde ekran açtırma/formül kaydetme sonraki ürün aşamasıdır.
+
+Araştırmanın önerdiği bilgi grafiği, Neo4j kurulumu anlamına gelmez. Burada `entity`, `relation`, `evidence` tablolarıyla temsil edilir. Ajan kullanımı ayrı kalıcı sunucular gerektirmez; iş adımı aynı worker'ın farklı sınırlı görev çağrısıdır.
+
+## Güncellik İçin Somut Karar
+
+Bir uygulama sürümü kaynak manifestiyle eşleşmeden bilgi paketi PROD için etkinleştirilemez. Çok repolu yayında her component'in commit'i veya export hash'i tutulur. ODI dosyası yeni değilse sadece backend güncellendi diye yeni ODI bilgisi varmış gibi davranılmaz. Eksik kaynak, beyan edilmiş sınırlı kapsama mı yoksa yayın engeline mi yol açacak, projenin kapsam politikasında yazılır.
+
+Başarısız yeni paket, eski doğrulanmış paketin dosyasını bozmaz. Uygulama sürümü değişmişse eski bilgiye sessizce "güncel" denmez; runtime eşleşmez durumunu bildirir ve güncelliğe bağlı soruları durdurur. Eski paket varsa yalnız işletim geri dönüşü için çevrimdışı tutulur; kullanıcı araçlarından tarihsel sürüm seçilemez.
+
+## Teknik Varsayımlar Ve Kurum Girdileri
+
+Tasarım için kullanıcıdan yeni seçim beklenmiyor. Kodlama sırasında kurumun kimlik sağlayıcısı, ağ CA zinciri, LiteLLM erişim profili, Bitbucket sürümü ve gerçek uygulama dağıtım işaretinin biçimi entegrasyon girdisi olarak alınır. Bunların sahte değerle çalışıyor gösterilmesi yasaktır. `AI/12_DOGRULAMA_PLANI.md` bunları uygulanabilir testlere bağlar.
+
+Doküman dosya adları ASCII Türkçe; içerik ve ekranlar Türkçedir. Teknik tablo/alan/model kimlikleri İngilizce snake_case veya sağlayıcının verdiği alias olarak korunur. Ürünün veri modeli için ortak DB kolon sıralaması ya da tüm tablolara UUID zorunluluğu doğrulanmış bir kurum standardı bulunmadığından böyle bir iddia yapılmaz. Yönetim kimlikleri UUID, türetilmiş bilgi kimlikleri deterministik hash, FTS rowid tamsayı seçimi bu ürüne ait teknik karardır.
+
+## Son Kullanıcı Kararları
+
+| ID | Karar | Sonuç |
+|---|---|---|
+| D26 | Cortex markası, `cortex` repo adı | GPU ve SKY ayrı runtime: `cortex-gpu`, `cortex-sky` |
+| D27 | Yerel geliştirme, remote ve commit beklenmez | Jira anahtarı ve branch adı uydurulmaz; commit/merge/push yok |
+| D28 | `cortex-management` ve `cortex-query` ayrı | Derleme ile soru/benchmark kullanımı ve maliyetler ayrılır |
+| D29 | `%LOCALAPPDATA%/cortex/.env` | Gerçek secret repo dışı; ajan okumaz, uygulama çözer |
+| D30 | Bitbucket token daha sonra | Yerel kaynaklarla devam; uzak erişim NOT_RUN/BLOCKED |
+| D31 | Güncel ortak skill'ler | `innova-kurumsal-web` öncelikli; AKIŞ kesin alan ikon eşlemesi korunur; ortak repo değiştirilmez |
+
+Ayrıntı ve öncelik: `17_SON_KARARLAR.md`.
+
+## Yerel uygulama kararları
+
+- FastMCP 4.2.9 ve Python 3.13.17 ile MCP 2025-11-25 Streamable HTTP doğrulandı. Runtime ayrı kilitli bağımlılık listesi ve ayrı süreç kullanır.
+- SQLGlot ve Tree-sitter belirli sürümlerde sabitlendi. Statik bağ çözülmediğinde kaynak kapsamı kaydedilir. GPU ODI 11g için 64 MiB sınırında, yalnız kayıtlı yapısal alanları saklayan yol uygulandı.
+- Kaynak snapshot'ı worker tarafından hazırlanır. Parser cache yalnız dosya düzeyindeki yapısal çıktıyı saklar. İlişki çözümü, kanıt, FTS ve etkinleştirme kapıları güncel girdilerle yeniden çalışır.
+- Yerel release etkinleştirme, onaylanmış aday manifest hash'ini ve eksiksiz kaynak eşlemesini imzalayan Ed25519 makbuzuyla doğrulandı. Geri dönüşte aynı güvenilir uygulama release'inin eşleşmesi aranır.

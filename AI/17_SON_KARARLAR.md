@@ -1,0 +1,40 @@
+# Son Kararlar Ve Yerel Başlangıç
+
+2026-12-12. Kullanıcı kararları; eski ürün adı ve çelişen önerilerin yerine geçer. Tasarım ve hazırlık teslimidir; çalışan ürün değildir.
+
+- Ürün Cortex, yerel repo `cortex`; GPU/SKY MCP ayrı, `cortex-gpu` ve `cortex-sky`. Partner GPU alt bileşeni. Repo yolu kullanıcıya göre çözülür; `C:\innova\projeler\cortex` yalnız örnektir.
+- Uzak Cortex repo/Jira beklenmez. Yerel geliştirme ve T01–T16 onaylı. Commit, merge, push, PROD dağıtımı yapılmaz. Ayrı açık onay ve gerçek Jira anahtarı olmadan kurum Git standardı adına sahte kayıt üretilmez.
+- İki LiteLLM key alias: `cortex-management`, `cortex-query`. Kullanıcı oluşturduğunu belirtti; gerçek bağlantı doğrulanmadı. `LITELLM_API_KEY` ve `LITELLM_QUERY_API_KEY`. Gateway `LITELLM_BASE_URL`. İzinli HTTPS origin yapılandırması kurum tarafından doğrulanır; örnek ayarlar gerçek endpoint içermez. GLM blocked; diğer üç alias yetki ve smoke ile açılır. Bütçesiz geniş model çağrısı yapılmaz.
+- `%LOCALAPPDATA%/cortex/.env` repo dışında; ajan gerçek dosyayı okumaz. Uygulama kontrollü loader ile değişkenleri okur. `BITBUCKET_BASE_URL`, `BITBUCKET_USERNAME`, `BITBUCKET_PASSWORD`, `BITBUCKET_TOKEN`. Sadece kullanıcı adı hazır; uzak tarama kimliği eksik. Yerel clone/import/fixture ile devam. Cortex remote'unun açılması diğer kaynak okuma yetkisini kendiliğinden sağlamaz.
+- Güncel `gpu-ai-skills` ortak yönergeleri, Git, yazım, `innova-kurumsal-web`, gerekirse `enterprise-work-context` kullanılır. İncelenen arşiv `fba6790f230`. Kurulu güncel sürümle uyumu kontrol et. Ortak skill'leri kopyalama veya değiştirme; ürünün bağımsız çalışması korunur.
+- Runtime güncel salt okunur paket dışında iş verisi, Git, SQL yürütme, genel shell, LLM completion erişimi almaz. Query key yönetim benchmark/istemci tarafında kalır. SQL çıktısı taslaktır. Güvenlik kapıları zorunlu.
+
+## Ortak İkon–Metin–Renk
+
+AKIŞ kaynakları `frontend/src/core/ui/RecordFieldIcon.tsx`, `frontend/src/core/theme/icons.css` (referans arşiv `bb4b214540a`); alan ikon eşlemesi, nesne ağacı badge stilinden ayrı semantik bağlamdır. Mevcut alanların aynı anlamları korunur. Metin normal tema renginde; tek merkezi semantic key → icon, label, theme token. İkon ve renk ekran bazında seçilmez.
+
+| Alan | Lucide | Açık | Koyu |
+|---|---|---|---|
+| Tablo | Table2 | #2563eb | #6a9bff |
+| Kolon | Columns3 | #0891b2 | #22d3ee |
+| Kısıt | KeyRound | #d97706 | #fbbf24 |
+| İndeks | ListTree | #7c3aed | #a78bfa |
+| İlişki | Share2 | #db2777 | #f472b6 |
+| Sequence | ListOrdered | #059669 | #34d399 |
+| Veritabanı | Database | #0891b2 | #22d3ee |
+| Mantıksal Şema | GitBranch | #7c3aed | #a78bfa |
+| Bağlantı | Cable | #2563eb | #6a9bff |
+| Sunucu | Server | #2563eb | #6a9bff |
+| Tetikleyici | Zap | #d97706 | #fbbf24 |
+| Oluşturan | UserPlus | #059669 | #34d399 |
+| Oluşturulma Zamanı | CalendarPlus | #2563eb | #6a9bff |
+| Güncelleyen | UserRoundPen | #7c3aed | #a78bfa |
+| Güncellenme Zamanı | Clock3 | #d97706 | #fbbf24 |
+| Açıklama | FileText | ink-soft | ink-soft |
+| Silinen | Trash2 | #dc4446 | #f87171 |
+
+Yeni Cortex alanları merkezi haritaya eklenir, ortak anlam yeniden tanımlanmaz. Skill'deki genel web kuralları, ikon rengi/metin/kontrast, tablo hizası, bildirim ve responsive kuralları geçerlidir. Taslak yerleşimi korunur. Bu tablo ortak skill'e yapılmış bir değişiklik değildir; Cortex ürün kabul referansıdır.
+
+## Geliştirme Kabulü
+
+Tüm uygulanabilir yerel işleri tamamla, engelli dış koşulu ilgili testle sınırla. Gerçek model/Bitbucket/PROD testleri koşulmadan PASS yazma. Doğrulama betikleri ürün kodu değildir. Önceki PoC ile yeni ürün testleri ayrıdır.

@@ -1,0 +1,243 @@
+"""Kurum LiteLLM geçidi ve SQLite deneme kaydı."""
+import json
+import logging
+import math
+import ssl
+import time
+from dataclasses import dataclass
+from uuid import uuid4
+
+import httpx
+
+from apps.management.bitbucket import https_origin
+from apps.management.registry import now, transaction
+from apps.management.settings import resolve
+from packages.compiler.ingest import SIGNATURE
+from packages.contracts import parse_json
+
+
+DEEPSEEK = "deepseek-ai/DeepSeek-V4.1-Flash-IT"
+QWEN = "Qwen3.8-27B-IT"
+EMBEDDING = "Embedding-IT"
+PRICE = {DEEPSEEK: (300, 1200, 300), QWEN: (425, 3100, 425), EMBEDDING: (10, 0, 10)}
+CODE = {"management": "LITELLM_API_KEY", "query": "LITELLM_QUERY_API_KEY"}
+for logger_name in ("httpx", "httpcore"):
+    logging.getLogger(logger_name).setLevel(logging.CRITICAL)
+
+
+class ModelFault(Exception):
+    def __init__(self, code, *, unknown=False, retryable=False, usage=None):
+        super().__init__(code)
+        self.unknown = unknown
+        self.retryable = retryable
+        self.usage = usage
+
+
+@dataclass(frozen=True)
+class Budget:
+    input_tokens: int
+    output_tokens: int
+    nano_usd: int
+    attempts: int
+
+
+def _optional(secret):
+    try:
+        return resolve(f"env:{secret}")
+    except ValueError as error:
+        if str(error) != "SECRET_UNAVAILABLE":
+            raise
+        return None
+
+
+def from_environment(profile, transport=None):
+    try:
+        allowed_origin = resolve("env:PI_LITELLM_ALLOWED_ORIGIN")
+    except ValueError:
+        raise ValueError("APPROVED_ORIGIN_MISSING") from None
+    return LiteLLM(
+        base=resolve("env:LITELLM_BASE_URL"), origin=allowed_origin,
+        key=resolve(f"env:{CODE[profile]}"), ca_file=_optional("PI_CA_BUNDLE"), transport=transport,
+    )
+
+
+class LiteLLM:
+    def __init__(self, *, base, origin, key, ca_file=None, transport=None):
+        if https_origin(base, allow_context=True) != https_origin(origin):
+            raise ValueError("ORIGIN_REJECTED")
+        self._base = base.rstrip("/")
+        self._http = httpx.Client(
+            headers={"Authorization": "Bearer " + key, "Accept-Encoding": "identity"},
+            transport=transport, follow_redirects=False, trust_env=False, timeout=20,
+            verify=ssl.create_default_context(cafile=ca_file),
+        )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self._http.close()
+
+    def call(self, alias, operation, payload):
+        if alias not in PRICE or operation not in {"completion", "embedding"} or (alias == EMBEDDING) != (operation == "embedding"):
+            raise ModelFault("MODEL_BLOCKED")
+        endpoint = "/embeddings" if operation == "embedding" else "/chat/completions"
+        try:
+            with self._http.stream("POST", self._base + endpoint, json=payload | {"model": alias}) as reply:
+                if reply.status_code in {401, 403}:
+                    raise ModelFault("MODEL_ACCESS_REJECTED")
+                if reply.status_code == 429 or 500 <= reply.status_code <= 599:
+                    raise ModelFault("MODEL_TEMPORARY_FAILURE", unknown=reply.status_code >= 500, retryable=True)
+                if reply.status_code != 200:
+                    raise ModelFault("MODEL_REQUEST_REJECTED")
+                if reply.headers.get("content-encoding", "identity") != "identity":
+                    raise ModelFault("MODEL_ENCODING_REJECTED", unknown=True)
+                body = bytearray()
+                for block in reply.iter_bytes(65536):
+                    if len(body) + len(block) > 256 * 1024:
+                        raise ModelFault("MODEL_RESPONSE_LIMIT", unknown=True)
+                    body.extend(block)
+        except httpx.TransportError:
+            raise ModelFault("MODEL_TRANSPORT_UNKNOWN", unknown=True, retryable=True) from None
+        try:
+            data = parse_json(body)
+            if not isinstance(data, dict):
+                raise ValueError
+            return data
+        except (ValueError, RecursionError):
+            raise ModelFault("MODEL_RESPONSE_INVALID", unknown=True) from None
+
+
+def usage_metrics(body, alias):
+    usage = body.get("usage")
+    if not isinstance(usage, dict):
+        return None, None, None, None, "MISSING", None, "UNKNOWN"
+    cache_details = usage.get("prompt_tokens_details")
+    output_details = usage.get("completion_tokens_details")
+    served = [
+        usage.get("prompt_tokens"), usage.get("completion_tokens", 0 if alias == EMBEDDING else None),
+        cache_details.get("cached_tokens") if isinstance(cache_details, dict) else None,
+        output_details.get("reasoning_tokens") if isinstance(output_details, dict) else None,
+    ]
+    if any(value is not None and (type(value) is not int or not 0 <= value <= 10**9) for value in served):
+        return None, None, None, None, "INCONSISTENT", None, "UNKNOWN"
+    input_tokens, output, cached, reasoning = served
+    if (
+        (cached is not None and input_tokens is not None and cached > input_tokens)
+        or (reasoning is not None and output is not None and reasoning > output)
+    ):
+        return None, None, None, None, "INCONSISTENT", None, "UNKNOWN"
+    if input_tokens is None or output is None:
+        return *served, "PARTIAL", None, "UNKNOWN"
+    base_price, output_price, cache_price = PRICE[alias]
+    charge = input_tokens * base_price + (cached or 0) * (cache_price - base_price) + output * output_price
+    return *served, "MEASURED", charge, "CALCULATED"
+
+
+def _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes):
+    state = queue._owned(db, lease, queue._time())
+    if state["status"] != "RUNNING":
+        raise ModelFault("MODEL_CANCELLED")
+    record = db.execute("SELECT job_id FROM task WHERE id=?", (task,)).fetchone()
+    if record is None or record["job_id"] != lease.job:
+        raise ModelFault("MODEL_TASK_INVALID")
+    recent = db.execute(
+        "SELECT id,attempt_no FROM model_call WHERE task_id=? ORDER BY attempt_no DESC LIMIT 1", (task,)
+    ).fetchone()
+    prior, attempt = (recent["id"], recent["attempt_no"] + 1) if recent else (None, 1)
+    consumed = db.execute(
+        "SELECT count(*) FROM model_call c JOIN task t ON t.id=c.task_id WHERE t.job_id=?", (lease.job,)
+    ).fetchone()[0]
+    worst = budget.input_tokens * max(price[0] for price in PRICE.values()) + budget.output_tokens * max(
+        price[1] for price in PRICE.values()
+    )
+    if not 1 <= budget.attempts <= 12 or wire_bytes > budget.input_tokens or (consumed + 1) * worst > budget.nano_usd:
+        raise ModelFault("BUDGET_EXCEEDED")
+    if attempt > 3 or consumed >= budget.attempts:
+        raise ModelFault("BUDGET_EXCEEDED")
+    call, price, stamp = str(uuid4()), str(uuid4()), now()
+    db.execute("INSERT INTO model_price_snapshot VALUES (?,?,'USD',?,?,?,'user_supplied_internal_config',?)",
+               (price, alias, *PRICE[alias], stamp))
+    db.execute(
+        "INSERT INTO model_call (id,task_id,price_snapshot_id,retry_of,attempt_no,model_alias,deployment_fingerprint,"
+        "operation,status,usage_status,usage_adapter_version,cost_status,started_at) "
+        "VALUES (?,?,?,?,?,?,?,?,'STARTED','MISSING','litellm-v1','UNKNOWN',?)",
+        (call, task, price, prior, attempt, alias, fingerprint, operation, stamp),
+    )
+    db.execute("UPDATE task SET attempt_count=? WHERE id=?", (attempt, task))
+    return call
+
+
+def measured_call(queue, lease, task, client, alias, operation, data, fingerprint, budget, check=None):
+    if alias not in PRICE:
+        raise ModelFault("MODEL_BLOCKED")
+    if operation == "completion" and not 1 <= data.get("max_tokens", 0) <= budget.output_tokens:
+        raise ModelFault("BUDGET_EXCEEDED")
+    wire_bytes = len(json.dumps(data, ensure_ascii=False).encode()) + 96
+    with transaction(queue.path) as db:
+        call = _reserve(db, task, lease, queue, alias, operation, fingerprint, budget, wire_bytes)
+    started = time.monotonic()
+    body, failure, value = {}, None, None
+    try:
+        body = client.call(alias, operation, data)
+        value = check(body) if check else None
+    except ModelFault as error:
+        failure = error
+    except (KeyError, ValueError, TypeError, IndexError):
+        failure = ModelFault("MODEL_RESPONSE_INVALID")
+    finally:
+        tokens = usage_metrics(body, alias)
+        with transaction(queue.path) as db:
+            db.execute(
+                "UPDATE model_call SET status=?, input_tokens=?, output_tokens=?, cached_input_tokens=?, "
+                "reasoning_tokens=?,usage_status=?,cost_nano_usd=?,cost_status=?,duration_ms=?,error_code=?,finished_at=? "
+                "WHERE id=? AND status='STARTED'",
+                ("OUTCOME_UNKNOWN" if failure and failure.unknown else "FAILED" if failure else "SUCCEEDED",
+                 *tokens, int((time.monotonic()-started)*1000), str(failure) if failure else None, now(), call),
+            )
+    if failure:
+        raise failure
+    return value
+
+
+def completion_content(body):
+    try:
+        content = body["choices"][0]["message"]["content"]
+        if not isinstance(content, str) or len(content) > 4000:
+            raise ValueError
+        return content
+    except (KeyError, ValueError, TypeError, IndexError):
+        raise ModelFault("COMPLETION_SHAPE_INVALID") from None
+
+
+def candidate_explanation(body, evidence, allowed_scopes):
+    try:
+        output = parse_json(completion_content(body))
+        if set(output) != {"summary", "evidence_ids"} or not isinstance(output["summary"], str):
+            raise ValueError
+        identifiers = output["evidence_ids"]
+        summary = output["summary"]
+        if not 1 <= len(summary) <= 2000 or SIGNATURE.search(summary):
+            raise ValueError
+        if not isinstance(identifiers, list) or not 1 <= len(identifiers) <= 6:
+            raise ValueError
+        if any(not isinstance(key, str) or key not in evidence or not set(evidence[key]).issubset(allowed_scopes)
+               for key in identifiers):
+            raise ValueError
+        return dict(status="CANDIDATE", summary=summary, evidence_ids=list(dict.fromkeys(identifiers)))
+    except (TypeError, KeyError, ValueError, RecursionError):
+        raise ModelFault("ENRICHMENT_PROOF_REJECTED") from None
+
+
+def embedding_dimensions(body):
+    try:
+        vector = body["data"][0]["embedding"]
+        if not isinstance(vector, list) or not 1 <= len(vector) <= 8192:
+            raise ValueError
+        if any(type(value) not in {float, int} or not math.isfinite(value) for value in vector):
+            raise ValueError
+        if math.hypot(*vector) == 0:
+            raise ValueError
+        return len(vector)
+    except (TypeError, IndexError, KeyError, ValueError, OverflowError):
+        raise ModelFault("EMBEDDING_SHAPE_INVALID") from None

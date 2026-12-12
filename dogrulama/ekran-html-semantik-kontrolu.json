@@ -1,0 +1,61 @@
+{
+  "yontem": "lxml ile üretilmiş HTML ayrıştırması. Canlı DOM veya görsel test değildir.",
+  "sonuclar": [
+    {
+      "ekran": "genel-bakis",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 0,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    },
+    {
+      "ekran": "kaynaklar",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 5,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    },
+    {
+      "ekran": "derlemeler",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 5,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    },
+    {
+      "ekran": "modeller",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 5,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    },
+    {
+      "ekran": "paketler",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 4,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    },
+    {
+      "ekran": "bilgi",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 5,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    },
+    {
+      "ekran": "ayarlar",
+      "h1_sayisi": 1,
+      "tekrar_id": [],
+      "tablo_satiri_sayisi": 0,
+      "etiketsiz_kontrol": [],
+      "kolon_sayisi_esit": true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "corpus": "synthetic GPU/SKY DDL, 12 cases per project",
+  "surface": "local SQLite fixed queries, excludes HTTP and model",
+  "python": "3.13.17",
+  "sqlite": "3.50.4",
+  "exact_queries": 24,
+  "exact_top1": 24,
+  "evidence_id_checks": 24,
+  "graph_queries": 24,
+  "exact_p95_ms": 0.587,
+  "graph_p95_ms": 0.255
+}

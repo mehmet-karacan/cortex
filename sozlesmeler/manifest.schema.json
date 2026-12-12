@@ -1,0 +1,584 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cortex.invalid/contracts/manifest-1.0.0.schema.json",
+  "title": "Cortex sealed knowledge package manifest",
+  "description": "Design contract, 2026-12-12. Cross-file and activation checks in AI/07_PAKET_VE_YAYIN.md are mandatory in addition to this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format_version": {
+      "const": "1.0.0"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "built_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "snapshot_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "production_status": {
+          "enum": [
+            "unverified",
+            "current_deployment_verified"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source_key": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "kind": {
+                "enum": [
+                  "git",
+                  "odi_export",
+                  "ddl_export",
+                  "document"
+                ]
+              },
+              "revision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "content_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "component_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "deployment_marker": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "source_key",
+              "kind",
+              "revision",
+              "content_sha256",
+              "component_id",
+              "deployment_marker"
+            ]
+          }
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "production_status",
+        "items"
+      ]
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "knowledge_schema_version": {
+          "const": 1
+        },
+        "mcp_protocol_baseline": {
+          "const": "2025-11-25"
+        },
+        "runtime_contract_version": {
+          "const": "1.0.0"
+        },
+        "activation_allowed": {
+          "type": "boolean"
+        },
+        "application_release_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "knowledge_schema_version",
+        "mcp_protocol_baseline",
+        "runtime_contract_version",
+        "activation_allowed",
+        "application_release_id"
+      ]
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "knowledge": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "const": "knowledge.sqlite"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483648
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "bytes"
+          ]
+        },
+        "sbom": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "const": "sbom.json"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483648
+                }
+              },
+              "required": [
+                "path",
+                "sha256",
+                "bytes"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "knowledge",
+        "sbom"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "blocking_issue_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expected_source_keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+          }
+        },
+        "known_limitations": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "policy_id",
+        "blocking_issue_count",
+        "unresolved_count",
+        "expected_source_keys",
+        "known_limitations"
+      ]
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "redaction_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "visibility_policies": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "requires_all": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.:-]{0,127}$"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "requires_all"
+            ]
+          }
+        },
+        "attestation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "unsigned",
+                "detached_signature"
+              ]
+            },
+            "key_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "mode",
+            "key_id"
+          ]
+        }
+      },
+      "required": [
+        "policy_version",
+        "redaction_version",
+        "visibility_policies",
+        "attestation"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compiler_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "parser_set_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "prompt_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model_profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "embedding": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "provider": {
+                  "enum": [
+                    "internal_litellm",
+                    null
+                  ]
+                },
+                "model_id": {
+                  "enum": [
+                    "Embedding-IT",
+                    null
+                  ]
+                },
+                "model_revision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256,
+                  "description": "Trusted immutable model/deployment identity. Must be reconciled with vector_model.deployment_fingerprint; an alias alone is insufficient."
+                },
+                "dimensions": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 8192
+                },
+                "normalization": {
+                  "enum": [
+                    "l2",
+                    null
+                  ]
+                },
+                "preprocessing_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "enabled",
+                "provider",
+                "model_id",
+                "model_revision",
+                "dimensions",
+                "normalization",
+                "preprocessing_version"
+              ],
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "provider": {
+                        "const": "internal_litellm"
+                      },
+                      "model_id": {
+                        "const": "Embedding-IT"
+                      },
+                      "model_revision": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "dimensions": {
+                        "type": "integer"
+                      },
+                      "normalization": {
+                        "const": "l2"
+                      },
+                      "preprocessing_version": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "provider": {
+                        "const": null
+                      },
+                      "model_id": {
+                        "const": null
+                      },
+                      "model_revision": {
+                        "const": null
+                      },
+                      "dimensions": {
+                        "const": null
+                      },
+                      "normalization": {
+                        "const": null
+                      },
+                      "preprocessing_version": {
+                        "const": null
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "reasoning_model_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 256
+            },
+            "reasoning_model_revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "embedding",
+            "reasoning_model_id",
+            "reasoning_model_revision"
+          ]
+        },
+        "source_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "compiler_version",
+        "parser_set_version",
+        "prompt_version",
+        "model_profile",
+        "source_manifest_sha256"
+      ]
+    }
+  },
+  "required": [
+    "format_version",
+    "package_id",
+    "project_id",
+    "built_at",
+    "source_snapshot",
+    "compatibility",
+    "artifacts",
+    "coverage",
+    "security",
+    "provenance"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "compatibility": {
+            "properties": {
+              "activation_allowed": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source_snapshot": {
+            "properties": {
+              "production_status": {
+                "const": "current_deployment_verified"
+              }
+            }
+          },
+          "compatibility": {
+            "properties": {
+              "application_release_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "coverage": {
+            "properties": {
+              "blocking_issue_count": {
+                "const": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "security": {
+            "properties": {
+              "attestation": {
+                "properties": {
+                  "mode": {
+                    "const": "unsigned"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "security": {
+            "properties": {
+              "attestation": {
+                "properties": {
+                  "key_id": {
+                    "const": null
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "security": {
+            "properties": {
+              "attestation": {
+                "properties": {
+                  "key_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

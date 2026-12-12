@@ -1,0 +1,260 @@
+"""Snapshot'tan yerel ve etkin olmayan paket üretir."""
+import os
+import tempfile
+from dataclasses import asdict, replace
+from pathlib import Path
+from uuid import uuid4
+
+from apps.management.bitbucket import Bitbucket
+from apps.management.cache import ParserCache
+from apps.management.queue import _event, job_key
+from apps.management.registry import now, transaction, verify_project
+from apps.management.settings import resolve
+from apps.management.snapshots import freeze
+from packages.compiler.build import Source, build_package
+from packages.compiler.ingest import Limits, SourceFile, import_archive, import_file, inventory_hash
+from packages.compiler.model import canonical, identity
+from packages.contracts import parse_json
+from packages.knowledge import file_digest
+
+
+def load_bitbucket(profile):
+    if profile["server_profile"] != "kurum-bitbucket":
+        raise ValueError("CONNECTION_PROFILE_UNKNOWN")
+    try:
+        ca_file = resolve("env:PI_CA_BUNDLE")
+    except ValueError:
+        ca_file = None
+    return Bitbucket(base_url=resolve("env:BITBUCKET_BASE_URL"), origin=resolve("env:PI_GIT_ALLOWED_ORIGIN"),
+                     authentication=profile["authentication"], credential=resolve(profile["secret_ref"]),
+                     username=(profile["username"] or resolve("env:BITBUCKET_USERNAME"))
+                     if profile["authentication"] == "user_password" else None, ca_file=ca_file)
+
+
+def _save_object(root, checksum, data):
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / f"{checksum}.json"
+    if target.is_file():
+        return
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+            file.close()
+            os.replace(temporary, target)
+        finally:
+            file.close()
+            temporary.unlink(missing_ok=True)
+
+
+def _acquire(root, row, profile):
+    limits = Limits()
+    if row["kind"] == "git":
+        with load_bitbucket(profile) as source, tempfile.TemporaryFile() as archive:
+            revision = source.pin(row["repository_ref"], row["default_branch"])
+            source.archive(row["repository_ref"], revision, archive, limits.archive)
+            files = import_archive(archive, limits)
+        subpath = row["subpath"]
+        if subpath != ".":
+            files = tuple(item for item in files if item.path.startswith(subpath + "/"))
+        return revision, files
+    receipt = root / "quarantine" / str(row["input_handle"])
+    if not receipt.is_file() or file_digest(receipt) != row["upload_checksum"]:
+        raise ValueError("IMPORT_INTEGRITY_FAILED")
+    filename = parse_json(row["config_json"])["filename"]
+    kind = row["kind"]
+    if kind == "odi_export":
+        limits = replace(limits, file=64 * 1024 * 1024)
+    with receipt.open("rb") as file:
+        files = (import_archive(file, limits, kind=kind) if filename.lower().endswith(".zip")
+                 else (import_file(file, filename, limits, kind=kind),))
+    return row["upload_checksum"], files
+
+
+def queue_build(queue, principal, project, source_ids, mode, request_key=None):
+    with transaction(queue.path) as db:
+        verify_project(db, project, principal.projects)
+        if not 1 <= len(source_ids) <= 512:
+            raise ValueError("BUILD_SOURCE_LIMIT")
+        sources = []
+        for identifier in sorted(source_ids):
+            row = db.execute("SELECT id,resource_version,kind FROM source_config WHERE id=? AND project_id=?",
+                             (identifier, project)).fetchone()
+            if row is None:
+                raise PermissionError("SOURCE_PROJECT_MISMATCH")
+            sources.append(dict(row))
+        expected = [entry[0] for entry in db.execute(
+            "SELECT source_key FROM source_config WHERE project_id=? AND required_for_publish=1 ORDER BY source_key",
+            (project,),
+        )]
+        selection = dict(sources=sources, mode=mode, expected=expected)
+        fingerprint = identity(project, selection, request_key)
+        local_only = all(row["kind"] != "git" for row in sources)
+        existing = db.execute(
+            "SELECT j.id FROM job j JOIN task t ON t.job_id=j.id WHERE j.project_id=? AND t.task_key='acquire' "
+            "AND t.input_fingerprint=? AND (j.status IN ('QUEUED','RUNNING','CANCELLING') OR ?) "
+            "ORDER BY j.created_at DESC LIMIT 1", (project, fingerprint, bool(request_key) or local_only),
+        ).fetchone()
+        if existing:
+            return existing[0]
+        job, stamp = str(uuid4()), now()
+        db.execute(
+            "INSERT INTO job (id,project_id,idempotency_key,status,stage,created_by,created_at,updated_by,updated_at) "
+            "VALUES (?,?,?,'QUEUED','snapshot',?,?,?,?)",
+            (job, project, identity(fingerprint, job), principal.subject, stamp, principal.subject, stamp),
+        )
+        db.execute(
+            "INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
+            "VALUES (?,?,'acquire','snapshot','PENDING',?,?)",
+            (str(uuid4()), job, fingerprint, canonical(selection)),
+        )
+        _event(db, job, "queued", stamp)
+        return job
+
+
+def _acquire_snapshot(queue, root, lease, stopped):
+    with transaction(queue.path) as db:
+        state = queue._owned(db, lease, queue._time())
+        project = state["project_id"]
+        project_code = db.execute("SELECT code FROM project WHERE id=?", (project,)).fetchone()[0]
+        intake = db.execute("SELECT id,checkpoint_json FROM task WHERE job_id=? AND task_key='acquire'",
+                            (lease.job,)).fetchone()
+        selection = parse_json(intake["checkpoint_json"])
+        records, profiles = [], {}
+        for selected in selection["sources"]:
+            source_id = selected["id"]
+            row = db.execute(
+                "SELECT s.*,r.content_sha256 AS upload_checksum FROM source_config s "
+                "LEFT JOIN import_receipt r ON s.input_handle=r.id AND r.status='VALIDATED' AND r.project_id=s.project_id "
+                "WHERE s.id=? AND s.project_id=?", (source_id, project),
+            ).fetchone()
+            if row is None:
+                raise ValueError("SOURCE_PROJECT_MISMATCH")
+            if row["resource_version"] != selected["resource_version"]:
+                raise ValueError("SOURCE_CHANGED")
+            if row["kind"] == "git":
+                profile = db.execute(
+                    "SELECT * FROM connection_profile WHERE id=? AND project_id=?",
+                    (row["connection_profile_id"], project),
+                ).fetchone()
+                if profile is None:
+                    raise ValueError("CONNECTION_PROJECT_MISMATCH")
+                profiles[source_id] = profile
+            records.append(row)
+        db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
+                   (now(), intake["id"]))
+    acquisitions = {}
+    for row in records:
+        if stopped.is_set():
+            return
+        revision, files = _acquire(root, row, profiles.get(row["id"]))
+        _save_object(root / "snapshots", inventory_hash(files), canonical([asdict(item) for item in files]).encode())
+        acquisitions[row["id"]] = revision, files
+    fingerprint = identity([(row["source_key"], row["resource_version"], row["component_id"], row["kind"],
+                             bool(row["required_for_publish"])) for row in records])
+    with transaction(queue.path) as db:
+        if queue._owned(db, lease, queue._time())["status"] != "RUNNING":
+            return
+        for row in records:
+            version = db.execute("SELECT resource_version FROM source_config WHERE id=?", (row["id"],)).fetchone()
+            if not version or version[0] != row["resource_version"]:
+                raise ValueError("SOURCE_CHANGED")
+        source_index = identity([(key, rc[0], inventory_hash(rc[1])) for key, rc in sorted(acquisitions.items())])
+        plan = {"source_index": source_index, "fingerprint": fingerprint, "expected": selection["expected"],
+                "required": {row["id"]: bool(row["required_for_publish"]) for row in records}}
+        config = identity(plan)
+        existing = db.execute("SELECT id FROM source_snapshot WHERE project_id=? AND config_sha256=?",
+                              (project, config)).fetchone()
+        snapshot = existing[0] if existing else freeze(db, project, state["created_by"], {project_code},
+                                                       acquisitions, config)
+        _save_object(root / "snapshot-policies", config, canonical(plan).encode())
+        stamp = now()
+        db.execute("UPDATE job SET source_snapshot_id=?,updated_by=?,updated_at=? WHERE id=?",
+                   (snapshot, lease.owner, stamp, lease.job))
+        db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,finished_at=? WHERE id=?",
+                   (snapshot, stamp, intake["id"]))
+        _event(db, lease.job, "progress", stamp, intake["id"])
+
+
+def worker_build(queue, root, lease, cancelled):
+    with transaction(queue.path) as db:
+        state = queue._owned(db, lease, queue._time())
+    if state["source_snapshot_id"] is None:
+        _acquire_snapshot(queue, root, lease, cancelled)
+    if cancelled.is_set():
+        return
+    with transaction(queue.path) as db:
+        state = queue._owned(db, lease, queue._time())
+        if state["status"] != "RUNNING":
+            return
+        project = db.execute("SELECT code FROM project WHERE id=?", (state["project_id"],)).fetchone()[0]
+        config = db.execute("SELECT config_sha256 FROM source_snapshot WHERE id=? AND project_id=?",
+                            (state["source_snapshot_id"], state["project_id"])).fetchone()[0]
+        prior = db.execute("SELECT package_id,manifest_sha256 FROM build_artifact WHERE job_id=?", (lease.job,)).fetchone()
+        config_record = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='acquire'",
+                                   (lease.job,)).fetchone()
+        items = db.execute(
+            "SELECT i.*,s.source_key,s.kind FROM source_snapshot_item i "
+            "JOIN source_config s ON s.id=i.source_config_id AND s.project_id=? WHERE i.source_snapshot_id=?",
+            (state["project_id"], state["source_snapshot_id"]),
+        ).fetchall()
+    if prior:
+        from apps.management.publication import validate_candidate
+        validate_candidate(root / "packages" / prior["package_id"], project, prior["manifest_sha256"])
+        return
+    if len(config) != 64 or not all(char in "0123456789abcdef" for char in config):
+        raise ValueError("SNAPSHOT_POLICY_INVALID")
+    plan = parse_json((root / "snapshot-policies" / f"{config}.json").read_bytes())
+    if identity(plan) != config:
+        raise ValueError("SNAPSHOT_POLICY_INVALID")
+    sources = []
+    for item in items:
+        if cancelled.is_set():
+            return
+        checksum = item["content_sha256"]
+        if len(checksum) != 64 or not all(char in "0123456789abcdef" for char in checksum):
+            raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
+        file = root / "snapshots" / f"{checksum}.json"
+        if file.stat().st_size > 400 * 1024 ** 2:
+            raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
+        files = tuple(SourceFile(**entry) for entry in parse_json(file.read_bytes()))
+        if inventory_hash(files) != checksum:
+            raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
+        sources.append(Source(item["source_key"], item["kind"], item["component_id"], item["revision"], files,
+                              ("catalog:read", "catalog:source.read"), plan["required"][item["source_config_id"]]))
+    cache = None
+    if config_record:
+        reuse_cache = parse_json(config_record[0])["mode"] == "reuse_validated_cache"
+    else:
+        reuse_cache = state["idempotency_key"] == job_key(state["project_id"], state["source_snapshot_id"], config, "normal")
+    if reuse_cache:
+        dependencies = file_digest(Path(__file__).with_name("requirements.txt"))
+        cache = ParserCache(queue.path, root / "parser-cache", state["project_id"], dependencies)
+    package = str(uuid4())
+    destination = root / "packages" / package
+    manifest = build_package(destination, project, state["source_snapshot_id"], sources, package_id=package,
+                             expected_sources=set(plan["expected"]) | {source.key for source in sources}, cache=cache)
+    if cancelled.is_set():
+        return
+    manifest_hash = file_digest(destination / "manifest.json")
+    with transaction(queue.path) as db:
+        fresh = queue._owned(db, lease, queue._time())
+        if fresh["status"] != "RUNNING":
+            return
+        db.execute(
+            "INSERT INTO build_artifact VALUES (?,?,?,?,?,?,?,'VALIDATED',NULL,NULL,NULL,?)",
+            (str(uuid4()), lease.job, state["project_id"], state["source_snapshot_id"], package, manifest_hash,
+             f"packages/{package}", now()),
+        )
+        timestamp, task = now(), str(uuid4())
+        db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,output_ref,attempt_count,"
+                   "checkpoint_json,started_at,finished_at) VALUES (?,?,?,'package','SUCCEEDED',?,?,1,?,?,?)",
+                   (task, lease.job, "package", state["source_snapshot_id"], package,
+                    canonical({"sha256": manifest_hash}), timestamp, timestamp))
+        db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,updated_by=?,updated_at=? WHERE id=?",
+                   (lease.owner, timestamp, lease.job))
+        _event(db, lease.job, "progress", timestamp, task)
+    if cache and manifest["coverage"]["blocking_issue_count"] == 0:
+        cache.invalidate_missing()

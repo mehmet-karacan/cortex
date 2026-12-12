@@ -1,0 +1,101 @@
+{
+  "items": [
+    {
+      "name": "11g_SmartExport(1).xml",
+      "bytes": 62801770,
+      "sha256": "d98cdf5c04092d8964e4ef3724d21f652599a32946dd34944457bda771d51195",
+      "commit_hint_from_filename": null,
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "MCP Server Oluşturma Template 1.zip",
+      "bytes": 18053,
+      "sha256": "abcf6ef1e0308bd6b97c65f2b595c0add83800ab33e394931718494db6d92828",
+      "commit_hint_from_filename": null,
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "PROJECT_INTELLIGENCE_ARASTIRMA.zip",
+      "bytes": 29788,
+      "sha256": "bbabfd2e7a4a00895096c4da92bacbe1f0a70c86df3a6878865242ec6f8b97d3",
+      "commit_hint_from_filename": null,
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "gpu-ai-skills-master@b5a0ea48757(1).zip",
+      "bytes": 30538381,
+      "sha256": "40f581b6880badc89810874fc4d3527bf172337a3cd9962481ac97f72f5da81d",
+      "commit_hint_from_filename": "b5a0ea48757",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "gpu-db-master@8af69ce89d0(1).zip",
+      "bytes": 3689104,
+      "sha256": "39e1bfb8376ec8b13d623658252383644ad4f4846e0f83345dd0d2870164e1dc",
+      "commit_hint_from_filename": "8af69ce89d0",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "gpu-fusion-master@5aafc0f74dd(1).zip",
+      "bytes": 4587564,
+      "sha256": "af45573ca5582aa85af05359f91f1d34589d19b817474593c84df56d732ccdee",
+      "commit_hint_from_filename": "5aafc0f74dd",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "gpu-schema-compare-master@745b6d5f883(1).zip",
+      "bytes": 2774302,
+      "sha256": "9e2fda0fa32440847e28f6383123f66b270222d8afb69c07414b43354484ab72",
+      "commit_hint_from_filename": "745b6d5f883",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "katalog-mcp-kaynak.zip",
+      "bytes": 282197,
+      "sha256": "cf3e62080d12addbfc68e8e9eae659f85eba1944b473f18aa4af28d9f9c97837",
+      "commit_hint_from_filename": null,
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "sky-data-integrator-master@bb4b214540a.zip",
+      "bytes": 4444189,
+      "sha256": "5a61f42774bdbaaed03f174882af58fdfbe114ca490171035071aa3f8f741a0b",
+      "commit_hint_from_filename": "bb4b214540a",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "sky-db-master@b045b6486ec.zip",
+      "bytes": 5570743,
+      "sha256": "657eb9c7fd763171135753e6fa88f837f6c62f42518ae81c906b72d6db094acf",
+      "commit_hint_from_filename": "b045b6486ec",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "sky-microservis-master@1ab7f2304a9.zip",
+      "bytes": 30173008,
+      "sha256": "64c063b074801050cebc960fa8e7c2bb1a4871e405919b0951a4bb3f2ab0ec89",
+      "commit_hint_from_filename": "1ab7f2304a9",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    },
+    {
+      "name": "sky-spring-ui-master@3b47d079f68.zip",
+      "bytes": 2477323,
+      "sha256": "7b44c8a50b1024c4ddd743ee56b588fc2125e7cf5b3c891fb301ffd82b7451b0",
+      "commit_hint_from_filename": "3b47d079f68",
+      "git_revision_verified": false,
+      "production_revision_verified": false
+    }
+  ],
+  "scope": "Supplied local archive identity only; no remote Git or production verification"
+}

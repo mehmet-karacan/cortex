@@ -1,0 +1,4638 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:65f4cd20-647d-450f-899f-936fffce281f",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-12T11:29:14.483Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "tools": [
+      {
+        "vendor": "npm",
+        "name": "cli",
+        "version": "11.19.1"
+      }
+    ],
+    "component": {
+      "bom-ref": "cortex-management@0.1.0",
+      "type": "library",
+      "name": "ui",
+      "version": "0.1.0",
+      "scope": "required",
+      "purl": "pkg:npm/cortex-management@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:private",
+          "value": "true"
+        }
+      ],
+      "externalReferences": []
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "@ant-design/colors@8.0.1",
+      "type": "library",
+      "name": "@ant-design/colors",
+      "version": "8.0.1",
+      "scope": "required",
+      "author": "afc163 <afc163@gmail.com>",
+      "description": "Color palettes calculator of Ant Design",
+      "purl": "pkg:npm/%40ant-design/colors@8.0.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/colors/-/colors-8.0.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/ant-design/ant-design-colors.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/ant-design/ant-design-colors#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/ant-design/ant-design-colors/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7e83d5974f92588b25194b43ff106bd69f54e002b33e135812c797611468e504b318009866b41b7b5d406096d87c05a7592a46071e898c19927ae814b03f6fa9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@ant-design/cssinjs@2.1.2",
+      "type": "library",
+      "name": "@ant-design/cssinjs",
+      "version": "2.1.2",
+      "scope": "required",
+      "description": "Component level cssinjs resolution for antd",
+      "purl": "pkg:npm/%40ant-design/cssinjs@2.1.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/cssinjs/-/cssinjs-2.1.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:ant-design/cssinjs.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/ant-design/cssinjs"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/ant-design/cssinjs/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d87cbc0670841f7d713de48b6e1841d9cb423d7136667012762f8a6d2792efd04d6d484bf610047b6d1291493e051f1a2939aa6faf85285aee93bc3ccf456845"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@ant-design/cssinjs-utils@2.1.3",
+      "type": "library",
+      "name": "@ant-design/cssinjs-utils",
+      "version": "2.1.3",
+      "scope": "required",
+      "description": "A cssinjs util library to support Ant Design (antd) and its ecosystem libraries.",
+      "purl": "pkg:npm/%40ant-design/cssinjs-utils@2.1.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/cssinjs-utils/-/cssinjs-utils-2.1.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ant-design/cssinjs-util.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/ant-design/cssinjs-util"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/ant-design/cssinjs-util/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "583ff8d0e819fabe0674ec24f46de364c7d9c1916f60b03525a5827d9faeec48e9acaf108a1e6bfd2c422388420f0c7ec0eba5b1cf09ca9b6e358358c7511a8c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@ant-design/fast-color@3.0.1",
+      "type": "library",
+      "name": "@ant-design/fast-color",
+      "version": "3.0.1",
+      "scope": "required",
+      "author": "Guo Yunhe",
+      "description": "fast and small color class",
+      "purl": "pkg:npm/%40ant-design/fast-color@3.0.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/fast-color/-/fast-color-3.0.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ant-design/fast-color.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/ant-design/fast-color"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/ant-design/fast-color/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7ac2897a0a56e27724874a3a915dd391becd3c86586cf9e71719900d498bd3cba45d902f57ce53641afbd1e1ae91efc2200acb68fe9ac3c96df4a20b8e75ae3b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@ant-design/icons@6.3.4",
+      "type": "library",
+      "name": "@ant-design/icons",
+      "version": "6.3.4",
+      "scope": "required",
+      "purl": "pkg:npm/%40ant-design/icons@6.3.4",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/icons/-/icons-6.3.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "903a14969a5ccd5c8251316d845e9c1e63f330162a359421bbd8fa132217fd821d33d8fd099359a09523cd5c3bff5bf554ef16c153263e9d79affbb02004b401"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@ant-design/icons-svg@4.6.0",
+      "type": "library",
+      "name": "@ant-design/icons-svg",
+      "version": "4.6.0",
+      "scope": "required",
+      "description": "Abstract nodes for ant design icons.",
+      "purl": "pkg:npm/%40ant-design/icons-svg@4.6.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/icons-svg/-/icons-svg-4.6.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/ant-design/ant-design-icons.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/ant-design/ant-design-icons/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/ant-design/ant-design-icons/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3d1a2653bdb900131ffe59d0a791e207b9b2d648c46c56340f5d0de255d8c4ae93201d602a32150f93114e1a4369eccb830d43efbe09f1e39e78307433ac07ad"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@ant-design/react-slick@2.0.0",
+      "type": "library",
+      "name": "@ant-design/react-slick",
+      "version": "2.0.0",
+      "scope": "required",
+      "author": "Kiran Abburi",
+      "description": " React port of slick carousel",
+      "purl": "pkg:npm/%40ant-design/react-slick@2.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@ant-design/react-slick/-/react-slick-2.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ant-design/react-slick"
+        },
+        {
+          "type": "website",
+          "url": "https://react-slick.neostack.com"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/ant-design/react-slick/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1cc4bdb11a049997b2f0bb04fd8a3afa4961973535d8f8ac8eb55cc9d5b74a8ed176497211ddaa7a1c94e9aed8a7e39837bda682c62cdcd142c8fda508f155aa"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@babel/runtime@7.29.19",
+      "type": "library",
+      "name": "@babel/runtime",
+      "version": "7.29.19",
+      "scope": "required",
+      "author": "The Babel Team (https://babel.dev/team)",
+      "description": "babel's modular runtime helpers",
+      "purl": "pkg:npm/%40babel/runtime@7.29.19",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.19.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/babel/babel.git"
+        },
+        {
+          "type": "website",
+          "url": "https://babel.dev/docs/en/next/babel-runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f897b3a401984b1b3cfd877ee1f37117f2e42f3a9dfd85e7e911a94ec538a5e5f51215e4514609fc0e1f8040e1ef805109ace757fd6368dee8bd44bec4dfc76e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@emotion/hash@0.8.0",
+      "type": "library",
+      "name": "@emotion/hash",
+      "version": "0.8.0",
+      "scope": "required",
+      "description": "A MurmurHash2 implementation",
+      "purl": "pkg:npm/%40emotion/hash@0.8.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@emotion/hash/-/hash-0.8.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "90126d7fb3c7e9a5b067a7e46b7cd0d29e92058cf1e1f9752e865713646b9d8493f579639bb59f289ad4e20fd7af705e83bd8c2eba750163549ae6094cbec2a3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@emotion/unitless@0.7.5",
+      "type": "library",
+      "name": "@emotion/unitless",
+      "version": "0.7.5",
+      "scope": "required",
+      "description": "An object of css properties that don't accept values with units",
+      "purl": "pkg:npm/%40emotion/unitless@0.7.5",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@emotion/unitless/-/unitless-0.7.5.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3963913697e332c49250156b44154610292159c50b380273f595bcb8af6a8310fef3b33b8c745cbe1fc0f7a5d73615d32e629ca18490b41117ee51cc3bb611c2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@oxc-project/types@0.161.0",
+      "type": "library",
+      "name": "@oxc-project/types",
+      "version": "0.161.0",
+      "scope": "required",
+      "author": "Boshen and oxc contributors",
+      "description": "Types for Oxc AST nodes",
+      "purl": "pkg:npm/%40oxc-project/types@0.161.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.161.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/oxc-project/oxc.git"
+        },
+        {
+          "type": "website",
+          "url": "https://oxc.rs"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f6f25dc1686696603f6eaca44b87dd44423b683bc28e862e717001f0046c2195852f1ff535e3578533e041a6fa66e0e9f7d7b1257065635998fe825feeb5d8aa"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@playwright/test@1.66.0",
+      "type": "library",
+      "name": "@playwright/test",
+      "version": "1.66.0",
+      "scope": "required",
+      "author": "Microsoft Corporation",
+      "description": "A high-level API to automate web browsers",
+      "purl": "pkg:npm/%40playwright/test@1.66.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@playwright/test/-/test-1.66.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/microsoft/playwright.git"
+        },
+        {
+          "type": "website",
+          "url": "https://playwright.dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3fe1166ff64d5087158b9a213c011968d935b9d57b43e696f80b90e0fd9028a3ab53dd001a304be13574cd928d4ce37b2a4117ea2ece4098ac83022a7e8cdb03"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/async-validator@6.0.1",
+      "type": "library",
+      "name": "@rc-component/async-validator",
+      "version": "6.0.1",
+      "scope": "required",
+      "description": "✅ Async validation engine for schema-based form rules.",
+      "purl": "pkg:npm/%40rc-component/async-validator@6.0.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/async-validator/-/async-validator-6.0.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/async-validator.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/react-component/async-validator"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/async-validator/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "88154fbce5d097ff07549e709073318b36bf7e33325cbb15e95425603254cfe3b3faf99dfcee5e425f2f0fea5d99e1efbf5776bcaf3052bc2df2920eaf92fba3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@babel/runtime@8.1.7",
+      "type": "library",
+      "name": "@babel/runtime",
+      "version": "8.1.7",
+      "scope": "required",
+      "author": "The Babel Team (https://babel.dev/team)",
+      "description": "babel's modular runtime helpers",
+      "purl": "pkg:npm/%40babel/runtime@8.1.7",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@babel/runtime/-/runtime-8.1.7.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/babel/babel.git"
+        },
+        {
+          "type": "website",
+          "url": "https://babel.dev/docs/en/next/babel-runtime"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c7694939714c357974802cb967de0b062aa69d4fe4e136af5e4335420f49ef7abeda297fb97d900403604cdd66379470a289d6792f919b08cee4569349edd27f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/cascader@1.26.0",
+      "type": "library",
+      "name": "@rc-component/cascader",
+      "version": "1.26.0",
+      "scope": "required",
+      "author": "afc163@gmail.com",
+      "description": "cascade select ui component for react",
+      "purl": "pkg:npm/%40rc-component/cascader@1.26.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/cascader/-/cascader-1.26.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/cascader.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/cascader"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/cascader/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c7c9fbfcb2b374e72ea34fabce62e5308ee6c28d9b90ecd74b40524fcfd7d17c83ecd541742df16d7bcbdff647eb0b0b016050026926255acadc329e0e0a8331"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/checkbox@2.0.0",
+      "type": "library",
+      "name": "@rc-component/checkbox",
+      "version": "2.0.0",
+      "scope": "required",
+      "description": "checkbox ui component for react",
+      "purl": "pkg:npm/%40rc-component/checkbox@2.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/checkbox/-/checkbox-2.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/checkbox.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/checkbox"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/checkbox/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "dc25c63e9011f60b0f29e3b637bf0700f3b3537d1475e983e87189a165493a96ba5a579a181e64cd98f7bfa6dd4d969bdf562e5a063f47157754a3dcb67d03c1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/collapse@1.3.0",
+      "type": "library",
+      "name": "@rc-component/collapse",
+      "version": "1.3.0",
+      "scope": "required",
+      "description": "rc-collapse ui component for react",
+      "purl": "pkg:npm/%40rc-component/collapse@1.3.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/collapse/-/collapse-1.3.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/collapse.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/collapse"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/collapse/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d6916fed5d3cd18d9b6be3255ba4796ab05bc73e048a90bb61999bc874fd79c7d6b5bd453c2073f5a38a2ae5f970106a76933e8c60d234e46e5b838cfd058872"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/color-picker@3.1.1",
+      "type": "library",
+      "name": "@rc-component/color-picker",
+      "version": "3.1.1",
+      "scope": "required",
+      "description": "React Color Picker",
+      "purl": "pkg:npm/%40rc-component/color-picker@3.1.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/color-picker/-/color-picker-3.1.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/color-picker.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/react-component/color-picker"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/color-picker/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3876821cb1eccc27a0757988ab665121904dfc4b694fa5a6f121bf829ccb0131db54a73f6afbee2a2fb394eba4d391535af81a326a71024a38e2e449dccfb6a6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/context@2.0.2",
+      "type": "library",
+      "name": "@rc-component/context",
+      "version": "2.0.2",
+      "scope": "required",
+      "description": "React way perf context selector",
+      "purl": "pkg:npm/%40rc-component/context@2.0.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/context/-/context-2.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/context.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/react-component/context"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/context/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ba21a90256e508d9738873f08f84b8232fe87a67aecff851d3799b8848d3097c2ca8e20ddc13b3b113320f0a723b9166d2f2041094547fd66d6d12db864b2e4c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/dialog@1.10.0",
+      "type": "library",
+      "name": "@rc-component/dialog",
+      "version": "1.10.0",
+      "scope": "required",
+      "author": "yiminghe@gmail.com",
+      "description": "dialog ui component for react",
+      "purl": "pkg:npm/%40rc-component/dialog@1.10.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/dialog/-/dialog-1.10.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/dialog.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/react-component/dialog"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/dialog/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "783ba4365cfdbcdb33006bfb8b7cca5ddc44777c20566371b898a362df33bd3875ed0c13bbc28afdb75445177f954e2a68cce13b51ca2a632bc0e9e46b0d01bd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/drawer@1.4.4",
+      "type": "library",
+      "name": "@rc-component/drawer",
+      "version": "1.4.4",
+      "scope": "required",
+      "author": "155259966@qq.com",
+      "description": "drawer component for react",
+      "purl": "pkg:npm/%40rc-component/drawer@1.4.4",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/drawer/-/drawer-1.4.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/drawer.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/drawer"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/drawer/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "51b169335ad9bbc6ba744168089acd838805fbd4014c4ae27b4520826fc210ae847ec09f145be028affa54413c6f48c5fb7886286f53a82f295c17c06059a681"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/dropdown@2.0.2",
+      "type": "library",
+      "name": "@rc-component/dropdown",
+      "version": "2.0.2",
+      "scope": "required",
+      "description": "dropdown ui component for react",
+      "purl": "pkg:npm/%40rc-component/dropdown@2.0.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/dropdown/-/dropdown-2.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/dropdown.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/dropdown"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/dropdown/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e2a77139b7ab9c60fcf93540f3b7f73744ebb10257be883308196a5712b09cee9805c6afc75d15e003817ba103c88fd7f9c4df2e74ae0f32d038aa318087a999"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/form@1.8.6",
+      "type": "library",
+      "name": "@rc-component/form",
+      "version": "1.8.6",
+      "scope": "required",
+      "author": "smith3816@gmail.com",
+      "description": "React Form Component",
+      "purl": "pkg:npm/%40rc-component/form@1.8.6",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/form/-/form-1.8.6.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/field-form.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/field-form"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/field-form/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d445d5b1228f642ea41ab22ac55724ee401633a4fae5be9eb7f9f9c0873289a21ae3556b0ec843d2754b1e804310866bd804d0b0e3fa89c6f85d090d14c2c103"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/image@1.10.1",
+      "type": "library",
+      "name": "@rc-component/image",
+      "version": "1.10.1",
+      "scope": "required",
+      "description": "React easy to use image component",
+      "purl": "pkg:npm/%40rc-component/image@1.10.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/image/-/image-1.10.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/image.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/image"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/image/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "eec4e7ece3ca7abb17d368c2a7e88bc84e2b8f3d40e8e4b650928124b00bf9b7453d20b7c0ff430b9e3a64c56ba02786f27da9d9dabcfc9b7895ab62035c45f6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/input@1.4.2",
+      "type": "library",
+      "name": "@rc-component/input",
+      "version": "1.4.2",
+      "scope": "required",
+      "description": "React input component",
+      "purl": "pkg:npm/%40rc-component/input@1.4.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/input/-/input-1.4.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/input.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/input"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/input/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "681eac185f6e5aa4a2f82f6eb3f164e4a1b974e8906c0fb9c6a18720eedb0c5fc5bb066339adff3f55f2936e797519f31094b7a985dafcb255f0046f80998d1f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/input-number@1.8.1",
+      "type": "library",
+      "name": "@rc-component/input-number",
+      "version": "1.8.1",
+      "scope": "required",
+      "author": "tsjxyz@gmail.com",
+      "description": "React input-number component",
+      "purl": "pkg:npm/%40rc-component/input-number@1.8.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/input-number/-/input-number-1.8.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/input-number.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/input-number"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/input-number/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4e897a34e830de074c6aab94bf528789ddd2425f525e964b32c4e5e99a0fd5995fb4ec610bd4efeb09ddfa8a8e21f58660db5145f6f36304030df6e30300470b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/listy@1.5.0",
+      "type": "library",
+      "name": "@rc-component/listy",
+      "version": "1.5.0",
+      "scope": "required",
+      "description": "📜 Virtualized React list component with grouping and sticky header support.",
+      "purl": "pkg:npm/%40rc-component/listy@1.5.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/listy/-/listy-1.5.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/listy.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/react-component/listy"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/listy/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "09a6ac1b3ba895343b1ad13c880f2f0d78790c449bdc0b00fb74acc4e8f53f6e2ae2f47097cdebe5a35f6bc80476ec1f98b9f1b0e9bbe0cc46842d79064d4c90"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/mentions@1.14.1",
+      "type": "library",
+      "name": "@rc-component/mentions",
+      "version": "1.14.1",
+      "scope": "required",
+      "description": "React Mentions",
+      "purl": "pkg:npm/%40rc-component/mentions@1.14.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/mentions/-/mentions-1.14.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/mentions.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/mentions"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/mentions/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "45ae38eb628a6a2024c119252696193f39d6b2c09fd0b8c52888476b1ba16b5af076b4d8d5405e612cdfaa3eeec7b4b6fc0aa347d93ad14e4f8a3153a0d99afd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/menu@1.6.3",
+      "type": "library",
+      "name": "@rc-component/menu",
+      "version": "1.6.3",
+      "scope": "required",
+      "description": "menu ui component for react",
+      "purl": "pkg:npm/%40rc-component/menu@1.6.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/menu/-/menu-1.6.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/menu.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/menu"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/menu/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "108c06ccf809a883f1e09e4540b19580fd22283cdab5d7486fc80ec6f5261b31a9b41d173c4437b2f1864cb52fd74ee78416da1f1c6184049696dd885570a2ef"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/mini-decimal@1.1.4",
+      "type": "library",
+      "name": "@rc-component/mini-decimal",
+      "version": "1.1.4",
+      "scope": "required",
+      "author": "smith3816@gmail.com",
+      "description": "Lite lib to only support decimal add calculation",
+      "purl": "pkg:npm/%40rc-component/mini-decimal@1.1.4",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/mini-decimal/-/mini-decimal-1.1.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/mini-decimal.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/react-component/mini-decimal"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/mini-decimal/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c62b9771a0b0c8e5a90fc6bcb1c744c4597e6e7b4da61016f1779e9cbd628367a7d000196343dca78a42d1d236daa27e36fc4a9fd468348a1176a614dc12c7e3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/motion@1.4.0",
+      "type": "library",
+      "name": "@rc-component/motion",
+      "version": "1.4.0",
+      "scope": "required",
+      "description": "React lifecycle controlled motion library",
+      "purl": "pkg:npm/%40rc-component/motion@1.4.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/motion/-/motion-1.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/motion.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/motion"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/motion/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "120d96a29e7a33c652d4aacd8411d90f6f60160f96393dd6f9c927709bae2d2195f7911a6c0c9ec091faa76f01149af2092a91b2e5d11f7fe232200863b76d9f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/mutate-observer@2.0.2",
+      "type": "library",
+      "name": "@rc-component/mutate-observer",
+      "version": "2.0.2",
+      "scope": "required",
+      "author": "574980606@qq.com",
+      "description": "React MutateObserver Component",
+      "purl": "pkg:npm/%40rc-component/mutate-observer@2.0.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/mutate-observer/-/mutate-observer-2.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/mutate-observer.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/mutate-observer"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/mutate-observer/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8f5a5997829588f4bba516c28fb7ca7fae47f92ca2684fb98b557b1fe630ac5e302b7b936b1a3fe8fc0ea0eab542072bd20cb2c88478ddfd92572370dde0c765"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/notification@2.1.1",
+      "type": "library",
+      "name": "@rc-component/notification",
+      "version": "2.1.1",
+      "scope": "required",
+      "description": "notification ui component for react",
+      "purl": "pkg:npm/%40rc-component/notification@2.1.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/notification/-/notification-2.1.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/notification.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/notification"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/notification/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1c3f86c7f1d48e2bc123a199b5f3d52e3bce259c9b484228136ba99e6a15838c3dbd940731a20f58fe81e7670758e1a0faee3c1c16cef879f254d37c00a43181"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/overflow@1.0.2",
+      "type": "library",
+      "name": "@rc-component/overflow",
+      "version": "1.0.2",
+      "scope": "required",
+      "description": "📦 Auto-collapse React layout primitive for rendering visible items and overflow indicators.",
+      "purl": "pkg:npm/%40rc-component/overflow@1.0.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/overflow/-/overflow-1.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/overflow.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/overflow"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/overflow/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "698729fc042fbec3aec59edf01db7b727ee0eaf31131a76a401949990202c07fcf789e0b2e51d251cc593ac18f7af0dee62e2321f541b9a6fe39d834ab006672"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/pagination@1.7.0",
+      "type": "library",
+      "name": "@rc-component/pagination",
+      "version": "1.7.0",
+      "scope": "required",
+      "description": "pagination ui component for react",
+      "purl": "pkg:npm/%40rc-component/pagination@1.7.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/pagination/-/pagination-1.7.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/pagination.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/pagination"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/pagination/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6c6dc7ea0353001017f702118e89f195dd9253c0b8c2fa6affc5e0837d28416b2e9d14ed51e22533b27ef54bc9002d025e01bd645a68890faf6f23ae5c272f78"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/picker@1.17.0",
+      "type": "library",
+      "name": "@rc-component/picker",
+      "version": "1.17.0",
+      "scope": "required",
+      "description": "React date & time picker",
+      "purl": "pkg:npm/%40rc-component/picker@1.17.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/picker/-/picker-1.17.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/picker.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/picker"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/picker/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "afe7c96a309e4f6808573b8e497f8cda38cc8250982dad9bec44996c3d4862b84e0619c73771f4ad2adb713862fd746e9a5cf5a963277270b5587413ccfa254a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/portal@2.2.1",
+      "type": "library",
+      "name": "@rc-component/portal",
+      "version": "2.2.1",
+      "scope": "required",
+      "author": "smith3816@gmail.com",
+      "description": "React Portal Component",
+      "purl": "pkg:npm/%40rc-component/portal@2.2.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/portal/-/portal-2.2.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/portal.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/react-component/portal"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/portal/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "724fabd645bf252bf4c313e38b728ddacb3d2ba674aaac2eb30fe67ffd09a1b5e167c842d9e8d9c0224e6d6fd2bc38b4ba10345739829f1d02682722f79b5c98"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/progress@1.1.0",
+      "type": "library",
+      "name": "@rc-component/progress",
+      "version": "1.1.0",
+      "scope": "required",
+      "description": "progress ui component for react",
+      "purl": "pkg:npm/%40rc-component/progress@1.1.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/progress/-/progress-1.1.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/progress.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/progress"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/progress/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e088ef970724601c69ea46ae2248d218d357288a6e5393e8067008304e1f628400041b741c0cf23344b3d041276898a27d1bb7c133b0139185cb887326d841c4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/qrcode@2.0.0",
+      "type": "library",
+      "name": "@rc-component/qrcode",
+      "version": "2.0.0",
+      "scope": "required",
+      "description": "base abstract trigger component for react",
+      "purl": "pkg:npm/%40rc-component/qrcode@2.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/qrcode/-/qrcode-2.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/qrcode.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/react-component/qrcode"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/qrcode/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "680bf74213cfd71c9a7ee4d93b1b9be9ae78a427819cddc8c10929113ac1b6d86ae012f9220c6709bba80563c3a5d2f0d72d63e8180150200a57ddbec97d3a0f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/rate@1.0.2",
+      "type": "library",
+      "name": "@rc-component/rate",
+      "version": "1.0.2",
+      "scope": "required",
+      "description": "React Star Rate Component",
+      "purl": "pkg:npm/%40rc-component/rate@1.0.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/rate/-/rate-1.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/rate.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/rate"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/rate/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b5e510d3622b83a1e8db425d9cdeefb2d5fe6cf1f04817553ffeb7969195255b893c47db2b9b048c9febcfc4607daec560ed9f44f28c51c28cacf71d41a93379"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/resize-observer@1.1.2",
+      "type": "library",
+      "name": "@rc-component/resize-observer",
+      "version": "1.1.2",
+      "scope": "required",
+      "description": "Resize observer for React",
+      "purl": "pkg:npm/%40rc-component/resize-observer@1.1.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/resize-observer/-/resize-observer-1.1.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/resize-observer.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/resize-observer"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/resize-observer/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b7f05bd16f2ebcbe0f60a001dd8702842f839478745ade6433babf27ed2aa5511430b7bb1e4e73baf73d926d213274c53d2c7967b5aefdfcc22cde9ead52c4f1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/segmented@1.4.0",
+      "type": "library",
+      "name": "@rc-component/segmented",
+      "version": "1.4.0",
+      "scope": "required",
+      "description": "React segmented controls used in ant.design",
+      "purl": "pkg:npm/%40rc-component/segmented@1.4.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/segmented/-/segmented-1.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/segmented.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/segmented"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/segmented/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3599692864a994e625985e6e9141757c22ebd27b3959f8cda2a3253247f80073f48aef74c3288fee19f6a992911c4b91946e02bc4133fe517da918989cb4e87d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/select@1.12.1",
+      "type": "library",
+      "name": "@rc-component/select",
+      "version": "1.12.1",
+      "scope": "required",
+      "description": "React Select",
+      "purl": "pkg:npm/%40rc-component/select@1.12.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/select/-/select-1.12.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/select.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/select"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/select/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "cc8e308a8fe48363caa270f62d95e5297e60add0235374e1a517aeab76ec78c52c128d975c002eac650d697879198a68aae19ff1f25b42535e07f7b05f2412b5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/slider@1.2.2",
+      "type": "library",
+      "name": "@rc-component/slider",
+      "version": "1.2.2",
+      "scope": "required",
+      "description": "Slider UI component for React",
+      "purl": "pkg:npm/%40rc-component/slider@1.2.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/slider/-/slider-1.2.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/slider.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/slider"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/slider/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0ebcc946365518ae8dff360a02c8ba9358352304f15520d403b4b383343920e273d6763790bb6aef4b744f43f0e723988b52cd96dd2bcc259a16f66662c5fa1b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/steps@1.2.5",
+      "type": "library",
+      "name": "@rc-component/steps",
+      "version": "1.2.5",
+      "scope": "required",
+      "description": "Step workflow component for React",
+      "purl": "pkg:npm/%40rc-component/steps@1.2.5",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/steps/-/steps-1.2.5.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/steps.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/steps"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/steps/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7f42b5d788742b657b59a1131003e3c32a3ec9c2f8fbc388cf5c7c5a0a890b299e509b62e324fd7a8154f07301d1555cbf2a09fe2007c9873d8ccb3f1ed25e6b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/switch@1.0.4",
+      "type": "library",
+      "name": "@rc-component/switch",
+      "version": "1.0.4",
+      "scope": "required",
+      "description": "Switch UI component for React",
+      "purl": "pkg:npm/%40rc-component/switch@1.0.4",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/switch/-/switch-1.0.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/switch.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/switch"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/switch/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b63b39b9d409f55212dfbf49d12113ad95827d077e6348cf56ed384e1e71ef48908f4c68d5596a33cf9f5c65774a46bfd2874ad7bd9f3a18f83a1b45de1a3786"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/table@1.12.1",
+      "type": "library",
+      "name": "@rc-component/table",
+      "version": "1.12.1",
+      "scope": "required",
+      "description": "📋 Data table component for React",
+      "purl": "pkg:npm/%40rc-component/table@1.12.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/table/-/table-1.12.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/table.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/table"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/table/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f98f358d8e4b274cb5609bb25a811597b3abbe5943c99949553535dde0de7d779559fe171e8f5994b08d625bb62e3e425abdd78790f0d8c03eb414fe72135a85"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/tabs@2.0.0",
+      "type": "library",
+      "name": "@rc-component/tabs",
+      "version": "2.0.0",
+      "scope": "required",
+      "author": "yiminghe@gmail.com",
+      "description": "Tabs UI component for React",
+      "purl": "pkg:npm/%40rc-component/tabs@2.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/tabs/-/tabs-2.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/tabs.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/tabs"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/tabs/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "829927a69ae68323d77432784c9d8d21535b1dcf92e376dbe06d620044aae436024304facc6511584ff5b86b42a3240167ec929364f1f9f7a4a5bc3d19a7efa1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/tooltip@1.5.3",
+      "type": "library",
+      "name": "@rc-component/tooltip",
+      "version": "1.5.3",
+      "scope": "required",
+      "description": "Tooltip UI component for React",
+      "purl": "pkg:npm/%40rc-component/tooltip@1.5.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/tooltip/-/tooltip-1.5.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/tooltip.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/tooltip"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/tooltip/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "77dbdab56b2e0794152ca219eb7c4a5d124996e6aa4b2245fd48bbe769355c46a55c4c4a0c226f28eca87ad83b751b2c026892368a3d0de363c9acff5a5600b4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/tour@2.4.1",
+      "type": "library",
+      "name": "@rc-component/tour",
+      "version": "2.4.1",
+      "scope": "required",
+      "author": "wangning4567@163.com",
+      "description": "Tour UI component for React",
+      "purl": "pkg:npm/%40rc-component/tour@2.4.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/tour/-/tour-2.4.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/tour.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/tour"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/tour/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "13ee1e2ed4f8f1a9f8c196811dfb4bc76efbcf81870322a7f97b1f9049920f69c52a4e2525d4016b2625b31c02a63e110086cec7d0418a4108e417fe2b82e50b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/tree@1.5.3",
+      "type": "library",
+      "name": "@rc-component/tree",
+      "version": "1.5.3",
+      "scope": "required",
+      "author": "smith3816@gmail.com",
+      "description": "🌲 Tree view component for React",
+      "purl": "pkg:npm/%40rc-component/tree@1.5.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/tree/-/tree-1.5.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/tree.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/tree"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/tree/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "524e0016edc5420f967de15af8ab5f42db909a057a59cf9941d78978ea6c272bbae5b706029e373e21e5c7dc615b4e814be394cb351cd29bf033d3ea159bc1f9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/tree-select@1.19.0",
+      "type": "library",
+      "name": "@rc-component/tree-select",
+      "version": "1.19.0",
+      "scope": "required",
+      "author": "smith3816@gmail.com",
+      "description": "tree-select ui component for react",
+      "purl": "pkg:npm/%40rc-component/tree-select@1.19.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/tree-select/-/tree-select-1.19.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/tree-select.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/tree-select"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/tree-select/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2e5653b274a1664489a4e27b5ee2e6852354ab26989753946dd4737606aa73267263274ec966fc182d30c4731ec8bdea6aede4360febddfa3a82a0121d0daea2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/trigger@3.10.1",
+      "type": "library",
+      "name": "@rc-component/trigger",
+      "version": "3.10.1",
+      "scope": "required",
+      "description": "Popup trigger and alignment primitive for React.",
+      "purl": "pkg:npm/%40rc-component/trigger@3.10.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/trigger/-/trigger-3.10.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/trigger.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/trigger"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/trigger/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "99794337421776d57c62aaa6f35f791020b2adb99fbef7cabf056f4a51f4faabca0fa05417c8118448d2cb414e703d7e09c0d11e04e25fdf4ba317d0ae68770b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/upload@1.1.1",
+      "type": "library",
+      "name": "@rc-component/upload",
+      "version": "1.1.1",
+      "scope": "required",
+      "description": "upload ui component for react",
+      "purl": "pkg:npm/%40rc-component/upload@1.1.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/upload/-/upload-1.1.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git@github.com:react-component/upload.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/react-component/upload"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/react-component/upload/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1af61648a79a2533b1c42e69ebe9ce49a7737ef5c0d61f02fe21c53c5657faccc7dc9517aefb3e0cb896f18513060bcc87c9bade625e1eb958949cc0960fa90c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/util@1.14.1",
+      "type": "library",
+      "name": "@rc-component/util",
+      "version": "1.14.1",
+      "scope": "required",
+      "description": "Shared React utilities for rc-component packages.",
+      "purl": "pkg:npm/%40rc-component/util@1.14.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/util/-/util-1.14.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/util.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/util"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/util/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a7208aa49f8bd8470db291692811b5d02d5dc8cbf4c3d17370cfa033714ae21ebf36d319cdd8a6af98980d1f29b5fa78c098fd967607837393bcb544d44b936d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rc-component/virtual-list@1.6.1",
+      "type": "library",
+      "name": "@rc-component/virtual-list",
+      "version": "1.6.1",
+      "scope": "required",
+      "author": "smith3816@gmail.com",
+      "description": "Virtual scrolling list component for React.",
+      "purl": "pkg:npm/%40rc-component/virtual-list@1.6.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rc-component/virtual-list/-/virtual-list-1.6.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react-component/virtual-list.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react-component.github.io/virtual-list"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react-component/virtual-list/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8e2f89eaf4d97182deeefdfa2adc43a5238c2cadef09e3fa10dd420aa6d1be73ab609bc57f2c35581ad24bff857a6d41fbb5d7d0705d9ddf801323ccb51e4570"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rolldown/binding-win32-x64-msvc@1.4.0",
+      "type": "library",
+      "name": "@rolldown/binding-win32-x64-msvc",
+      "version": "1.4.0",
+      "scope": "optional",
+      "description": "Fast JavaScript/TypeScript bundler in Rust with Rollup-compatible API.",
+      "purl": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/rolldown/rolldown.git"
+        },
+        {
+          "type": "website",
+          "url": "https://rolldown.rs/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/rolldown/rolldown/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e68f6b96161a71326383a9665bf1710cdcd55215e36b4388b0467479ec53e5a6ae09a1655aee1bbf9cc2b7665c5eadd6ab60ba4564841e305e9a5766c083a3e0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@rolldown/pluginutils@1.1.2",
+      "type": "library",
+      "name": "@rolldown/pluginutils",
+      "version": "1.1.2",
+      "scope": "required",
+      "description": "Plugin utilities for Rolldown",
+      "purl": "pkg:npm/%40rolldown/pluginutils@1.1.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/rolldown/plugins.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/rolldown/plugins/tree/main/packages/pluginutils#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/rolldown/plugins/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f6bd5c0ed0f44f134117d955a16dd78f6f71cbe2beeb9f35c3848dfbec29a820e9f8f1bb8ba84bd6253a1f7a71cb450b900a402da867e2cf2ebcdfc0b0a00858"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/react@19.3.3",
+      "type": "library",
+      "name": "@types/react",
+      "version": "19.3.3",
+      "scope": "optional",
+      "description": "TypeScript definitions for react",
+      "purl": "pkg:npm/%40types/react@19.3.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2bcb96a49738b5e8ae38f7623f5ba68de03dac632054f897ba82fae9f712d50970053d5632a63c3ce466b9bf4569da2922cf91096eac89812cecba6afaf0e5a2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/react-dom@19.3.0",
+      "type": "library",
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "scope": "required",
+      "description": "TypeScript definitions for react-dom",
+      "purl": "pkg:npm/%40types/react-dom@19.3.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "648edb538da66575ca1e7fea34b130d88adb888354ed7e7ebdf81d8b10479023696165e32a07d0fcffaec866f90a338b07d51c9d37a0debca542d5768729b8e1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@typescript/typescript-win32-x64@7.0.2",
+      "type": "library",
+      "name": "@typescript/typescript-win32-x64",
+      "version": "7.0.2",
+      "scope": "optional",
+      "author": "Microsoft Corp.",
+      "description": "TypeScript is a language for application scale JavaScript development",
+      "purl": "pkg:npm/%40typescript/typescript-win32-x64@7.0.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/TypeScript.git"
+        },
+        {
+          "type": "website",
+          "url": "https://www.typescriptlang.org/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/microsoft/TypeScript/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d014371e40071e528b4a9d6a46f7f7494846a46b03ba107f8e0170ef982ecaa6f126a11a4b40b0fd514ef22da71e094953340246d30c47f20100a137113302e2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@vitejs/plugin-react@6.3.1",
+      "type": "library",
+      "name": "@vitejs/plugin-react",
+      "version": "6.3.1",
+      "scope": "required",
+      "author": "Evan You",
+      "description": "The default Vite plugin for React projects",
+      "purl": "pkg:npm/%40vitejs/plugin-react@6.3.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-6.3.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/vitejs/vite-plugin-react.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/vitejs/vite-plugin-react/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "91873f99067c867a455cd25776b6e6ea451b2f26be57e439a375768f4ead47ee25552c98f4f831d1e070f9e61356c78d522318da1affdcf33f10754e60d2ae1f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "antd@6.7.3",
+      "type": "library",
+      "name": "antd",
+      "version": "6.7.3",
+      "scope": "required",
+      "description": "An enterprise-class UI design language and React components implementation",
+      "purl": "pkg:npm/antd@6.7.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/antd/-/antd-6.7.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ant-design/ant-design"
+        },
+        {
+          "type": "website",
+          "url": "https://ant.design"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/ant-design/ant-design/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8cdac25a9c2c9d1095a992203292ffb15ae4f9c797cd367bff1dcc7adbaa0158d616c88f6dcf505a7d7a8c2199cf653f5e0abe2f2abe916cceeb4f81d8995fe7"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "clsx@2.1.1",
+      "type": "library",
+      "name": "clsx",
+      "version": "2.1.1",
+      "scope": "required",
+      "author": "Luke Edwards",
+      "description": "A tiny (239B) utility for constructing className strings conditionally.",
+      "purl": "pkg:npm/clsx@2.1.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7989b441606d52b0566561b4777f3a386030d7a67df793e2395a3607b6e35926c779d1a5e5ed1959aabae6438681448d7ac1080e407d2126d383f24af5d84264"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "compute-scroll-into-view@3.2.2",
+      "type": "library",
+      "name": "compute-scroll-into-view",
+      "version": "3.2.2",
+      "scope": "required",
+      "author": "Cody Olsen",
+      "description": "The engine that powers scroll-into-view-if-needed",
+      "purl": "pkg:npm/compute-scroll-into-view@3.2.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/compute-scroll-into-view/-/compute-scroll-into-view-3.2.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/scroll-into-view/compute-scroll-into-view.git"
+        },
+        {
+          "type": "website",
+          "url": "https://scroll-into-view.dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5fe8dfdf2da3dd36edc40ddfab7fe404d8929c3d509480a188841d01cd98a352ed39cd328ced53ce0c5625ff0fc2d28f1a04af49f594955beb6fbbc6c7579858"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "csstype@3.2.4",
+      "type": "library",
+      "name": "csstype",
+      "version": "3.2.4",
+      "scope": "required",
+      "author": "Fredrik Nicol <fredrik.nicol@gmail.com>",
+      "description": "Strict TypeScript and Flow types for style based on MDN data",
+      "purl": "pkg:npm/csstype@3.2.4",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3e829aa0fcd06a99c4a2a5129c7c75bba5ba92ef0254480ab27a669b35379b59f09227693c143c57f66adbe6d636bb0e2a828bc1319d6f1eb117b0573f5ccb55"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "dayjs@1.11.23",
+      "type": "library",
+      "name": "dayjs",
+      "version": "1.11.23",
+      "scope": "required",
+      "author": "iamkun",
+      "description": "2KB immutable date time library alternative to Moment.js with the same modern API ",
+      "purl": "pkg:npm/dayjs@1.11.23",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/dayjs/-/dayjs-1.11.23.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/iamkun/dayjs.git"
+        },
+        {
+          "type": "website",
+          "url": "https://day.js.org"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4034c25343343314778507e794325fc1e91089a6a79b5b9b383db7d6eef758172443f7ec6a6c112e2136181cfa0f76bfc45d4d81f8832c98d705ad6160e613b5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "detect-libc@2.1.2",
+      "type": "library",
+      "name": "detect-libc",
+      "version": "2.1.2",
+      "scope": "required",
+      "author": "Lovell Fuller <npm@lovell.info>",
+      "description": "Node.js module to detect the C standard library (libc) implementation family and version",
+      "purl": "pkg:npm/detect-libc@2.1.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/lovell/detect-libc.git"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "06d8f604e38ef37a375b21f9f5ef0c817b3111055c6ab9143a9118aee6c1d2eaf09cdd74c90dfae2bb22072535d67665a966199b4e62fe87fb8a8e26ce2841b5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "fdir@6.5.0",
+      "type": "library",
+      "name": "fdir",
+      "version": "6.5.0",
+      "scope": "required",
+      "author": "thecodrr <thecodrr@protonmail.com>",
+      "description": "The fastest directory crawler & globbing alternative to glob, fast-glob, & tiny-glob. Crawls 1m files in < 1s",
+      "purl": "pkg:npm/fdir@6.5.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/thecodrr/fdir.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/thecodrr/fdir#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/thecodrr/fdir/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b486d8b596ee70eb340511aa3c992c84951874bf920c7edd54cf208f2f84469dd60148cb105244fb4da46a7c87b708d63a7c2b298062c0098cd29e242c90275e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "is-mobile@5.0.0",
+      "type": "library",
+      "name": "is-mobile",
+      "version": "5.0.0",
+      "scope": "required",
+      "author": "Julian Gruber",
+      "description": "Check if mobile browser.",
+      "purl": "pkg:npm/is-mobile@5.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/is-mobile/-/is-mobile-5.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/juliangruber/is-mobile.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/juliangruber/is-mobile"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4f3ff29ddc92bcb0045e1f9493c962142c4ec151fa62eb6e47be2eb6f39cbbb23d0e2f83c0cd26b5d3d564d695bef054336397c677bf3613acd7300eeeb8aeb1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "json2mq@0.2.0",
+      "type": "library",
+      "name": "json2mq",
+      "version": "0.2.0",
+      "scope": "required",
+      "author": "Kiran Abburi",
+      "description": "Generate media query string from JSON or javascript object",
+      "purl": "pkg:npm/json2mq@0.2.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/json2mq/-/json2mq-0.2.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/akiran/json2mq"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/akiran/json2mq"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/akiran/json2mq/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4b3a1183bbb1e43593208f49daa92b66ba95d60b7ead36a8b9f3311335db4b6e9489dd0dc1a25dd76dc772807cd1382e6c4a69c7120674dc42c79d1f12811640"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "lightningcss@1.33.0",
+      "type": "library",
+      "name": "lightningcss",
+      "version": "1.33.0",
+      "scope": "required",
+      "description": "A CSS parser, transformer, and minifier written in Rust",
+      "purl": "pkg:npm/lightningcss@1.33.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/lightningcss/-/lightningcss-1.33.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/parcel-bundler/lightningcss.git"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5a4503ae88ee26cd3192019fdae756c5adf21814713edc54901efd8ba68264b46073b3ccf1f65ef53a2c7cf0dcbc4a5065bb850129c762644b04b51b98b38820"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "lightningcss-win32-x64-msvc@1.33.0",
+      "type": "library",
+      "name": "lightningcss-win32-x64-msvc",
+      "version": "1.33.0",
+      "scope": "optional",
+      "description": "A CSS parser, transformer, and minifier written in Rust",
+      "purl": "pkg:npm/lightningcss-win32-x64-msvc@1.33.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/lightningcss-win32-x64-msvc/-/lightningcss-win32-x64-msvc-1.33.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/parcel-bundler/lightningcss.git"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3a5108083c7f5e5d05a92a786ebcbccc59c2bc6a628371a5e200aabaf6301eea892840b5fa7f4d8039e216fa871a632fd5992a0c9ac3a8a292ca44c35fe7a1b8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "lucide-react@1.91.0",
+      "type": "library",
+      "name": "lucide-react",
+      "version": "1.91.0",
+      "scope": "required",
+      "author": "Eric Fennis",
+      "description": "A Lucide icon library package for React applications.",
+      "purl": "pkg:npm/lucide-react@1.91.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.91.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/lucide-icons/lucide.git"
+        },
+        {
+          "type": "website",
+          "url": "https://lucide.dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bfca2e22f765a0167f10c56fc8236f43dc22a64311968d17284a2d9bc71076abae64ec1f854761f161527422697a33eb1460ba3e3bf63db15a8d1547f2867b52"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "nanoid@3.3.20",
+      "type": "library",
+      "name": "nanoid",
+      "version": "3.3.20",
+      "scope": "required",
+      "author": "Andrey Sitnik <andrey@sitnik.ru>",
+      "description": "A tiny (116 bytes), secure URL-friendly unique string ID generator",
+      "purl": "pkg:npm/nanoid@3.3.20",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b8a760d86dc63422909fd6f260ea716c6aab4f67c63b9291b7927ff1bde9a24f2b4faab119617a871332262118b407fe155c98b83f6145a0ea5f9b8f15827865"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "napi-windows-process-start-time@0.1.0",
+      "type": "library",
+      "name": "napi-windows-process-start-time",
+      "version": "0.1.0",
+      "scope": "optional",
+      "description": "Tiny native addon for Windows process creation times",
+      "purl": "pkg:npm/napi-windows-process-start-time@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/napi-windows-process-start-time/-/napi-windows-process-start-time-0.1.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/sapphi-red/napi-windows-process-start-time.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/sapphi-red/napi-windows-process-start-time#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/sapphi-red/napi-windows-process-start-time/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "cc7c61ccab0816edde95c877785c3af5611419cefd0c585b7379c3fd610ecd62ffa4514b6515b5dc41e7b8ed1cfb46239dc139b82692f48087c4e05791beaf3f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "picocolors@1.1.1",
+      "type": "library",
+      "name": "picocolors",
+      "version": "1.1.1",
+      "scope": "required",
+      "author": "Alexey Raspopov",
+      "description": "The tiniest and the fastest library for terminal output formatting with ANSI colors",
+      "purl": "pkg:npm/picocolors@1.1.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c5c787dac9e1b5be4cf658aa0ec984c39ea57b7efa993664117fe311bfd1c4d1727a036e97b78db250973fd1438ff2dcbb45fc284c8c71e3f69eda5a1eb0c454"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "picomatch@4.0.7",
+      "type": "library",
+      "name": "picomatch",
+      "version": "4.0.7",
+      "scope": "required",
+      "author": "Jon Schlinkert (https://github.com/jonschlinkert)",
+      "description": "Blazing fast and accurate glob matcher written in JavaScript, with no dependencies and full support for standard and extended Bash glob features, including braces, extglobs, POSIX brackets, and regular expressions.",
+      "purl": "pkg:npm/picomatch@4.0.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/micromatch/picomatch"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/micromatch/picomatch/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a9c26ef3c436216a89b030f9dbd24a31dc069bf76f2275b81ef427470887f49b62849bf318eb1c0ed1c4df1d6904a794393cac43c91598b9c9da426eef285c18"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "playwright@1.66.0",
+      "type": "library",
+      "name": "playwright",
+      "version": "1.66.0",
+      "scope": "required",
+      "author": "Microsoft Corporation",
+      "description": "A high-level API to automate web browsers",
+      "purl": "pkg:npm/playwright@1.66.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/playwright/-/playwright-1.66.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/microsoft/playwright.git"
+        },
+        {
+          "type": "website",
+          "url": "https://playwright.dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "186d7d8dfb6679e7d08b5e1efa8befe3140ff99499b9ba95ed931cb33bcfdbbbc4f4a7b6497fd1970993a07beaf885824d99e2747b845a0746de3f2daa0c137e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "playwright-core@1.66.0",
+      "type": "library",
+      "name": "playwright-core",
+      "version": "1.66.0",
+      "scope": "required",
+      "author": "Microsoft Corporation",
+      "description": "A high-level API to automate web browsers",
+      "purl": "pkg:npm/playwright-core@1.66.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/microsoft/playwright.git"
+        },
+        {
+          "type": "website",
+          "url": "https://playwright.dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "postcss@8.5.35",
+      "type": "library",
+      "name": "postcss",
+      "version": "8.5.35",
+      "scope": "required",
+      "author": "Andrey Sitnik <andrey@sitnik.es>",
+      "description": "Tool for transforming styles with JS plugins",
+      "purl": "pkg:npm/postcss@8.5.35",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.35.tgz"
+        },
+        {
+          "type": "website",
+          "url": "https://postcss.org/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/postcss/postcss/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "05c3b60084eb99c2cc4fd13a78f31e3c5d9bf3320eddb0d0af07288e7099167709d15e5c7484d2d3d4ce493ee68f5c26fe508230f9b0918517de4639cdd2e27c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "react@19.3.1",
+      "type": "library",
+      "name": "react",
+      "version": "19.3.1",
+      "scope": "required",
+      "description": "React is a JavaScript library for building user interfaces.",
+      "purl": "pkg:npm/react@19.3.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react/-/react-19.3.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react/react.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react.dev/"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "40d85676dee7ae05565901b9f10b86b004778efdc76dee266f8bf3ef0d9cb271dabdc89926075ad423cd6a5745e9e571bfdd2e7778d45e92a51cbebd80edfccb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "react-dom@19.3.1",
+      "type": "library",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "scope": "required",
+      "description": "React package for working with the DOM.",
+      "purl": "pkg:npm/react-dom@19.3.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react/react.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react.dev/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react/react/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6346c0473e77961102d4d302012b34fe3f9f681ff3aaddd1f21a6f8357bcfbad59549e142f451d0b87016d77d931c22e86b7e07882d32def9978109abd03ed29"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "react-is@19.3.1",
+      "type": "library",
+      "name": "react-is",
+      "version": "19.3.1",
+      "scope": "required",
+      "description": "Brand checking of React Elements.",
+      "purl": "pkg:npm/react-is@19.3.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-is/-/react-is-19.3.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react/react.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react.dev/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react/react/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "45189e17a232c5006470aea93fcc4e1e9acb4cf5ba4234646c67489ada8d99efbf85857009990b40b7656463a152a5f0912f481329da1af3c9b6fe9707f733d1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "rolldown@1.4.0",
+      "type": "library",
+      "name": "rolldown",
+      "version": "1.4.0",
+      "scope": "required",
+      "description": "Fast JavaScript/TypeScript bundler in Rust with Rollup-compatible API.",
+      "purl": "pkg:npm/rolldown@1.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/rolldown/-/rolldown-1.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/rolldown/rolldown.git"
+        },
+        {
+          "type": "website",
+          "url": "https://rolldown.rs/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/rolldown/rolldown/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4daf2c98b76d855a616fa666972bf8622b2a0e22180c46c1ab562b79d38a29e676062036d2240d7571f63b1ea4f32d20faca87dc93aee3aaef9da5363263bc9d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "scheduler@0.28.0",
+      "type": "library",
+      "name": "scheduler",
+      "version": "0.28.0",
+      "scope": "required",
+      "description": "Cooperative scheduler for the browser environment.",
+      "purl": "pkg:npm/scheduler@0.28.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/react/react.git"
+        },
+        {
+          "type": "website",
+          "url": "https://react.dev/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/react/react/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8eea2b7c2988908c3cb53fa9e415d29ba3c98d017fc9c11898acb3511088b7f45a64884bf8fba56d0f58bb6cf51dd3890dda834e5c40d7ec4a0661d726c73303"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "scroll-into-view-if-needed@3.2.1",
+      "type": "library",
+      "name": "scroll-into-view-if-needed",
+      "version": "3.2.1",
+      "scope": "required",
+      "author": "Cody Olsen",
+      "description": "Ponyfill for upcoming Element.scrollIntoView() APIs like scrollMode: if-needed, behavior: smooth and block: center",
+      "purl": "pkg:npm/scroll-into-view-if-needed@3.2.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/scroll-into-view-if-needed/-/scroll-into-view-if-needed-3.2.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/scroll-into-view/scroll-into-view-if-needed.git"
+        },
+        {
+          "type": "website",
+          "url": "https://scroll-into-view.dev"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "760789bc985257d318ea1ca1b6c8af6d2c47a19566fa5ba6b164ce6ed51d01c8497e5c0e1a628a1cd904a54f29558328999f21ff2adfcd542470f94e6d034359"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "source-map-js@1.3.0",
+      "type": "library",
+      "name": "source-map-js",
+      "version": "1.3.0",
+      "scope": "required",
+      "author": "Valentin 7rulnik Semirulnik <v7rulnik@gmail.com>",
+      "description": "Generates and consumes source maps",
+      "purl": "pkg:npm/source-map-js@1.3.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/7rulnik/source-map-js"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a5d5157c859c2b490280af37d626ea9190dc2fb23dce58e33aed134059c0f9f890eb2d4262a601ed19133871cee39146320e4ffccbe4ffee13a10ee001800be5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "string-convert@0.2.1",
+      "type": "library",
+      "name": "string-convert",
+      "version": "0.2.1",
+      "scope": "required",
+      "description": "String convertions",
+      "purl": "pkg:npm/string-convert@0.2.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/string-convert/-/string-convert-0.2.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/akiran/string-convert"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bbfd6d74f978c909cf0639d5ae674ba3d82db8bbc42cab00a116a97a45a081d89036fbefba6fa3605df6f5df383406baeb4290c3ba41da7dfa2ab20a5685dadc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "stylis@4.4.0",
+      "type": "library",
+      "name": "stylis",
+      "version": "4.4.0",
+      "scope": "required",
+      "author": "Sultan Tarimo <sultantarimo@me.com>",
+      "description": "A Light–weight CSS Preprocessor",
+      "purl": "pkg:npm/stylis@4.4.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/stylis/-/stylis-4.4.0.tgz"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/thysultan/stylis.js"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e59f59a51cdfb87ea5fd402f08f00f528dfaeb9364db02da654df1f932c7295cc8cf7dfeb1b26a6edad8a02dca0f8fee54eaf6669f8bd0bc927b33fd38757dc8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "throttle-debounce@5.0.2",
+      "type": "library",
+      "name": "throttle-debounce",
+      "version": "5.0.2",
+      "scope": "required",
+      "author": "Ivan Nikolić <niksy5@gmail.com> (http://ivannikolic.com)",
+      "description": "Throttle and debounce functions.",
+      "purl": "pkg:npm/throttle-debounce@5.0.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/throttle-debounce/-/throttle-debounce-5.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/niksy/throttle-debounce.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/niksy/throttle-debounce#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/niksy/throttle-debounce/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "07bd7fe28ca3eb588d1f429e09a98bb84dab98ab933b96f24ce495c0408ce4503b4e2022016f94a93299f4446e782e2abe04adb5485d9aad665c2de426a197ec"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "tinyglobby@0.2.17",
+      "type": "library",
+      "name": "tinyglobby",
+      "version": "0.2.17",
+      "scope": "required",
+      "author": "Superchupu",
+      "description": "A fast and minimal alternative to globby and fast-glob",
+      "purl": "pkg:npm/tinyglobby@0.2.17",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/SuperchupuDev/tinyglobby.git"
+        },
+        {
+          "type": "website",
+          "url": "https://superchupu.dev/tinyglobby"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/SuperchupuDev/tinyglobby/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c1747f758a5ca8a99f5a911d66388a24ec023459dd0f40cc9eb5bf7188d51adb449017d581c2c51e836b963e3b9a339589cf72c8dbbae5a96c805e0d4324dada"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "typescript@7.0.2",
+      "type": "library",
+      "name": "typescript",
+      "version": "7.0.2",
+      "scope": "required",
+      "author": "Microsoft Corp.",
+      "description": "TypeScript is a language for application scale JavaScript development",
+      "purl": "pkg:npm/typescript@7.0.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/TypeScript.git"
+        },
+        {
+          "type": "website",
+          "url": "https://www.typescriptlang.org/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/microsoft/TypeScript/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f0561abbdea8dcd28e85b8ca8bfa8dbc6fd6e63873c646dd9b9b23f406d9ff94f9b16aa7de12602df1b1dbbb11299593bf2cc23fc74b4414dfe6d05349155434"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "vite@8.4.2",
+      "type": "library",
+      "name": "vite",
+      "version": "8.4.2",
+      "scope": "required",
+      "author": "Evan You",
+      "description": "Native-ESM powered web dev build tool",
+      "purl": "pkg:npm/vite@8.4.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/vite/-/vite-8.4.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/vitejs/vite.git"
+        },
+        {
+          "type": "website",
+          "url": "https://vite.dev"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/vitejs/vite/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7787421ef7f02022a020c86333fcfb8de0dc9346fc8bf5b1fa05d728d3de27f9168b0b2c77c6f47ae1d5495d405cf25f9d3fd671321ac6cb9e5817a67b1529cf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "cortex-management@0.1.0",
+      "dependsOn": [
+        "antd@6.7.3",
+        "lucide-react@1.91.0",
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@playwright/test@1.66.0",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@vitejs/plugin-react@6.3.1",
+        "typescript@7.0.2",
+        "vite@8.4.2"
+      ]
+    },
+    {
+      "ref": "@ant-design/colors@8.0.1",
+      "dependsOn": [
+        "@ant-design/fast-color@3.0.1"
+      ]
+    },
+    {
+      "ref": "@ant-design/cssinjs@2.1.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@7.29.19",
+        "@emotion/hash@0.8.0",
+        "@emotion/unitless@0.7.5",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1",
+        "csstype@3.2.4",
+        "stylis@4.4.0"
+      ]
+    },
+    {
+      "ref": "@ant-design/cssinjs-utils@2.1.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@ant-design/cssinjs@2.1.2",
+        "@babel/runtime@7.29.19",
+        "@rc-component/util@1.14.1"
+      ]
+    },
+    {
+      "ref": "@ant-design/fast-color@3.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "@ant-design/icons@6.3.4",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@ant-design/colors@8.0.1",
+        "@ant-design/icons-svg@4.6.0",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@ant-design/icons-svg@4.6.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@ant-design/react-slick@2.0.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@7.29.19",
+        "clsx@2.1.1",
+        "json2mq@0.2.0",
+        "throttle-debounce@5.0.2"
+      ]
+    },
+    {
+      "ref": "@babel/runtime@7.29.19",
+      "dependsOn": []
+    },
+    {
+      "ref": "@emotion/hash@0.8.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@emotion/unitless@0.7.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "@oxc-project/types@0.161.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@playwright/test@1.66.0",
+      "dependsOn": [
+        "playwright@1.66.0"
+      ]
+    },
+    {
+      "ref": "@rc-component/async-validator@6.0.1",
+      "dependsOn": [
+        "@babel/runtime@8.1.7"
+      ]
+    },
+    {
+      "ref": "@babel/runtime@8.1.7",
+      "dependsOn": []
+    },
+    {
+      "ref": "@rc-component/cascader@1.26.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/select@1.12.1",
+        "@rc-component/tree@1.5.3",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/checkbox@2.0.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/collapse@1.3.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@8.1.7",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/color-picker@3.1.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@ant-design/fast-color@3.0.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/context@2.0.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/dialog@1.10.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/portal@2.2.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/drawer@1.4.4",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/portal@2.2.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/dropdown@2.0.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/form@1.8.6",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/async-validator@6.0.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/image@1.10.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/portal@2.2.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/input@1.4.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/input-number@1.8.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/mini-decimal@1.1.4",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/listy@1.5.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/portal@2.2.1",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "@rc-component/virtual-list@1.6.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/mentions@1.14.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/input@1.4.2",
+        "@rc-component/menu@1.6.3",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/menu@1.6.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/overflow@1.0.2",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/mini-decimal@1.1.4",
+      "dependsOn": [
+        "@babel/runtime@7.29.19"
+      ]
+    },
+    {
+      "ref": "@rc-component/motion@1.4.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/mutate-observer@2.0.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/notification@2.1.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/overflow@1.0.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@8.1.7",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/pagination@1.7.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/picker@1.17.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "dayjs@1.11.23",
+        "@rc-component/overflow@1.0.2",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/portal@2.2.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/progress@1.1.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/qrcode@2.0.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@7.29.19"
+      ]
+    },
+    {
+      "ref": "@rc-component/rate@1.0.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/resize-observer@1.1.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/segmented@1.4.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@8.1.7",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1",
+        "@rc-component/motion@1.4.0"
+      ]
+    },
+    {
+      "ref": "@rc-component/select@1.12.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/overflow@1.0.2",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "@rc-component/virtual-list@1.6.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/slider@1.2.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/steps@1.2.5",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/switch@1.0.4",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/table@1.12.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/context@2.0.2",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "@rc-component/virtual-list@1.6.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/tabs@2.0.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/dropdown@2.0.2",
+        "@rc-component/menu@1.6.3",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/tooltip@1.5.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/tour@2.4.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/portal@2.2.1",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/tree@1.5.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/util@1.14.1",
+        "@rc-component/virtual-list@1.6.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/tree-select@1.19.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/select@1.12.1",
+        "@rc-component/tree@1.5.3",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/trigger@3.10.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/portal@2.2.1",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/upload@1.1.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/util@1.14.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "is-mobile@5.0.0",
+        "react-is@19.3.1"
+      ]
+    },
+    {
+      "ref": "@rc-component/virtual-list@1.6.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@babel/runtime@8.1.7",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "@rolldown/binding-win32-x64-msvc@1.4.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@rolldown/pluginutils@1.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@types/react@19.3.3",
+      "dependsOn": [
+        "csstype@3.2.4"
+      ]
+    },
+    {
+      "ref": "@types/react-dom@19.3.0",
+      "dependsOn": [
+        "@types/react@19.3.3"
+      ]
+    },
+    {
+      "ref": "@typescript/typescript-win32-x64@7.0.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@vitejs/plugin-react@6.3.1",
+      "dependsOn": [
+        "vite@8.4.2",
+        "@rolldown/pluginutils@1.1.2"
+      ]
+    },
+    {
+      "ref": "antd@6.7.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@ant-design/colors@8.0.1",
+        "@ant-design/cssinjs@2.1.2",
+        "@ant-design/cssinjs-utils@2.1.3",
+        "@ant-design/fast-color@3.0.1",
+        "@ant-design/icons@6.3.4",
+        "@ant-design/react-slick@2.0.0",
+        "@babel/runtime@7.29.19",
+        "@rc-component/cascader@1.26.0",
+        "@rc-component/checkbox@2.0.0",
+        "@rc-component/collapse@1.3.0",
+        "@rc-component/color-picker@3.1.1",
+        "@rc-component/dialog@1.10.0",
+        "@rc-component/drawer@1.4.4",
+        "@rc-component/dropdown@2.0.2",
+        "@rc-component/form@1.8.6",
+        "@rc-component/image@1.10.1",
+        "@rc-component/input@1.4.2",
+        "@rc-component/input-number@1.8.1",
+        "@rc-component/listy@1.5.0",
+        "@rc-component/mentions@1.14.1",
+        "@rc-component/menu@1.6.3",
+        "@rc-component/motion@1.4.0",
+        "@rc-component/mutate-observer@2.0.2",
+        "@rc-component/notification@2.1.1",
+        "@rc-component/pagination@1.7.0",
+        "@rc-component/picker@1.17.0",
+        "@rc-component/progress@1.1.0",
+        "@rc-component/qrcode@2.0.0",
+        "@rc-component/rate@1.0.2",
+        "@rc-component/resize-observer@1.1.2",
+        "@rc-component/segmented@1.4.0",
+        "@rc-component/select@1.12.1",
+        "@rc-component/slider@1.2.2",
+        "@rc-component/steps@1.2.5",
+        "@rc-component/switch@1.0.4",
+        "@rc-component/table@1.12.1",
+        "@rc-component/tabs@2.0.0",
+        "@rc-component/tooltip@1.5.3",
+        "@rc-component/tour@2.4.1",
+        "@rc-component/tree@1.5.3",
+        "@rc-component/tree-select@1.19.0",
+        "@rc-component/trigger@3.10.1",
+        "@rc-component/upload@1.1.1",
+        "@rc-component/util@1.14.1",
+        "clsx@2.1.1",
+        "dayjs@1.11.23",
+        "scroll-into-view-if-needed@3.2.1",
+        "throttle-debounce@5.0.2"
+      ]
+    },
+    {
+      "ref": "clsx@2.1.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "compute-scroll-into-view@3.2.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "csstype@3.2.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "dayjs@1.11.23",
+      "dependsOn": []
+    },
+    {
+      "ref": "detect-libc@2.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "fdir@6.5.0",
+      "dependsOn": [
+        "picomatch@4.0.7"
+      ]
+    },
+    {
+      "ref": "is-mobile@5.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "json2mq@0.2.0",
+      "dependsOn": [
+        "string-convert@0.2.1"
+      ]
+    },
+    {
+      "ref": "lightningcss@1.33.0",
+      "dependsOn": [
+        "detect-libc@2.1.2",
+        "lightningcss-win32-x64-msvc@1.33.0"
+      ]
+    },
+    {
+      "ref": "lightningcss-win32-x64-msvc@1.33.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "lucide-react@1.91.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3"
+      ]
+    },
+    {
+      "ref": "nanoid@3.3.20",
+      "dependsOn": []
+    },
+    {
+      "ref": "napi-windows-process-start-time@0.1.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "picocolors@1.1.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "picomatch@4.0.7",
+      "dependsOn": []
+    },
+    {
+      "ref": "playwright@1.66.0",
+      "dependsOn": [
+        "playwright-core@1.66.0"
+      ]
+    },
+    {
+      "ref": "playwright-core@1.66.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "postcss@8.5.35",
+      "dependsOn": [
+        "nanoid@3.3.20",
+        "picocolors@1.1.1",
+        "source-map-js@1.3.0"
+      ]
+    },
+    {
+      "ref": "react@19.3.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "react-dom@19.3.1",
+      "dependsOn": [
+        "react@19.3.1",
+        "scheduler@0.28.0"
+      ]
+    },
+    {
+      "ref": "react-is@19.3.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "rolldown@1.4.0",
+      "dependsOn": [
+        "@oxc-project/types@0.161.0",
+        "@rolldown/pluginutils@1.1.2",
+        "@rolldown/binding-win32-x64-msvc@1.4.0"
+      ]
+    },
+    {
+      "ref": "scheduler@0.28.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "scroll-into-view-if-needed@3.2.1",
+      "dependsOn": [
+        "compute-scroll-into-view@3.2.2"
+      ]
+    },
+    {
+      "ref": "source-map-js@1.3.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "string-convert@0.2.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "stylis@4.4.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "throttle-debounce@5.0.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "tinyglobby@0.2.17",
+      "dependsOn": [
+        "fdir@6.5.0",
+        "picomatch@4.0.7"
+      ]
+    },
+    {
+      "ref": "typescript@7.0.2",
+      "dependsOn": [
+        "@typescript/typescript-win32-x64@7.0.2"
+      ]
+    },
+    {
+      "ref": "vite@8.4.2",
+      "dependsOn": [
+        "lightningcss@1.33.0",
+        "picomatch@4.0.7",
+        "postcss@8.5.35",
+        "rolldown@1.4.0",
+        "tinyglobby@0.2.17",
+        "napi-windows-process-start-time@0.1.0"
+      ]
+    }
+  ]
+}

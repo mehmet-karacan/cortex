@@ -1,0 +1,187 @@
+"""Parametreli ve kapsam filtreli katalog sorguları."""
+import json
+import re
+import sqlite3
+import time
+from contextlib import contextmanager
+
+
+TERM = re.compile(r"[^\W_]+", re.UNICODE)
+ORACLE_KEY = re.compile(r'(?:[A-Za-z][A-Za-z0-9_$#]*|"(?:""|[^"])+")(?:\.(?:[A-Za-z][A-Za-z0-9_$#]*|"(?:""|[^"])+"))*')
+ORACLE_PARTS = re.compile(r'"(?:""|[^"])+"|[^."]+')
+ACL = "(SELECT value FROM json_each(:scopes))"
+
+
+def lexical_query(query):
+    if not isinstance(query, str) or not 1 <= len(query) <= 2000:
+        raise ValueError("QUERY_INVALID")
+    terms = TERM.findall(query)
+    if len(terms) > 32:
+        raise ValueError("QUERY_TOO_COMPLEX")
+    return " AND ".join(f'"{term}"' for term in terms)
+
+
+def oracle_key(name):
+    if not ORACLE_KEY.fullmatch(name):
+        return None
+    parts = []
+    for token in ORACLE_PARTS.findall(name):
+        if token.startswith('"'):
+            value = token[1:-1]
+            if value.isascii() and re.fullmatch(r"[A-Z][A-Z0-9_$#]*", value):
+                token = value
+        else:
+            token = token.upper()
+        parts.append(token)
+    return ".".join(parts)
+
+
+class Catalog:
+    def __init__(self, manifest, database, scopes):
+        self.manifest = manifest
+        self.database = database
+        self.database.row_factory = sqlite3.Row
+        approved = [
+            policy["id"] for policy in manifest["security"]["visibility_policies"]
+            if set(policy["requires_all"]).issubset(scopes)
+        ]
+        self.parameters = {"scopes": json.dumps(approved)}
+
+    @contextmanager
+    def time_limit(self, seconds=4):
+        deadline = time.monotonic() + seconds
+        self.database.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
+        try:
+            yield
+        finally:
+            self.database.set_progress_handler(None, 0)
+
+    def _all(self, sql, **parameters):
+        return self.database.execute(sql, self.parameters | parameters).fetchall()
+
+    def search(self, query, kinds=None, components=None, limit=10, offset=0):
+        if not 1 <= limit <= 30 or not 0 <= offset <= 300:
+            raise ValueError("SEARCH_LIMIT_INVALID")
+        terms = lexical_query(query)
+        common = f"""
+            FROM entity e
+            JOIN source_file f ON f.id=e.source_file_id
+            JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+        """
+        scope = f"""
+            e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            AND (:kinds IS NULL OR e.kind IN (SELECT value FROM json_each(:kinds)))
+            AND (:components IS NULL OR s.component_id IN (SELECT value FROM json_each(:components)))
+        """
+        name_match = """(e.id=:query OR e.lookup_key=:query OR e.display_name=:query OR
+            (e.kind IN ('table','column','view','routine') AND e.lookup_key=:oracle))"""
+        exact = f"SELECT e.* {common} WHERE {scope} AND {name_match} ORDER BY e.id LIMIT :cap"
+        match = f"""SELECT e.*,bm25(chunk_fts) AS rank {common}
+            JOIN chunk c ON c.entity_id=e.id JOIN chunk_fts ON c.id=chunk_fts.rowid
+            WHERE chunk_fts MATCH :terms AND c.visibility_scope IN {ACL}
+            AND {scope} AND NOT COALESCE({name_match},0)
+            ORDER BY rank,e.id LIMIT :cap
+        """
+        options = dict(query=query, oracle=oracle_key(query), kinds=json.dumps(kinds) if kinds else None,
+                       components=json.dumps(components) if components else None, terms=terms,
+                       cap=offset+limit+1)
+        primary = self._all(exact, **options)
+        extra = self._all(match, **options) if terms and len(primary) < options["cap"] else []
+        results = {row["id"]: row for row in reversed(extra)}
+        results = [*primary, *reversed(results.values())]
+        return results[offset:offset+limit], len(results) > offset+limit
+
+    def entity(self, entity_id):
+        rows = self._all(f"""SELECT e.*,s.component_id,f.language FROM entity e JOIN source_file f
+                         ON e.source_file_id=f.id JOIN source_snapshot_item s ON f.source_snapshot_item_id=s.id
+                         WHERE e.id=:identifier AND e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}""",
+                         identifier=entity_id)
+        return rows[0] if rows else None
+
+    def entity_evidence(self, entity, limit):
+        return self._all(f"""SELECT l.evidence_id FROM entity_evidence l JOIN evidence e ON e.id=l.evidence_id
+                             WHERE l.entity_id=:identifier AND e.visibility_scope IN {ACL}
+                             ORDER BY l.evidence_id LIMIT :limit""", identifier=entity, limit=limit)
+
+    def relation_evidence(self, relation):
+        return self._all(f"""SELECT l.evidence_id FROM relation_evidence l JOIN evidence e ON e.id=l.evidence_id
+                             WHERE l.relation_id=:identifier AND e.visibility_scope IN {ACL}
+                             ORDER BY l.evidence_id LIMIT 30""", identifier=relation)
+
+    def evidence(self, identifiers):
+        return self._all(f"""
+            SELECT e.*,f.relative_path,f.parser_id,f.parser_version,s.id AS source_snapshot_item_id,
+                   s.source_key,s.component_id,s.revision,s.kind
+            FROM evidence e JOIN source_file f ON e.source_file_id=f.id
+            JOIN source_snapshot_item s ON f.source_snapshot_item_id=s.id
+            WHERE e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            AND e.id IN (SELECT value FROM json_each(:identifiers)) ORDER BY e.id
+        """, identifiers=json.dumps(identifiers))
+
+    def relations(self, identifier, direction, depth, statuses, kinds, limit, offset=0):
+        if direction not in {"outgoing", "incoming", "both"} or not 1 <= depth <= 3 or not 1 <= limit <= 100:
+            raise ValueError("GRAPH_LIMIT_INVALID")
+        if not 0 <= offset <= 300:
+            raise ValueError("GRAPH_LIMIT_INVALID")
+        if self.entity(identifier) is None:
+            return None
+        found, visited, frontier = {}, {identifier}, {identifier}
+        reached, cutoff = 0, False
+        sql = f"""
+            SELECT r.* FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
+            WHERE r.visibility_scope IN {ACL} AND a.visibility_scope IN {ACL} AND b.visibility_scope IN {ACL}
+            AND r.verification_status IN (SELECT value FROM json_each(:statuses))
+            AND (:kinds IS NULL OR r.kind IN (SELECT value FROM json_each(:kinds))) AND
+            ((:direction!='incoming' AND r.from_entity_id IN (SELECT value FROM json_each(:frontier))) OR
+             (:direction!='outgoing' AND r.to_entity_id IN (SELECT value FROM json_each(:frontier))))
+            ORDER BY r.id LIMIT 402
+        """
+        for hop in range(1, depth+1):
+            rows = self._all(sql, direction=direction, statuses=json.dumps(statuses),
+                             kinds=json.dumps(kinds) if kinds else None, frontier=json.dumps(sorted(frontier)))
+            if not rows:
+                break
+            reached = hop
+            upcoming = set()
+            for row in rows:
+                found.setdefault(row["id"], row)
+                upcoming.update((row["from_entity_id"], row["to_entity_id"]))
+            cutoff = len(found) > offset + limit
+            frontier = upcoming - visited
+            if cutoff or not frontier:
+                break
+            visited.update(frontier)
+        page = []
+        node_ids = {identifier}
+        for row in list(found.values())[offset:offset+limit]:
+            candidate = node_ids | {row["from_entity_id"], row["to_entity_id"]}
+            if len(candidate) > 100:
+                cutoff = True
+                break
+            node_ids = candidate
+            page.append(row)
+        return [self.entity(key) for key in sorted(node_ids)], page, reached, cutoff
+
+    def visible_counts(self):
+        queries = {
+            "entity": f"SELECT count(*) FROM entity WHERE visibility_scope IN {ACL}",
+            "relation": f"SELECT count(*) FROM relation WHERE visibility_scope IN {ACL}",
+            "evidence": f"SELECT count(*) FROM evidence WHERE visibility_scope IN {ACL}",
+            "source_file": f"SELECT count(*) FROM source_file WHERE visibility_scope IN {ACL}",
+        }
+        return {name: self._all(sql)[0][0] for name, sql in queries.items()}
+
+    def components(self):
+        return [row[0] for row in self._all(f"""
+            SELECT DISTINCT s.component_id FROM source_snapshot_item s JOIN source_file f ON f.source_snapshot_item_id=s.id
+            WHERE f.visibility_scope IN {ACL} ORDER BY s.component_id LIMIT 100
+        """)]
+
+    def visible_coverage(self):
+        rows = self._all(f"SELECT * FROM coverage WHERE visibility_scope IN {ACL}")
+        return dict(
+            status="partial" if not rows or any(row["status"] != "SUPPORTED" for row in rows) else "supported",
+            included_source_count=len({row["source_snapshot_item_id"] for row in rows}),
+            unresolved_count=sum(row["unresolved_count"] for row in rows) if rows else None,
+            limitations=sorted({row["reason_code"] for row in rows if row["reason_code"]})[:25],
+        )

@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+local/
+secrets/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+workspace/
+quarantine/
+checkpoints/
+build-output/
+logs/
+__pycache__/
+node_modules/

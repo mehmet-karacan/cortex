@@ -1,0 +1,13 @@
+**
+!apps
+!apps/runtime
+!apps/runtime/**
+!packages
+!packages/contracts
+!packages/contracts/**
+!packages/knowledge
+!packages/knowledge/**
+!sozlesmeler
+!sozlesmeler/manifest.schema.json
+!sozlesmeler/mcp-araclari.json
+**/__pycache__/

@@ -1,0 +1,42 @@
+{
+  "suite": "source_inspector_preparation_checks_v1",
+  "executed_at": "2026-12-12T01:01:47.128306+00:00",
+  "scope_tr": "Hazırlık sayacının sentetik XML güvenliği ve mevcut envanter/tohum etiket tutarlılığı. Ürün veya gerçek model kabul testi değildir.",
+  "real_corpus_reparsed_by_this_suite": false,
+  "model_calls": 0,
+  "product_validated": false,
+  "passed": 6,
+  "failed": 0,
+  "checks": [
+    {
+      "id": "SRC01",
+      "description_tr": "Sentetik XML nesne ve alan sayımı",
+      "status": "PASS"
+    },
+    {
+      "id": "SRC02",
+      "description_tr": "Çözülen ve eksik sayısal referans ayrımı",
+      "status": "PASS"
+    },
+    {
+      "id": "SRC03",
+      "description_tr": "Sentetik hassas alan değerinin rapora girmemesi",
+      "status": "PASS"
+    },
+    {
+      "id": "SRC04",
+      "description_tr": "DTD/entity bildiriminin reddi",
+      "status": "PASS"
+    },
+    {
+      "id": "SRC05",
+      "description_tr": "Belgelenen gerçek corpus sayılarının makine raporuyla eşliği",
+      "status": "PASS"
+    },
+    {
+      "id": "SRC06",
+      "description_tr": "Altı gerçek XML tohumunun kaynak hash ve test statüleri",
+      "status": "PASS"
+    }
+  ]
+}

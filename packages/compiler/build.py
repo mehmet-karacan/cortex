@@ -1,0 +1,265 @@
+import os
+import json
+import sqlite3
+from collections import defaultdict
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from packages.compiler import oracle, odi, source_code
+from packages.compiler.embedding import index_vectors
+from packages.compiler.ingest import SIGNATURE, digest, inventory_hash, relative_path
+from packages.compiler.model import Analysis, canonical, identity
+from packages.contracts import manifest_validator
+from packages.contracts.sqlite_schema import create_database
+from packages.knowledge import file_digest
+
+
+COMPILER = "cortex-structural-v1"
+POLICY = "visibility-v1"
+REDACTION = "redaction-v1"
+
+
+@dataclass(frozen=True)
+class Source:
+    key: str
+    kind: str
+    component: str
+    revision: str
+    files: tuple
+    scopes: tuple
+    required: bool = True
+
+
+def analyze(file, kind):
+    suffix = Path(file.path).suffix.lower()
+    if file.text is None:
+        return Analysis("none", gaps=[file.status])
+    if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
+        return oracle.analyze_ddl(file.text)
+    if Path(file.path).name == "dependencies.json":
+        return oracle.analyze_dependencies(file.text)
+    if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
+        return source_code.analyze_source(file.text, file.path)
+    if suffix == ".xml" and kind == "odi_export":
+        return odi.analyze_odi(file.text)
+    return Analysis("none", gaps=["ADAPTER_UNAVAILABLE"])
+
+
+def _scope(database, scopes):
+    if not scopes:
+        raise ValueError("EMPTY_SCOPE")
+    required = sorted(set(scopes))
+    label = identity("scopes", required)
+    database.execute("INSERT OR IGNORE INTO visibility_policy VALUES (?,?)", (label, canonical(required)))
+    return label
+
+
+def _proof(database, source_file, path, proof, scopes, derivation):
+    locator = canonical(proof.locator | {"path": path})
+    excerpt = proof.excerpt
+    if not excerpt or len(excerpt) > 16000 or SIGNATURE.search(excerpt) or SIGNATURE.search(locator):
+        raise ValueError("EVIDENCE_REJECTED")
+    excerpt_hash = digest(excerpt.encode())
+    scope = _scope(database, scopes)
+    evidence = identity(source_file, locator, excerpt_hash, scope, derivation)
+    database.execute(
+        "INSERT OR IGNORE INTO evidence VALUES (?,?,?,?,?,?,?,?)",
+        (evidence, source_file, scope, locator, excerpt, excerpt_hash, REDACTION, derivation),
+    )
+    return evidence
+
+
+def validate_content(database):
+    if database.execute("PRAGMA quick_check").fetchall() != [("ok",)] or database.execute(
+        "PRAGMA foreign_key_check"
+    ).fetchone():
+        raise ValueError("CONTENT_INTEGRITY_FAILED")
+    for owner, junction, key in (
+        ("entity", "entity_evidence", "entity_id"),
+        ("relation", "relation_evidence", "relation_id"),
+        ("chunk", "chunk_evidence", "chunk_id"),
+    ):
+        if database.execute(
+            f"SELECT 1 FROM {owner} o WHERE o.verification_status='VERIFIED' "
+            f"AND NOT EXISTS(SELECT 1 FROM {junction} l WHERE l.{key}=o.id) LIMIT 1"
+        ).fetchone():
+            raise ValueError("EVIDENCE_REQUIRED")
+    # Kaynak, kanıt, kenar uçları ve chunk kapsamları kapsayıcı olmalıdır.
+    for child, parent, join in (
+        ("entity", "source_file", "c.source_file_id=p.id"),
+        ("evidence", "source_file", "c.source_file_id=p.id"),
+        ("relation", "entity", "c.from_entity_id=p.id OR c.to_entity_id=p.id"),
+        ("chunk", "entity", "c.entity_id=p.id"),
+        ("coverage", "source_file", "c.source_snapshot_item_id=p.source_snapshot_item_id"),
+    ):
+        if database.execute(
+            f"SELECT 1 FROM {child} c JOIN {parent} p ON ({join}) "
+            "JOIN visibility_policy cv ON cv.id=c.visibility_scope "
+            "JOIN visibility_policy pv ON pv.id=p.visibility_scope "
+            "WHERE EXISTS(SELECT value FROM json_each(pv.required_scopes_json) "
+            "EXCEPT SELECT value FROM json_each(cv.required_scopes_json)) LIMIT 1"
+        ).fetchone():
+            raise ValueError("SCOPE_NOT_INHERITED")
+    for owner, junction, key in (
+        ("entity", "entity_evidence", "entity_id"), ("relation", "relation_evidence", "relation_id"),
+        ("chunk", "chunk_evidence", "chunk_id"),
+    ):
+        if database.execute(
+            f"SELECT 1 FROM {junction} l JOIN {owner} o ON l.{key}=o.id JOIN evidence e ON e.id=l.evidence_id "
+            "JOIN visibility_policy ov ON ov.id=o.visibility_scope JOIN visibility_policy ev ON ev.id=e.visibility_scope "
+            "WHERE EXISTS(SELECT value FROM json_each(ev.required_scopes_json) "
+            "EXCEPT SELECT value FROM json_each(ov.required_scopes_json)) LIMIT 1"
+        ).fetchone():
+            raise ValueError("SCOPE_NOT_INHERITED")
+    for excerpt, checksum in database.execute("SELECT excerpt,excerpt_sha256 FROM evidence"):
+        if SIGNATURE.search(excerpt) or digest(excerpt.encode()) != checksum:
+            raise ValueError("EVIDENCE_REJECTED")
+
+
+def _compile_source(database, project, source, analyze_file, cache):
+    index = defaultdict(list)
+    pending, gaps = [], []
+    scope = _scope(database, source.scopes)
+    item = identity(project, source.key)
+    checksum = inventory_hash(source.files)
+    snapshot_item = dict(
+        source_key=source.key, kind=source.kind, revision=source.revision, content_sha256=checksum,
+        component_id=source.component, deployment_marker=None,
+    )
+    database.execute("INSERT INTO source_snapshot_item VALUES (?,?,?,?,?,?,?,NULL)",
+                     (item, source.key, source.kind, source.revision, checksum, source.component, "."))
+    for file in sorted(source.files, key=lambda file: file.path):
+        path = relative_path(file.path)
+        file_id = identity(item, source.revision, file.sha256, path)
+        result = cache.analyze(source, file, analyze_file) if cache else analyze_file(file, source.kind)
+        gaps.extend(result.gaps)
+        file_status = ("PARTIAL" if result.gaps else "PARSED") if result.entities or result.relations else "UNSUPPORTED"
+        database.execute(
+            "INSERT INTO source_file VALUES (?,?,?,?,?,?,?,?,?)",
+            (file_id, item, scope, path, file.sha256, result.parser, "1", Path(path).suffix.lstrip("."), file_status),
+        )
+        pending.extend((file_id, path, ref) for ref in result.relations)
+        for record in sorted(result.entities, key=lambda entry: entry.key):
+            record_id = identity(project, source.component, source.key, result.parser, *record.key, path)
+            if database.execute("SELECT 1 FROM entity WHERE id=?", (record_id,)).fetchone():
+                raise ValueError("DUPLICATE_ENTITY")
+            evidence = _proof(database, file_id, path, record.proof, source.scopes, "PARSER")
+            index[record.key].append(record_id)
+            index[("*", record.name)].append(record_id)
+            database.execute(
+                "INSERT INTO entity VALUES (?,?,?,?,?,?,?,?,?)",
+                (record_id, file_id, scope, record.kind, record.name, record.name, record.display,
+                 canonical(record.properties), record.state),
+            )
+            database.execute("INSERT INTO entity_evidence VALUES (?,?,'definition')", (record_id, evidence))
+            chunk = database.execute(
+                "INSERT INTO chunk (entity_id,visibility_scope,chunk_key,title,body,content_hash,verification_status) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (record_id, scope, identity(record_id, "definition"), record.display, record.proof.excerpt,
+                 digest(record.proof.excerpt.encode()), record.state),
+            ).lastrowid
+            database.execute("INSERT INTO chunk_evidence VALUES (?,?)", (chunk, evidence))
+    for file_id, path, link in pending:
+        origins, targets = index[link.origin], index[link.target]
+        if len(origins) != 1 or len(targets) != 1:
+            gaps.append("REFERENCE_UNRESOLVED")
+            continue
+        first, second = origins[0], targets[0]
+        verification = database.execute(
+            "SELECT count(*) FROM entity WHERE id IN (?,?) AND verification_status!='VERIFIED'", (first, second)
+        ).fetchone()[0]
+        relation_id = identity(first, second, link.kind, link.method)
+        evidence = _proof(database, file_id, path, link.proof, source.scopes, link.method)
+        database.execute(
+            "INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,?,?,'')",
+            (relation_id, first, second, scope, link.kind, "CANDIDATE" if verification else "VERIFIED", link.method),
+        )
+        database.execute("INSERT OR IGNORE INTO relation_evidence VALUES (?,?)", (relation_id, evidence))
+    meaningful = [gap for gap in gaps if gap != "GENERATED_EXCLUDED"]
+    state = ("PARTIAL" if meaningful else "SUPPORTED") if index else ("UNSUPPORTED" if source.files else "NOT_PROVIDED")
+    counts = len(source.files)
+    database.execute(
+        "INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?,'')",
+        (identity(item, "source"), item, scope, "structural", state, counts, len(meaningful),
+         meaningful[0] if meaningful else None),
+    )
+    return snapshot_item, meaningful, source.required and state != "SUPPORTED"
+
+
+def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache):
+    items, limits, blocked = [], [], 0
+    for source in sorted(sources, key=lambda entry: entry.key):
+        if project != "gpu" and source.component.casefold().startswith("partner"):
+            raise ValueError("COMPONENT_PROJECT_MISMATCH")
+        record, gaps, blocking = _compile_source(database, project, source, analyze_file, cache)
+        items.append(record)
+        limits.extend(gaps)
+        blocked += int(blocking)
+    missing = set(expected_sources) - {source.key for source in sources}
+    limits.extend(["SOURCE_NOT_PROVIDED"] * len(missing))
+    blocked += len(missing)
+    root_hash = digest(canonical(items).encode())
+    database.execute(
+        "INSERT INTO package_metadata VALUES (1,?,?,?,1,?,?,?,?)",
+        (package, project, snapshot, built_at, COMPILER, POLICY, root_hash),
+    )
+    policies = [
+        {"id": scope, "requires_all": json.loads(value)}
+        for scope, value in database.execute("SELECT id,required_scopes_json FROM visibility_policy ORDER BY id")
+    ]
+    database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
+    database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
+    validate_content(database)
+    return {
+        "format_version": "1.0.0", "package_id": package, "project_id": project, "built_at": built_at,
+        "source_snapshot": {"snapshot_id": snapshot, "production_status": "unverified", "items": items},
+        "compatibility": {"knowledge_schema_version": 1, "mcp_protocol_baseline": "2025-11-25",
+                          "runtime_contract_version": "1.0.0", "activation_allowed": False,
+                          "application_release_id": None},
+        "coverage": {"policy_id": "required-sources-v1", "blocking_issue_count": blocked,
+                     "unresolved_count": len(limits), "expected_source_keys": sorted(expected_sources),
+                     "known_limitations": sorted(set(limits))},
+        "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
+                     "attestation": {"mode": "unsigned", "key_id": None}},
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v1", "prompt_version": "none",
+                       "source_manifest_sha256": root_hash, "model_profile": {
+                           "embedding": {"enabled": False, "provider": None, "model_id": None, "model_revision": None,
+                                         "dimensions": None, "normalization": None, "preprocessing_version": None},
+                           "reasoning_model_id": None, "reasoning_model_revision": None,
+                       }},
+    }
+
+
+def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
+                  package_id=None, built_at=None, embedding=None, cache=None):
+    keys = {source.key for source in sources}
+    if project not in {"gpu", "sky"} or not keys or len(sources) != len(keys):
+        raise ValueError("BUILD_INPUT_INVALID")
+    expected = set(expected_sources) if expected_sources is not None else keys
+    if not keys.issubset(expected):
+        raise ValueError("UNDECLARED_SOURCE")
+    if destination.exists():
+        raise FileExistsError("PACKAGE_ALREADY_EXISTS")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    timestamp = built_at or datetime.now(UTC).isoformat()
+    with TemporaryDirectory(dir=destination.parent, prefix=".stage-") as directory:
+        stage = Path(directory) / "package"
+        path = stage / "knowledge.sqlite"
+        create_database(path, "knowledge")
+        with closing(sqlite3.connect(path)) as database, database:
+            database.execute("PRAGMA foreign_keys=ON")
+            manifest = _manifest(database, project, package_id or str(uuid4()), snapshot, sources, expected,
+                                 timestamp, analyze_file, cache)
+            if embedding is not None:
+                manifest["provenance"]["model_profile"]["embedding"] = index_vectors(database, *embedding)
+        manifest["artifacts"] = {"knowledge": dict(path=path.name, sha256=file_digest(path), bytes=path.stat().st_size),
+                                 "sbom": None}
+        if not manifest_validator().is_valid(manifest):
+            raise ValueError("BUILT_MANIFEST_INVALID")
+        (stage / "manifest.json").write_text(canonical(manifest), encoding="utf-8")
+        os.rename(stage, destination)
+    return manifest

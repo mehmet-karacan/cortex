@@ -1,0 +1,26 @@
+stages:
+  - test
+
+management-tests:
+  stage: test
+  image: python:3.13.17-slim
+  script:
+    - python -m pip install -r apps/management/requirements.txt
+    - python -m pip check
+    - python -m unittest discover -v
+
+runtime-tests:
+  stage: test
+  image: python:3.13.17-slim
+  script:
+    - python -m pip install -r apps/runtime/requirements.txt
+    - python -m pip check
+    - python -m unittest tests.test_t01 tests.test_t10 -v
+
+ui-build:
+  stage: test
+  image: node:24.22.3
+  script:
+    - cd ui
+    - npm ci --no-audit --no-fund
+    - npm run build

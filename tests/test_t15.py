@@ -1,0 +1,54 @@
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from dataclasses import replace
+from pathlib import Path
+
+from apps.management.cache import ParserCache
+from apps.management.registry import new_project, transaction
+from packages.compiler.build import analyze, build_package
+from packages.contracts.sqlite_schema import create_database
+from packages.knowledge import open_package
+from packages.knowledge.vectors import EmbeddingProfile
+from tests.test_t08 import ddl_source
+
+
+class CacheTests(unittest.TestCase):
+    def test_current_snapshot_matches_full_build_and_drops_all_deleted_derivatives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dbpath = root / "management.sqlite"
+            create_database(dbpath, "management")
+            with transaction(dbpath) as db:
+                project = new_project(db, "gpu", "GPU", "fixture", {"gpu"})
+            keep = ddl_source("CREATE TABLE APP.KEPT (ID NUMBER);", path="kept.sql")
+            gone = ddl_source("CREATE TABLE APP.DELETED_TEST (ID NUMBER);", path="removed.sql")
+            full = replace(keep, files=keep.files + gone.files)
+            profile = EmbeddingProfile("synthetic-model", 2, "v1", "fixture", 500)
+            embedding = (profile, lambda contents: (profile.fingerprint, [[1, 2] for _ in contents]))
+            original = ParserCache(dbpath, root / "cache", project, "version1")
+            build_package(root / "old", "gpu", "old", (full,), cache=original, embedding=embedding)
+            with closing(sqlite3.connect(root / "old" / "knowledge.sqlite")) as db:
+                old = db.execute("SELECT id FROM entity WHERE qualified_name='APP.DELETED_TEST'").fetchone()[0]
+                removed = db.execute("SELECT evidence_id FROM entity_evidence WHERE entity_id=?", (old,)).fetchone()[0]
+            cached = ParserCache(dbpath, root / "cache", project, "version1")
+            build_package(root / "new", "gpu", "new", (keep,), cache=cached, embedding=embedding)
+            self.assertEqual(cached.hits, 1)
+            cached.invalidate_missing()
+            build_package(root / "full", "gpu", "new", (keep,), embedding=embedding)
+            changed_scope = ParserCache(dbpath, root / "cache", project, "version1")
+            changed_scope.analyze(replace(keep, scopes=("private",)), keep.files[0], analyze)
+            self.assertEqual(changed_scope.hits, 0)
+            manifest, db = open_package(root / "new", "gpu")
+            with closing(db), closing(sqlite3.connect(root / "full" / "knowledge.sqlite")) as reference:
+                self.assertFalse(db.execute("SELECT 1 FROM entity WHERE id=?", (old,)).fetchone())
+                self.assertFalse(db.execute("SELECT 1 FROM evidence WHERE id=?", (removed,)).fetchone())
+                self.assertFalse(db.execute("SELECT 1 FROM relation WHERE from_entity_id=? OR to_entity_id=?", (old, old)).fetchone())
+                self.assertFalse(db.execute("SELECT 1 FROM chunk_fts WHERE chunk_fts MATCH 'DELETED_TEST'").fetchone())
+                for table in ("entity", "evidence", "relation", "chunk", "chunk_vector", "entity_evidence"):
+                    self.assertEqual([tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY 1,2")],
+                                     reference.execute(f"SELECT * FROM {table} ORDER BY 1,2").fetchall())
+            self.assertEqual(len(list((root / "cache").glob("*.json"))), 2)
+            self.assertFalse(any("DELETED_TEST" in file.read_text(encoding="utf-8")
+                                 for file in (root / "cache").glob("*.json")))

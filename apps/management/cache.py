@@ -1,0 +1,91 @@
+"""Yalnız belirleyici dosya ayrıştırma çıktısını yeniden kullanır."""
+import json
+import os
+from dataclasses import asdict
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from apps.management.registry import now, transaction
+from packages.compiler.build import COMPILER, POLICY, REDACTION
+from packages.compiler.ingest import digest
+from packages.compiler.model import Analysis, Entity, Proof, Reference, canonical, identity
+from packages.contracts import parse_json
+
+
+class ParserCache:
+    def __init__(self, database, directory: Path, project_id, dependencies_fingerprint):
+        self.database = database
+        self.directory = directory
+        self.project_id = project_id
+        self.dependencies_fingerprint = dependencies_fingerprint
+        self.used = set()
+        self.hits = 0
+
+    @staticmethod
+    def _load(data):
+        def entity(item):
+            return Entity(**(item | {"proof": Proof(**item["proof"])}))
+
+        def reference(item):
+            return Reference(**(item | {"proof": Proof(**item["proof"]),
+                                         "origin": tuple(item["origin"]), "target": tuple(item["target"])}))
+        return Analysis(parser=data["parser"], entities=[entity(item) for item in data["entities"]],
+                        relations=[reference(item) for item in data["relations"]], gaps=data["gaps"])
+
+    def analyze(self, source, file, analyze_file):
+        if file.text is None:
+            return analyze_file(file, source.kind)
+        dependency = identity(COMPILER, POLICY, REDACTION, self.dependencies_fingerprint,
+                              source.kind, source.component, source.key, sorted(source.scopes))
+        key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))
+        self.used.add(key)
+        with transaction(self.database) as database:
+            record = database.execute(
+                "SELECT * FROM artifact_cache WHERE cache_key=? AND project_id=? AND dependency_fingerprint=? "
+                "AND policy_version=? AND safe_output_ref=? AND (expires_at IS NULL OR expires_at>?)",
+                (key, self.project_id, dependency, POLICY, key + ".json", now()),
+            ).fetchone()
+        target = self.directory / (key + ".json")
+        if record and target.is_file() and not target.is_symlink() and target.stat().st_size <= 32*1024*1024:
+            try:
+                encoded = target.read_bytes()
+                if digest(encoded) == record["output_sha256"]:
+                    result = self._load(parse_json(encoded))
+                    self.hits += 1
+                    return result
+            except (TypeError, KeyError, ValueError, OSError):
+                pass
+        result = analyze_file(file, source.kind)
+        encoded = canonical(asdict(result)).encode()
+        if len(encoded) > 32*1024*1024 or not (result.entities or result.relations):
+            return result
+        self.directory.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=self.directory, delete=False) as file_handle:
+            staging = Path(file_handle.name)
+            try:
+                file_handle.write(encoded)
+                file_handle.flush()
+                os.fsync(file_handle.fileno())
+                file_handle.close()
+                os.replace(staging, target)
+            finally:
+                file_handle.close()
+                staging.unlink(missing_ok=True)
+        with transaction(self.database) as database:
+            database.execute(
+                "INSERT INTO artifact_cache VALUES (?,?,?,?,?,?,?,NULL) "
+                "ON CONFLICT(cache_key) DO UPDATE SET output_sha256=excluded.output_sha256,created_at=excluded.created_at",
+                (key, self.project_id, dependency, POLICY, target.name, digest(encoded), now()),
+            )
+        return result
+
+    def invalidate_missing(self):
+        with transaction(self.database) as database:
+            stale = database.execute(
+                "SELECT cache_key,safe_output_ref FROM artifact_cache WHERE project_id=? "
+                "AND cache_key NOT IN (SELECT value FROM json_each(?))", (self.project_id, json.dumps(sorted(self.used))),
+            ).fetchall()
+            database.executemany("DELETE FROM artifact_cache WHERE cache_key=?", [(row[0],) for row in stale])
+        for key, reference in stale:
+            if reference == key + ".json" and len(key) == 64 and all(character in "0123456789abcdef" for character in key):
+                (self.directory / reference).unlink(missing_ok=True)
