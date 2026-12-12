@@ -5,6 +5,12 @@
 **Son kapsam güncellemesi:** Tek yönetim LiteLLM anahtarı, bağımsız MCP istemcileri, onaylı dört ekranlı grafik ağırlıklı arayüz ve her doğrulanmış iç adım sonunda yeniden onay gerektirmeyen commit/push yetkisi bu göreve dahildir. Bu dosya önceki aktif görevin tamamını koruyan güncel sürümüdür.
 **Görev kapsamı:** Tek görev altında mevcut ürünün eksik yeteneklerini tamamla, yönetim arayüzünü sadeleştir, gerçek GPU/SKY kaynaklarıyla ve kurum içi modellerle doğrula. Yeni ürün/repo yaratma.
 
+## Onaylı UI dilimi
+
+Kullanıcı 12.12.2026 tarihli ayrı UI görevini onayladı. Yönetim ekranları, tarama kapsamı, yerel kaynak edinimi ve yazmaya özel bağlantı ayarları bu dilime dahildir. Bütünleşik görevin A01–A12 kaydı aşağıda korunur. UI kabulü [işletim kaydında](18_ISLETIM_VE_KABUL.md) belgelenir. Bu dilimin kapanışından sonra derleyici ve çoklu ajan çalışmaları otomatik başlamaz.
+
+UI diliminin yerel kabulü tamamlandı. Edge'de 13 senaryo geçti. Yönetimde 93 test çalıştı ve 5'i atlandı. İzole runtime'da 12 test geçti. Gerçek GPU/SKY paket ekranları, tek dosyalık gerçek kaynak taraması ve sınırlandırılmış LiteLLM denemeleri doğrulandı. Gerçek Bitbucket erişimi kimlik bilgisi eksikliği nedeniyle **BLOCKED** kaldı. [UI kabul kaydı](18_ISLETIM_VE_KABUL.md#yönetim-ui-ve-kaynak-yönetimi-kabulü)
+
 ## İlerleme kaydı
 
 - Başlangıç dosyası depoya alındı. Tarihsel T01–T16 ve pilot kayıtları korunuyor. Önceki erişilebilirlik ve responsive regresyonları A08 kanıtına temel oluşturuyor. A01–A12 kapanışı için bu görevde yeni kanıt gerekiyor.

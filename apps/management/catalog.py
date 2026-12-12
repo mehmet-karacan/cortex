@@ -26,6 +26,30 @@ def candidate_catalog(workspace, project, record):
     return manifest, database
 
 
+def _relation_graph(catalog, entity, direction, depth, source_allowed):
+    graph = catalog.relations(entity, direction, depth, ("VERIFIED", "CANDIDATE"), None, 25)
+    if graph is None:
+        return dict(items=[], nodes=[], partial=False)
+    nodes, links, _depth, partial = graph
+    visible = {row["id"]: dict(id=row["id"], label=row["qualified_name"], kind=row["kind"]) for row in nodes}
+    items = []
+    for row in links:
+        identifier = row["id"]
+        origin, target = visible[row["from_entity_id"]], visible[row["to_entity_id"]]
+        proofs = [item[0] for item in catalog.relation_evidence(identifier, limit=8)] if source_allowed else []
+        items.append(dict(id=identifier, origin=origin["label"], target=target["label"],
+                          origin_id=origin["id"], target_id=target["id"], kind=row["kind"],
+                          verification_status=row["verification_status"], evidence_ids=proofs))
+    return dict(items=items, nodes=list(visible.values()), partial=partial)
+
+
+def _source_proof(row):
+    locator = parse_json(row["locator_json"])
+    return dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000],
+                pdf_page=locator.get("pdf_page"), line_start=locator.get("line_start"), line_end=locator.get("line_end"),
+                json_pointer=locator.get("json_pointer"), xml_class=locator.get("xml_class"), xml_field=locator.get("field"))
+
+
 def read_catalog(package, user, state, *, query=None, identifiers=None, component=None, kind=None, summary=False,
                  entity=None, direction="both", depth=1):
     with closing(package[1]):
@@ -33,21 +57,11 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
         with catalog.time_limit():
             overview = dict(data_status=state, updated_at=package[0]["built_at"])
             if summary:
-                return overview | catalog.inventory()
+                return overview | catalog.inventory() | {"readiness": catalog.inventory_readiness()}
             if entity is not None:
-                graph = catalog.relations(entity, direction, depth, ("VERIFIED", "CANDIDATE"), None, 25)
-                if graph is None:
-                    return dict(items=[], partial=False)
-                nodes, links, _depth, partial = graph
-                names = {row["id"]: row["qualified_name"] for row in nodes if row is not None}
-                return dict(items=[dict(id=row["id"], origin=names[row["from_entity_id"]],
-                                        target=names[row["to_entity_id"]], kind=row["kind"],
-                                        verification_status=row["verification_status"]) for row in links], partial=partial)
+                return _relation_graph(catalog, entity, direction, depth, "catalog:source.read" in user.scopes)
             if identifiers is not None:
-                rows = catalog.evidence(identifiers)
-                records = [dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000],
-                                pdf_page=parse_json(row["locator_json"]).get("pdf_page"))
-                           for row in rows]
+                records = [_source_proof(row) for row in catalog.evidence(identifiers)]
             else:
                 kinds = [kind] if kind else None
                 components = [component] if component else None

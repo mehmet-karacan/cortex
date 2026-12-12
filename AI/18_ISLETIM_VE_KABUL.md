@@ -6,6 +6,20 @@ T01–T16 için yerel çalışma ve doğrulama tamamlandı. Yönetim uygulaması
 
 Koşum Windows x64, Python 3.13.17, SQLite 3.50.4, Node 24.22.3 ve yerel Microsoft Edge ile çalıştırıldı. Ürün koşumları, hazırlık sırasında çalıştırılan kontrollerden ayrıdır. [Görev bazında doğrulama](16_DOGRULAMA_SONUCLARI.md#ürün-geliştirme-koşumları).
 
+## Yönetim UI ve kaynak yönetimi kabulü
+
+Onaylı UI dilimi, `11853de` üzerinde başlayan ayrı bir çalışmadır. Dört iş ekranı ile Ayarlar aynı gezinme menüsünde bulunur. Genel Bakış ve Bilgi Keşfi yönlü ilişkileri aday ve doğrulanmış çizgilerle ayırır. Bilgi Keşfi'nde ilişki seçimi yetkili kaynak konumunu açar. Varsayılan proje bağlamı son tam aday veya etkin paketi kullanır. Kaynakların sonradan değiştiği ve yalnız kısmi sonuç bulunduğu ekranda belirtilir.
+
+Kaynaklar ekranındaki tekli, seçili ve tüm taramalar kalıcı iş kuyruğunu kullanır. Tümünü Tara bütün etkin kaynakları sunucuda çözer. Proje envanteri 512 kaynağı aştığında sunucu isteği açıklamalı olarak reddeder. Kısmi aday ilgili işten açılır ve önceki tam paketin yerini almaz. Kısmi paket yayın kapısından geçemez. Yerel klasör yolu yönetim makinesine aittir. `CORTEX_LOCAL_SOURCE_ROOTS_<PROJE_KODU>` her proje için ayrı izinli mutlak kökleri tanımlar. Örneğin GPU için `CORTEX_LOCAL_SOURCE_ROOTS_GPU` kullanılır. Windows'ta birden çok kök noktalı virgülle ayrılır. Klasör taraması bağlantıları, reparse girdilerini, sır dosyalarını ve boyut sınırını kontrol eder.
+
+Ayarlar altında LiteLLM ve Bitbucket için adres ve maskeli kimlik alanları bulunur. Yazma işlemi `settings:manage` yetkisi ve güvenli yerel erişim gerektirir. Uygulama süreç ortamı önceliğini korur ve bu değerleri arayüzde salt okunur olarak işaretler. Ayarlar, repo dışındaki kullanıcı dosyasına atomik kaydedilir. Yönetim anahtarı geri okunmaz. Query profili yönetim ayarlarına dahil değildir. Gateway adresine izin veren origin ve güvenilir CA kurulum tarafından yönetilir. Model bütçesi, atamaları ve sürümü worker iş hazırlığında doğrulanır. Embedding için mevcut uyumlu profil kullanılır.
+
+Yetkili LiteLLM geçidinde model listeleme, bir kısa completion ve bir embedding isteği geçti. Tek dosyalı sentetik bir derlemede gerçek worker beş başarılı model çağrısı ve beş ölçülen maliyet kaydı üretti. Tarayıcı denemelerinde geçici sürece ölçülü bütçe verildi. Kullanıcıya ait kalıcı ayarlar düzenlenmedi. Bitbucket kimlik bilgisi eksik olduğundan gerçek depo, dal ve alt klasör erişimi **BLOCKED**. Bu akışın depo ve dal kontrolleri yerel HTTP fixture'ında doğrulandı.
+
+Edge'de 320, 390, 768, 1280 ve 1920 CSS pikselde gezinme, formlar ve tema sınandı. Gerçek GPU ve SKY adaylarındaki nesne ve ilişki toplamları paket özetiyle karşılaştırıldı. İlişki kanıtına klavyeyle ulaşıldı. Yönetim sunucusundaki küçük gerçek yerel kaynak UI üzerinden kısmi paket üretti. Beş kaynak ekleme ile tekli, seçili ve tüm taramalar ayrıca izole worker koşumunda geçti. Yerel test komutları `npm --prefix ui run build`, `npm --prefix ui test -- tests/management.spec.ts` ve sabit Python ortamında `python -m unittest discover` şeklindedir.
+
+Gerçek kaynakla oluşan ekran kanıtları ve ölçümler yerel `%LOCALAPPDATA%/cortex/ui-kabul-2026-12-12` dizininde tutulur. Görsel kayıtlar arasında `gpu-1920.png`, `sky-320-koyu.png`, `gpu-bilgi-kesfi.png`, `ayarlar-320-koyu.png` ve `gercek-kismi-sonuc.png` bulunur. Bu UI çalışması A01–A12'nin önceki sonuçlarını, çoklu ajan uygulamasını, tam semantik derlemeyi, uzman değerlendirmesini veya kurum yayın kabulünü kapatmaz.
+
 ## G01–G13 kabul kaydı
 
 Bu bölüm T01–T16 kapanışına ait tarihsel kanıttır. Bütünleşik revizyon kanıtları aşağıdaki A01–A12 tablosundadır.

@@ -1,0 +1,138 @@
+import { Alert, Button, Spin } from 'antd'
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { api, queryPath } from './api'
+import { GraphCanvas, GraphLegend, countFormat, isDrawableStatus, objectLabel, relationLabel } from './graph'
+import type { GraphEdge } from './graph'
+import { Semantic } from './semantic'
+
+export type KnowledgeNode = { id: string; label: string; kind: string }
+export type KnowledgeRelation = {
+  id: string; origin: string; target: string; origin_id: string; target_id: string; kind: string;
+  verification_status: string; evidence_ids?: string[];
+}
+type Evidence = { evidence_id: string; relative_path: string; excerpt: string; line_start?: number; line_end?: number; pdf_page?: number
+  json_pointer?: string; xml_class?: string; xml_field?: string }
+type RelationGroup = GraphEdge & { items: KnowledgeRelation[] }
+
+export function proofLocation(row: { relative_path?: unknown; line_start?: unknown; line_end?: unknown; pdf_page?: unknown
+  json_pointer?: unknown; xml_class?: unknown; xml_field?: unknown }) {
+  if (typeof row.pdf_page === 'number') return `${row.relative_path} · Sayfa ${row.pdf_page}`
+  if (typeof row.json_pointer === 'string') return `${row.relative_path} · JSON konumu ${row.json_pointer}`
+  if (typeof row.xml_class === 'string') return `${row.relative_path} · XML ${row.xml_class}${
+    typeof row.xml_field === 'string' ? ' / ' + row.xml_field : ''}`
+  if (typeof row.line_start !== 'number') return String(row.relative_path)
+  const end = typeof row.line_end === 'number' && row.line_end > row.line_start ? `–${row.line_end}` : ''
+  return `${row.relative_path} · Satır ${row.line_start}${end}`
+}
+
+function groupRelations(relations: KnowledgeRelation[]) {
+  const groups = new Map<string, RelationGroup>()
+  for (const row of relations) {
+    if (!isDrawableStatus(row.verification_status) || !row.origin_id || !row.target_id) continue
+    const id = JSON.stringify([row.origin_id, row.target_id, row.verification_status])
+    const group = groups.get(id)
+    if (group) {
+      group.items.push(row)
+      group.label = `${countFormat.format(group.items.length)} ilişki`
+    } else {
+      groups.set(id, { id, from: row.origin_id, to: row.target_id, status: row.verification_status,
+        label: relationLabel(row.kind), items: [row] })
+    }
+  }
+  return [...groups.values()]
+}
+
+function RelationProof({ project, jobId, relation }: { project: string; jobId?: string; relation: KnowledgeRelation }) {
+  const [result, setResult] = useState<{ proofs?: Evidence[]; error?: string }>()
+  const ids = relation.evidence_ids?.slice(0, 8).join(',')
+  useEffect(() => {
+    if (!ids) return
+    const controller = new AbortController()
+    api<{ items: Evidence[] }>(queryPath('/catalog/evidence', { project_id: project, ids, ...(jobId ? { job_id: jobId } : {}) }),
+      { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setResult({ proofs: value.items }) })
+      .catch((error: Error) => { if (!controller.signal.aborted) setResult({ error: error.message }) })
+    return () => controller.abort()
+  }, [project, jobId, ids])
+  if (!ids || result?.proofs?.length === 0) return <p className="muted">Bu ilişki için görüntülenebilir kaynak kanıtı yok.</p>
+  if (result?.error) return <Alert type="warning" title={result.error} role="alert" />
+  if (!result) return <Spin aria-label="Kaynak kanıtı yükleniyor" />
+  return <ul className="graph-proofs" aria-label="İlişki Kaynak Kanıtları">{result.proofs?.map(proof => <li key={proof.evidence_id}>
+    <Semantic field="evidence" label={proofLocation(proof)} /><code>{proof.excerpt}</code>
+  </li>)}</ul>
+}
+
+const edgesPerPage = 6
+
+export function KnowledgeGraph({ project, jobId, focus, nodes, relations, partial }: {
+  project: string; jobId?: string; focus: KnowledgeNode; nodes?: KnowledgeNode[]; relations?: KnowledgeRelation[]; partial?: boolean;
+}) {
+  if (!relations) return <Spin aria-label="İlişki grafiği yükleniyor" />
+  return <KnowledgeView key={JSON.stringify([project, jobId, focus.id, relations.map(row => row.id)])}
+    project={project} jobId={jobId} focus={focus} nodes={nodes ?? []} relations={relations} partial={partial} />
+}
+
+function KnowledgeView({ project, jobId, focus, nodes, relations, partial }: {
+  project: string; jobId?: string; focus: KnowledgeNode; nodes: KnowledgeNode[]; relations: KnowledgeRelation[]; partial?: boolean;
+}) {
+  const [page, setPage] = useState(0)
+  const [selectedNode, selectNode] = useState(focus.id)
+  const [selectedGroup, selectGroup] = useState<string>()
+  const [selectedRelation, selectRelation] = useState<string>()
+  const known = new Map(nodes.map(node => [node.id, node]))
+  known.set(focus.id, focus)
+  for (const relation of relations) {
+    if (!known.has(relation.origin_id)) known.set(relation.origin_id, { id: relation.origin_id, label: relation.origin, kind: 'catalog' })
+    if (!known.has(relation.target_id)) known.set(relation.target_id, { id: relation.target_id, label: relation.target, kind: 'catalog' })
+  }
+  const groups = groupRelations(relations)
+  const pageCount = Math.ceil(groups.length / edgesPerPage)
+  const visible = groups.slice(page * edgesPerPage, (page + 1) * edgesPerPage)
+  const nodeIds = [...new Set([focus.id, ...visible.flatMap(group => [group.from, group.to])])]
+  const graphNodes = nodeIds.map(id => {
+    const node = known.get(id)!
+    return { id, label: node.label, field: node.kind, subtitle: node.kind === 'catalog' ? undefined : objectLabel(node.kind) }
+  })
+  const group = visible.find(item => item.id === selectedGroup)
+  const relation = group?.items.find(item => item.id === selectedRelation) ?? group?.items[0]
+  const node = known.get(selectedNode) ?? focus
+  const openGroup = (id: string) => { selectGroup(id); selectRelation(undefined) }
+  const openNode = (id: string) => { selectNode(id); selectGroup(undefined) }
+  const changePage = (next: number) => { setPage(next); selectGroup(undefined); selectNode(focus.id) }
+
+  return <div className="knowledge-graph">
+    {groups.length > 0 && <GraphLegend />}
+    <GraphCanvas nodes={graphNodes} edges={visible} focus={focus.id} activeNode={group ? undefined : node.id} activeEdge={group?.id}
+      onNode={openNode} onEdge={openGroup} label="Bağımlılık ve veri akışı grafiği" variant="knowledge" />
+    {pageCount > 1 && <div className="graph-pager">
+      <Button icon={<ChevronLeft size={16} />} aria-label="Önceki bağlantılar" disabled={page === 0} onClick={() => changePage(page - 1)} />
+      <span role="status">{page + 1} / {pageCount}</span>
+      <Button icon={<ChevronRight size={16} />} aria-label="Sonraki bağlantılar" disabled={page + 1 === pageCount} onClick={() => changePage(page + 1)} />
+    </div>}
+    {partial && <p className="muted">Grafik, sorgunun döndürdüğü en fazla 25 ilişkiyi gösterir.</p>}
+    {!groups.length && <p className="muted">Bu seçimde görünür ilişki yok.</p>}
+    {relation && group && <section className="graph-selection" aria-label="Seçili İlişki">
+      <div className="graph-route"><strong>{relation.origin}</strong><ArrowRight size={16} aria-label="hedefine" /><strong>{relation.target}</strong></div>
+      <Semantic field={group.status} status />
+      {group.items.length > 1 ? <div className="graph-relation-buttons" aria-label="İlişki türleri">
+        {group.items.map(item => <button type="button" key={item.id} aria-pressed={item.id === relation.id}
+          onClick={() => selectRelation(item.id)}>{relationLabel(item.kind)}</button>)}
+      </div> : <p><Semantic field="relation" label={relationLabel(relation.kind)} /></p>}
+      <RelationProof key={JSON.stringify([relation.id, relation.evidence_ids])} project={project} jobId={jobId} relation={relation} />
+    </section>}
+    {!group && node.id !== focus.id && <div className="graph-selection" aria-live="polite">
+      <Semantic field={node.kind} label={node.label} />
+      {node.kind !== 'catalog' && <span className="muted">{objectLabel(node.kind)}</span>}
+    </div>}
+    {visible.length > 0 && <details className="graph-alternative">
+      <summary>Bağlantı Listesi</summary>
+      <ul>{visible.map(item => <li key={item.id}>
+        <button type="button" aria-pressed={group?.id === item.id} onClick={() => openGroup(item.id)}>
+          <span className="graph-route">{known.get(item.from)?.label}<ArrowRight size={15} aria-label="hedefine" />{known.get(item.to)?.label}</span>
+          <span>{item.label} · <Semantic field={item.status} status /></span>
+        </button>
+      </li>)}</ul>
+    </details>}
+  </div>
+}

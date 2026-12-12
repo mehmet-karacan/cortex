@@ -16,6 +16,79 @@
     }
   ],
   "paths": {
+    "/api/v1/settings/connections": {
+      "get": {
+        "operationId": "readConnectionSettings",
+        "summary": "LiteLLM ve Bitbucket ayarları ile güvenli bağlantı durumlarını okur",
+        "x-required-permission": "settings:manage",
+        "responses": {
+          "200": { "description": "Sır değeri içermeyen, önbelleğe alınmayan ayarlar", "content": { "application/json": {
+            "schema": { "type": "object", "required": ["local_write_available", "litellm", "bitbucket"], "properties": {
+              "local_write_available": { "type": "boolean" }, "litellm": { "$ref": "#/components/schemas/ConnectionSettingsStatus" },
+              "bitbucket": { "$ref": "#/components/schemas/ConnectionSettingsStatus" }
+            } }
+          } } },
+          "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/settings/litellm": {
+      "put": {
+        "operationId": "updateLiteLlmSettings",
+        "summary": "Yönetim bağlantısının ayarlarını ve derleme politikasını yerel kullanıcı yapılandırmasına kaydeder",
+        "x-required-permission": "settings:manage",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "properties": {
+            "base_url": { "type": "string", "maxLength": 512 },
+            "secret": { "type": "string", "writeOnly": true, "maxLength": 4096 },
+            "policy": { "type": "object", "additionalProperties": false, "properties": {
+              "maximum_nano_usd": { "type": "integer", "minimum": 1, "maximum": 1000000000 },
+              "maximum_requests": { "type": "integer", "minimum": 5, "maximum": 20000 },
+              "revision": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
+              "encoding": { "enum": ["float", "base64"] },
+              "discovery": { "type": "string" }, "specialist": { "type": "string" },
+              "synthesis": { "type": "string" }, "verification": { "type": "string" }
+            } }
+          }
+        } } } },
+        "responses": { "200": { "$ref": "#/components/responses/ConnectionSettingsResult" },
+          "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/v1/settings/bitbucket": {
+      "put": {
+        "operationId": "updateBitbucketSettings",
+        "summary": "Bitbucket bağlantısını yerel kullanıcı yapılandırmasına kaydeder",
+        "x-required-permission": "settings:manage",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "properties": {
+            "base_url": { "type": "string", "maxLength": 512 }, "username": { "type": "string", "maxLength": 256 },
+            "authentication": { "enum": ["user_token", "user_password", "project_token", "repository_token"] },
+            "secret": { "type": "string", "writeOnly": true, "maxLength": 4096 }
+          }
+        } } } },
+        "responses": { "200": { "$ref": "#/components/responses/ConnectionSettingsResult" },
+          "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/v1/settings/litellm/test": {
+      "post": {
+        "operationId": "testLiteLlmSettings",
+        "summary": "Kayıtlı Management anahtarıyla bir metin üretimi ve bir embedding isteği sınar",
+        "x-required-permission": "settings:manage",
+        "responses": { "200": { "$ref": "#/components/responses/ConnectionSettingsResult" },
+          "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/v1/settings/bitbucket/test": {
+      "post": {
+        "operationId": "testBitbucketSettings",
+        "summary": "Kayıtlı bağlantıyla erişilebilen Bitbucket projelerini salt okunur sınar",
+        "x-required-permission": "settings:manage",
+        "responses": { "200": { "$ref": "#/components/responses/ConnectionSettingsResult" },
+          "401": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
     "/api/v1/projects": {
       "get": {
         "operationId": "listProjects",
@@ -309,6 +382,30 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SourceInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/preview": {
+      "post": {
+        "summary": "Kaydetmeden yerel klasör erişimini veya Bitbucket depo, dal ve alt klasörünü kontrol et",
+        "operationId": "previewSource",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SourcePreviewInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kontrol sonucu ve Bitbucket kaynağı için yetkili dal sayfası",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SourcePreview" }
               }
             }
           }
@@ -790,7 +887,9 @@
               "minLength": 1,
               "maxLength": 128
             }
-          }
+          },
+          { "in": "query", "name": "project_id", "schema": { "type": "string" },
+            "description": "Verilirse işin bu projeye ait olması gerekir." }
         ]
       }
     },
@@ -971,7 +1070,9 @@
               "maximum": 100,
               "default": 25
             }
-          }
+          },
+          { "in": "query", "name": "project_id", "schema": { "type": "string" },
+            "description": "Verilirse kullanım kayıtları yalnız bu projeye ait işten okunur." }
         ]
       }
     },
@@ -1355,9 +1456,12 @@
         "operationId": "catalogOverview",
         "summary": "Yetkili aday veya etkin paket envanteri",
         "x-required-permission": "catalog:read",
-        "parameters": [{ "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } }],
+        "parameters": [
+          { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/CatalogJob" }
+        ],
         "responses": {
-          "200": { "description": "Paket durumu, kaynak kapsamı, teknoloji, nesne türü ve yönlü ilişki grupları" },
+          "200": { "description": "Paket ve kaynak kapsamı, teknoloji, nesne türü ve yönlü ilişki grupları. readiness alanı yalnız yetkili paket içeriğinden görünür bilgi parçası, aday açıklama ve vektörlü bilgi parçası sayılarını içerir. Pakette karşılığı görülmeyen analiz ve vektör ölçümleri null döner." },
           "403": { "$ref": "#/components/responses/Error" },
           "503": { "$ref": "#/components/responses/Error" }
         }
@@ -1370,6 +1474,7 @@
         "x-required-permission": "catalog:read",
         "parameters": [
           { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/CatalogJob" },
           { "in": "query", "name": "component", "schema": { "type": "string", "maxLength": 128 } },
           { "in": "query", "name": "kind", "schema": { "type": "string", "maxLength": 128 } },
           { "in": "query", "name": "query", "schema": { "type": "string", "maxLength": 2000 } }
@@ -1383,17 +1488,37 @@
     "/api/v1/catalog/relations": {
       "get": {
         "operationId": "catalogDirectRelations",
-        "summary": "Nesnenin doğrudan kanıtlı ve aday ilişkileri",
+        "summary": "Nesnenin doğrudan ve dolaylı doğrulanmış veya aday ilişkileri",
         "x-required-permission": "catalog:read",
         "parameters": [
           { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/CatalogJob" },
           { "in": "query", "name": "entity_id", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
           { "in": "query", "name": "direction", "schema": { "enum": ["incoming", "outgoing", "both"], "default": "both" } },
           { "in": "query", "name": "depth", "schema": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 } }
         ],
         "responses": {
-          "200": { "description": "Görünür yönlü ilişkiler ve sonuçların kesilip kesilmediği" },
+          "200": { "description": "En fazla 25 yönlü ilişki. items dizisi origin ve target adlarını, origin_id ve target_id uçlarını, ilişki türünü ve doğrulama durumunu taşır. nodes dizisi aynı uçların id, label ve kind bilgisini taşır. evidence_ids yalnız kaynak okuma yetkisiyle doldurulur. partial, sorgu sınırının görünür sonuçları kestiğini belirtir." },
           "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/catalog/evidence": {
+      "get": {
+        "operationId": "catalogEvidence",
+        "summary": "Görünür kaynak kanıtının dosyasını, tutulan konumunu ve alıntısını döndürür.",
+        "x-required-permission": "catalog:source.read",
+        "description": "Katalog okuma yetkisi de gerekir.",
+        "parameters": [
+          { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/CatalogJob" },
+          { "in": "query", "name": "ids", "required": true, "description": "Virgülle ayrılmış en fazla sekiz kanıt kimliği.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Yetkili kanıt alıntıları ve göreli dosya yolları. Varsa sayfa, satır, JSON konumu veya XML sınıfı ve alanı döner." },
+          "403": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -1566,6 +1691,14 @@
     }
   },
   "components": {
+    "parameters": {
+      "CatalogJob": {
+        "in": "query",
+        "name": "job_id",
+        "description": "Bu projedeki başarılı bir işin paketini açar. İş okuma yetkisi gerekir. İş belirtilmediğinde katalog son tam kapsamlı aday veya etkin paketi kullanır.",
+        "schema": { "type": "string" }
+      }
+    },
     "securitySchemes": {
       "managementSession": {
         "type": "apiKey",
@@ -1575,6 +1708,16 @@
       }
     },
     "schemas": {
+      "ConnectionSettingsStatus": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string" }, "checked_at": { "type": "string", "format": "date-time" },
+          "base_url": { "type": ["string", "null"] }, "credential_configured": { "type": "boolean" },
+          "listing_status": { "type": "string" }, "policy_status": { "type": "string" },
+          "checks": { "type": "object", "properties": { "completion": { "type": "string" }, "embedding": { "type": "string" } } }
+        }
+      },
       "Error": {
         "type": "object",
         "additionalProperties": false,
@@ -1675,6 +1818,52 @@
           "display_name"
         ]
       },
+      "SourcePreviewInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["project_id", "kind"],
+        "properties": {
+          "project_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "kind": { "enum": ["git", "local_folder"] },
+          "folder_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "connection_profile_id": { "type": ["string", "null"], "maxLength": 128 },
+          "repository_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "default_branch": { "type": ["string", "null"], "maxLength": 256 },
+          "subpath": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "cursor": { "oneOf": [
+            { "type": "integer", "minimum": 0, "maximum": 10000 },
+            { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,3}|10000)$" }
+          ] }
+        },
+        "if": { "properties": { "kind": { "const": "git" } } },
+        "then": { "required": ["repository_ref"], "not": { "required": ["folder_path"] } },
+        "else": { "required": ["folder_path"], "not": { "anyOf": [
+          { "required": ["connection_profile_id"] }, { "required": ["repository_ref"] },
+          { "required": ["default_branch"] }, { "required": ["subpath"] }, { "required": ["cursor"] }
+        ] } }
+      },
+      "SourcePreview": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string" },
+          "folder_path": { "type": "string" },
+          "display_name": { "type": "string" },
+          "repository_ref": { "type": "string" },
+          "subpath": { "type": "string" },
+          "default_branch": { "type": ["string", "null"] },
+          "next_cursor": { "type": ["string", "null"] },
+          "items": { "type": "array", "items": {
+            "type": "object",
+            "required": ["name", "revision", "is_default"],
+            "properties": {
+              "name": { "type": "string" },
+              "revision": { "type": "string" },
+              "is_default": { "type": "boolean" }
+            }
+          } }
+        }
+      },
       "SourceInput": {
         "type": "object",
         "additionalProperties": false,
@@ -1706,9 +1895,12 @@
               "git",
               "odi_export",
               "ddl_export",
-              "document"
+              "document",
+              "local_folder"
             ]
           },
+          "display_name": { "type": ["string", "null"], "minLength": 1, "maxLength": 160, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+          "folder_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
           "connection_profile_id": {
             "type": [
               "string",
@@ -1720,14 +1912,14 @@
               "string",
               "null"
             ],
-            "maxLength": 256,
-            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\\.git)?$"
+            "maxLength": 1024
           },
           "default_branch": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "maxLength": 256
           },
           "subpath": {
             "type": "string",
@@ -1757,10 +1949,12 @@
         "required": [
           "project_id",
           "kind",
-          "subpath",
           "auto_build",
           "required_for_publish"
-        ]
+        ],
+        "if": { "properties": { "kind": { "const": "local_folder" } } },
+        "then": { "required": ["folder_path"] },
+        "else": { "not": { "required": ["folder_path"] } }
       },
       "Source": {
         "type": "object",
@@ -1785,6 +1979,10 @@
             "type": "string",
             "description": "Kullanıcının seçtiği dosya veya tanımladığı depo adı."
           },
+          "display_name": { "type": ["string", "null"] },
+          "folder_path": { "type": ["string", "null"] },
+          "last_scan_status": { "enum": ["IDLE", "QUEUED", "RUNNING", "CANCELLING", "CANCELLED", "SUCCEEDED", "FAILED", "INTERRUPTED"] },
+          "last_scan_at": { "type": ["string", "null"], "format": "date-time" },
           "component_id": {
             "type": "string",
             "minLength": 1,
@@ -1795,7 +1993,8 @@
               "git",
               "odi_export",
               "ddl_export",
-              "document"
+              "document",
+              "local_folder"
             ]
           },
           "connection_profile_id": {
@@ -1875,6 +2074,10 @@
           "id",
           "project_id",
           "source_name",
+          "display_name",
+          "folder_path",
+          "last_scan_status",
+          "last_scan_at",
           "source_key",
           "component_id",
           "kind",
@@ -1906,6 +2109,7 @@
           "source_ids": {
             "type": "array",
             "minItems": 1,
+            "maxItems": 512,
             "items": {
               "type": "string",
               "minLength": 1,
@@ -1913,6 +2117,7 @@
             },
             "uniqueItems": true
           },
+          "selection": { "const": "all" },
           "build_mode": {
             "enum": [
               "full",
@@ -1928,9 +2133,9 @@
         },
         "required": [
           "project_id",
-          "source_ids",
           "build_mode"
-        ]
+        ],
+        "oneOf": [{ "required": ["source_ids"] }, { "required": ["selection"] }]
       },
       "Job": {
         "type": "object",
@@ -1952,6 +2157,9 @@
               "null"
             ]
           },
+          "source_scope": { "enum": ["full", "partial", null] },
+          "source_names": { "type": "array", "items": { "type": "string" } },
+          "package_id": { "type": ["string", "null"] },
           "status": {
             "enum": [
               "QUEUED",
@@ -2013,6 +2221,9 @@
           "id",
           "project_id",
           "source_snapshot_id",
+          "source_scope",
+          "source_names",
+          "package_id",
           "status",
           "stage",
           "completed_units",
@@ -2274,6 +2485,8 @@
           "activation_allowed": {
             "type": "boolean"
           },
+          "source_scope": { "enum": ["full", "partial", null] },
+          "blocking_issue_count": { "type": "integer", "minimum": 0 },
           "application_release_id": {
             "type": [
               "string",
@@ -2300,6 +2513,8 @@
           "status",
           "production_status",
           "activation_allowed",
+          "source_scope",
+          "blocking_issue_count",
           "application_release_id",
           "blocking_issues",
           "created_at"
@@ -2933,6 +3148,10 @@
       }
     },
     "responses": {
+      "ConnectionSettingsResult": {
+        "description": "Kaydetme veya bağlantı kontrolünün sır içermeyen sonucu",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConnectionSettingsStatus" } } }
+      },
       "Error": {
         "description": "Güvenli, sırsız hata",
         "content": {
@@ -2949,14 +3168,16 @@
     "ConnectionInput secret_ref veya secret_value tam biri; secret_value yalnız aktif güvenli secret-store adaptörü varsa kabul edilir.",
     "Tüm resource project_id ilişkileri güvenilir kimlik scope ile eşleşir.",
     "POST job önce kalıcı kayıt sonra 202; HTTP disconnect işi silmez.",
+    "Bir kullanıcının aynı projede aynı Idempotency-Key ile yinelediği tarama ilk işi döndürür. Mod veya kaynak seçimi değişirse BUILD_IDEMPOTENCY_CONFLICT döner.",
     "SSE/global tüm listeler yalnız yetkili proje; URLdeki id yetki vermez.",
     "Approve = ACTIVE değildir; release eşleşmesi ve runtime receipt olmadan etkin paket etiketi yok.",
     "Yeniden başlatma yalnız INTERRUPTED işler; başarısız model attempt ölçümü saklanır.",
     "source config_json yalnız SourceInput içindeki açık kolon dışı izinli alanların doğrulanmış karşılığıdır.",
     "OpenAPI profil ve import kayıtları yönetim config katmanında tutulur; plaintext sır DBye yazılmaz.",
     "connection_profile.project_id zorunlu. Liste/test/kullanım işlemleri ilgili projede source:manage; başka proje profile_id kullanımı reddedilir.",
-    "SourceInput kind=git ise aynı projede connection_profile_id, repository_ref ve default_branch gerekir; input_handle null. repo ref yalnız server profile altındaki relative project/repo slugı; URL/userinfo/header kabul edilmez.",
-    "SourceInput kind!=git ise aynı proje ve türde VALIDATED input_handle gerekir; connection_profile_id/repository_ref/default_branch/credential_ref null. Karantinadaki dosya kaynak snapshotına giremez.",
+    "Git kaynağı proje içi bağlantı profilini veya izinli yerel Bitbucket bağlantısını kullanır. Depo referansı PROJE/depo biçiminde saklanır. HTTPS girişleri yapılandırılmış origin ve bağlamla eşleşir.",
+    "Dosya/arşiv kaynağı aynı proje ve türde VALIDATED input_handle gerektirir. Yerel klasörün mutlak yolu doğrulanmış projeye ait CORTEX_LOCAL_SOURCE_ROOTS_<PROJE_KODU> ve işletim sistemi izinlerine göre doğrulanır.",
+    "Tümünü tarama proje içindeki tüm etkin kaynakları kapsar. Paket sözleşmesi proje envanterinde en fazla 512 etkin kaynak destekler. Kısmi kapsam son tam proje adayını değiştirmez ve yayına alınamaz.",
     "Source update source_key/project_id tür kimliğini değiştirmez; kaynağı taşıma yeni kayıt ve snapshot gerektirir.",
     "subpath . veya normal göreli alt dizindir; path normalization sonrası izinli checkout kökü containment ve symlink denetimi zorunludur.",
     "secret_ref kullanıcının serbest OS keychain okuma anahtarı olamaz; aynı proje için yönetici tarafından tanımlanmış referans allowlistinden çözülür."

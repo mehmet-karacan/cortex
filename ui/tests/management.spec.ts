@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test'
 
-test('dört ana ekran, üst menüde ayarlar ve ayrıntıda dört audit alanı', async ({ page }) => {
+test.skip(Boolean(process.env.CORTEX_UI_REAL_PROJECTS), 'Sentetik tarayıcı regresyonu')
+
+test('dört iş ekranı, sol menüde ayarlar ve ayrıntıda dört audit alanı', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(4)
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(5)
   for (const title of ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']) {
     await page.getByRole('navigation').getByRole('link', { name: title }).click()
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
-  await page.getByRole('button', { name: 'Ayarlar' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Ayarlar' }).click()
   await expect(page.getByRole('heading', { name: 'Ayarlar', exact: true })).toBeVisible()
   await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
   await expect(page.getByText('ddl.sql', { exact: true })).toBeVisible()
@@ -35,6 +37,9 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await dialog.getByRole('combobox', { name: 'Kaynaklar' }).click()
   await page.getByText('ddl.sql · DDL Export', { exact: true }).click()
   await dialog.getByRole('button', { name: 'Taramayı Başlat' }).click()
+  await expect(page).toHaveURL(/#jobs\?job=/)
+  const gpuJob = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('job')
+  expect(gpuJob).toBeTruthy()
   const progress = page.getByRole('region', { name: 'Tarama Akışı' })
   await expect(progress).toBeVisible()
   const events = progress.getByRole('list', { name: 'Son derleme olayları' })
@@ -52,7 +57,7 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
     await expect(page.getByText('Bu işte model çağrısı kaydedilmedi.')).toBeVisible()
   }
   await page.getByRole('link', { name: 'Genel Bakış' }).click()
-  await expect(page.getByRole('region', { name: 'Paket toplamları' })).toContainText('Nesneler2')
+  await expect(page.getByRole('region', { name: 'Paket toplamları' })).toContainText(/Nesneler\s*2/)
   await expect(page.getByRole('region', { name: 'İlişki Dağılımı' })).toContainText('İçerir 1')
   await expect(page.getByRole('region', { name: 'Kaynak Kapsamı' })).toContainText('1 / 1 dosya')
   await page.screenshot({ path: info.outputPath('genel-bakis-1280.png'), fullPage: true })
@@ -67,13 +72,16 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   const row = page.getByRole('row').filter({ has: page.getByText('GPU.DEMO', { exact: true }) }).first()
   await row.getByRole('button', { name: 'Görüntüle' }).click()
   await expect(page.getByRole('region', { name: 'Doğrudan ilişkiler' })).toContainText('GPU.DEMO.ID')
-  await expect(page.getByRole('dialog').getByText('ddl.sql', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/^ddl\.sql · Satır/).first()).toBeVisible()
   await page.keyboard.press('Escape')
   await page.getByRole('combobox', { name: 'Proje Seç' }).click()
   await page.getByRole('option', { name: 'SKY' }).click()
   await expect(page).toHaveURL(/#catalog$/)
   await expect(page.getByText('İncelenebilir bilgi paketi bulunamadı.')).toBeVisible()
   await expect(page.getByText('GPU.DEMO', { exact: true })).toHaveCount(0)
+  await page.goto('/#jobs/usage?job=' + gpuJob)
+  await expect(page.getByRole('alert')).toContainText('Bu işlem için yetkiniz yok.')
+  await expect(page.getByRole('region', { name: 'Model Kullanımı Özeti' })).toHaveCount(0)
 })
 
 test('320 pikselde sayfa taşmaz, koyu tema ve filtre çalışır', async ({ page }) => {
@@ -83,6 +91,7 @@ test('320 pikselde sayfa taşmaz, koyu tema ve filtre çalışır', async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByRole('button', { name: 'Koyu Temaya Geç' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Filtreler', exact: true }).click()
   await page.getByRole('textbox', { name: 'Arama Metni' }).fill('mevcut olmayan kaynak')
   await page.getByRole('textbox', { name: 'Arama Metni' }).press('Enter')
   await expect(page.getByText('Kayıt bulunamadı')).toBeVisible()
@@ -97,7 +106,6 @@ test('dosya, anahtar ve bileşen sorulmadan adıyla eklenir', async ({ page }) =
   await expect(dialog.getByLabel('Kaynak Türü')).toBeVisible()
   await expect(dialog.getByLabel('Kaynak Anahtarı')).toHaveCount(0)
   await expect(dialog.getByLabel('Bileşen')).toHaveCount(0)
-  await expect(dialog.getByText('Tarama Cortex ayrıştırıcılarıyla çalışır.')).toBeVisible()
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'yeni-ddl.sql', mimeType: 'text/plain', buffer: Buffer.from('CREATE TABLE GPU.NEW_DEMO(ID NUMBER);'),
   })
@@ -145,7 +153,7 @@ test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişi
       await expect(page.getByRole('heading', { name: screen, exact: true })).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     }
-    await page.getByRole('button', { name: 'Ayarlar' }).click()
+    await menu.getByRole('link', { name: 'Ayarlar', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Ayarlar', exact: true })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await menu.getByRole('link', { name: 'Kaynaklar', exact: true }).click()
@@ -165,12 +173,115 @@ test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişi
       const sourceForm = page.getByRole('dialog', { name: 'Kaynak Ekle' })
       await expect(sourceForm.getByLabel('Kaynak Dosyası')).toBeVisible()
       await sourceForm.getByLabel('Kaynak Türü').click()
-      await page.getByText('Bitbucket', { exact: true }).click()
-      await expect(sourceForm.getByLabel('Depo (PROJE/depo)')).toBeVisible()
+      await page.getByRole('option', { name: 'Bitbucket Deposu', exact: true }).click()
+      await expect(sourceForm.getByLabel('Depo (PROJE/depo veya HTTPS URL)')).toBeVisible()
       await expect(sourceForm.getByRole('button', { name: 'Kaydet', exact: true })).toBeInViewport()
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await sourceForm.getByRole('button', { name: 'Vazgeç', exact: true }).click()
       await expect(sourceForm).toHaveCount(0)
     }
   }
+})
+
+test('beş kaynak ekleme ile tekli, seçili ve tam tarama gerçek worker ve katalog kapsamını korur', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.goto('/#sources')
+  const project = (await (await page.request.get('/api/v1/projects')).json()).items.find((row: { code: string }) => row.code === 'gpu')
+  const path = '/api/v1/catalog/overview?project_id=' + project.id
+  let baseline = await (await page.request.get(path)).json()
+  if (baseline.data_status === 'empty') {
+    await page.getByRole('button', { name: 'Tümünü Tara', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Sonucu İncele' })).toBeVisible({ timeout: 60_000 })
+    baseline = await (await page.request.get(path)).json()
+    await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
+  }
+  const folder = await (await page.request.get('/__browser_test__/folder')).json()
+  for (let index = 1; index <= 5; index++) {
+    await page.getByRole('button', { name: 'Kaynak Ekle', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Kaynak Ekle' })
+    await form.getByLabel('Kaynak Adı (isteğe bağlı)').fill('Tarama Kaynağı ' + index)
+    if (index === 1) {
+      await form.getByLabel('Kaynak Türü').click()
+      await page.getByRole('option', { name: 'Yerel Klasör', exact: true }).click()
+      await form.getByLabel('Yerel Klasör Yolu').fill(folder.path)
+      await form.getByRole('button', { name: 'Klasöre Erişimi Kontrol Et' }).click()
+      await expect(form.getByText('Kaynağa erişildi.', { exact: true })).toBeVisible()
+    } else {
+      await form.locator('input[type=file]').setInputFiles({
+        name: `check-${index}.sql`, mimeType: 'text/plain', buffer: Buffer.from(`CREATE TABLE GPU.CHECK_${index}(ID NUMBER);`),
+      })
+    }
+    await form.getByRole('button', { name: 'Kaydet', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await expect(page.getByRole('row').filter({ hasText: 'Tarama Kaynağı ' + index })).toContainText('Taranmadı')
+  }
+  async function runScan(click: () => Promise<void>, count: number, partial: boolean) {
+    const pending = page.waitForResponse(response => response.url().endsWith('/api/v1/jobs') && response.request().method() === 'POST')
+    await click()
+    const response = await pending
+    expect(response.status()).toBe(202)
+    const result = await response.json()
+    await expect(page).toHaveURL(/#jobs\?job=/)
+    const selected = page.getByRole('region', { name: 'Seçili Tarama' })
+    await expect(selected.locator('li')).toHaveCount(count)
+    await expect(selected.getByRole('heading', { name: partial ? 'Kısmi Tarama' : 'Tarama', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sonucu İncele' })).toBeVisible({ timeout: 60_000 })
+    const job = await (await page.request.get('/api/v1/jobs/' + result.id)).json()
+    expect(job.status).toBe('SUCCEEDED')
+    expect(job.source_scope).toBe(partial ? 'partial' : 'full')
+    expect(job.source_names).toHaveLength(count)
+    if (partial) {
+      const current = await (await page.request.get(path)).json()
+      expect(current.kinds).toEqual(baseline.kinds)
+      await page.getByRole('button', { name: 'Sonucu İncele' }).click()
+      await expect(page.getByText('Yalnız bu tarama işinin kapsadığı kaynaklar gösteriliyor.')).toBeVisible()
+    }
+    await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
+  }
+  await runScan(() => page.getByRole('row').filter({ hasText: 'Tarama Kaynağı 1' }).getByRole('button', { name: 'Tara', exact: true }).click(), 1, true)
+  await page.getByRole('checkbox', { name: 'Tarama Kaynağı 2', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'Tarama Kaynağı 3', exact: true }).check()
+  await runScan(() => page.getByRole('button', { name: 'Seçilenleri Tara (2)', exact: true }).click(), 2, true)
+  const total = (await (await page.request.get('/api/v1/sources?project_id=' + project.id)).json()).items.length
+  await runScan(() => page.getByRole('button', { name: 'Tümünü Tara', exact: true }).click(), total, false)
+})
+
+test('bağlantı formları maskeli yazar ve yeni oturumda güvenli ayarları okur', async ({ page }, info) => {
+  await page.goto('/#settings')
+  const lite = page.getByRole('region', { name: 'LiteLLM', exact: true })
+  const git = page.getByRole('region', { name: 'Bitbucket', exact: true })
+  const placeholderSecret = 'cortex-fixture-secret-value'
+  const key = lite.getByLabel('Management API Key')
+  await expect(key).toHaveAttribute('type', 'password')
+  await expect(key).toHaveValue('')
+  await lite.getByLabel('Gateway URL').fill('https://gateway.example.test')
+  await key.fill(placeholderSecret)
+  const saving = page.waitForResponse(response => response.url().endsWith('/settings/litellm') && response.request().method() === 'PUT')
+  await lite.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  const saved = await saving
+  expect(saved.ok()).toBe(true)
+  expect(await saved.text()).not.toContain(placeholderSecret)
+  await expect(key).toHaveValue('')
+  await git.getByLabel('Bitbucket Adresi').fill('https://bitbucket.example.test')
+  const token = git.getByLabel('Erişim Tokenı')
+  await expect(token).toHaveAttribute('type', 'password')
+  await token.fill(placeholderSecret)
+  const gitSaving = page.waitForResponse(response => response.url().endsWith('/settings/bitbucket') && response.request().method() === 'PUT')
+  await git.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  const gitSaved = await gitSaving
+  expect(gitSaved.ok()).toBe(true)
+  expect(await gitSaved.text()).not.toContain(placeholderSecret)
+  await expect(token).toHaveValue('')
+  await page.reload()
+  await expect(lite.getByLabel('Gateway URL')).toHaveValue('https://gateway.example.test')
+  await expect(git.getByLabel('Bitbucket Adresi')).toHaveValue('https://bitbucket.example.test')
+  expect(await key.inputValue()).toBe('')
+  expect(await token.inputValue()).toBe('')
+  await expect(page.getByLabel(/Query API Key/i)).toHaveCount(0)
+  const config = await page.request.get('/api/v1/settings/connections')
+  expect(await config.text()).not.toContain(placeholderSecret)
+  await page.setViewportSize({ width: 320, height: 880 })
+  await page.getByRole('button', { name: 'Koyu Temaya Geç' }).click()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.screenshot({ path: info.outputPath('ayarlar-320-koyu.png'), fullPage: true, animations: 'disabled' })
 })

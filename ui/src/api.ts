@@ -9,6 +9,13 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
       ...options?.headers },
   })
   if (!response.ok) {
+    const codes: Record<string, string> = {
+      BUILD_SOURCE_LIMIT: 'Tarama için projede 1 ile 512 etkin kaynak olmalı.',
+      BUILD_IDEMPOTENCY_CONFLICT: 'Bu tarama isteği farklı bir kaynak seçimiyle zaten kaydedildi.',
+      IMPORT_RESOURCE_LIMIT: 'Dosya izin verilen yükleme boyutunu aşıyor.',
+      VERSION_CONFLICT: 'Kayıt değişti. Ekranı yenileyip tekrar deneyin.',
+    }
+    const code = await response.json().then(body => body?.error?.code).catch(() => undefined)
     const messages: Record<number, string> = {
       401: 'Oturum gerekli. Kurum hesabınızla giriş yapın.',
       403: 'Bu işlem için yetkiniz yok.',
@@ -16,7 +23,8 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
       422: 'Girdi veya bağlantı doğrulanamadı.',
       503: 'Hizmet şu anda kullanılamıyor.',
     }
-    throw new Error(messages[response.status] ?? 'İşlem tamamlanamadı.')
+    throw new Error((typeof code === 'string' && Object.hasOwn(codes, code) ? codes[code] : messages[response.status])
+      ?? 'İşlem tamamlanamadı.')
   }
   return response.json() as Promise<T>
 }

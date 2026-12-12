@@ -1,7 +1,6 @@
 """Normal derlemenin bütçeli ve kalıcı model işleri."""
 
 import base64
-import os
 import re
 from dataclasses import dataclass
 from uuid import uuid4
@@ -10,6 +9,7 @@ from apps.management.embedding_preview import vectors_from_response
 from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, Budget, ModelFault, candidate_explanation, measured_call, model_price
 from apps.management.queue import _event
 from apps.management.registry import transaction
+from apps.management.settings import BUILD_FIELDS, settings_values
 from packages.compiler.build import _scope
 from packages.compiler.embedding import BUILD_BATCH_SIZE
 from packages.compiler.ingest import SIGNATURE, digest
@@ -39,28 +39,48 @@ class BuildPolicy:
                 "Bağımsız Doğrulama": self.verification, "Embedding": EMBEDDING}
 
     @classmethod
-    def environment(cls):
-        total = os.getenv("CORTEX_BUILD_MODEL_MAX_NANO_USD")
-        attempts = os.getenv("CORTEX_BUILD_MODEL_MAX_ATTEMPTS")
-        revision = os.getenv("CORTEX_BUILD_MODEL_REVISION")
-        encoding = os.getenv("CORTEX_BUILD_EMBEDDING_ENCODING", "float")
-        if total is None and attempts is None and revision is None:
+    def from_settings(cls, settings):
+        total, attempts, revision = (settings.get(key) for key in ("maximum_nano_usd", "maximum_requests", "revision"))
+        if not any(value is not None for value in (total, attempts, revision)):
             return None
+        total, attempts = str(total or ""), str(attempts or "")
+        encoding = settings.get("encoding") or "float"
         if (not total or not attempts or not revision or encoding not in {"float", "base64"}
             or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", revision)
             or not re.fullmatch(r"[0-9]{1,10}", total) or not re.fullmatch(r"[0-9]{1,5}", attempts)
             or not 1 <= int(total) <= 1_000_000_000 or not 5 <= int(attempts) <= 20_000):
             raise ModelFault("BUILD_MODEL_POLICY_INVALID")
-        discovery = os.getenv("CORTEX_BUILD_DISCOVERY_MODEL", DEEPSEEK)
-        specialist = os.getenv("CORTEX_BUILD_SPECIALIST_MODEL", QWEN)
-        synthesis = os.getenv("CORTEX_BUILD_SYNTHESIS_MODEL", DEEPSEEK)
-        verification = os.getenv("CORTEX_BUILD_VERIFICATION_MODEL", QWEN)
+        discovery = settings["discovery"] if settings.get("discovery") is not None else DEEPSEEK
+        specialist = settings["specialist"] if settings.get("specialist") is not None else QWEN
+        synthesis = settings["synthesis"] if settings.get("synthesis") is not None else DEEPSEEK
+        verification = settings["verification"] if settings.get("verification") is not None else QWEN
         if synthesis == verification or EMBEDDING in {discovery, specialist, synthesis, verification}:
             raise ModelFault("BUILD_MODEL_ROLES_INVALID")
         for alias in {discovery, specialist, synthesis, verification}:
             model_price(alias)
         return cls(Budget(8192, 1536, int(total), int(attempts)), revision, encoding,
                    discovery, specialist, synthesis, verification)
+
+    @classmethod
+    def environment(cls):
+        try:
+            values = settings_values(BUILD_FIELDS.values())
+        except (ValueError, OSError):
+            raise ModelFault("BUILD_MODEL_POLICY_INVALID") from None
+        return cls.from_settings({field: values[name] for field, name in BUILD_FIELDS.items()})
+
+    def as_settings(self):
+        return {"maximum_nano_usd": self.budget.nano_usd, "maximum_requests": self.budget.attempts,
+                "revision": self.revision, "encoding": self.encoding, "discovery": self.discovery,
+                "specialist": self.specialist, "synthesis": self.synthesis, "verification": self.verification}
+
+    @classmethod
+    def configuration_fingerprint(cls):
+        try:
+            policy = cls.environment()
+        except (ModelFault, ValueError, OSError):
+            return "invalid-build-model-policy"
+        return identity(policy.as_settings()) if policy else None
 
 
 class BuildModels:

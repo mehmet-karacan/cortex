@@ -2,7 +2,7 @@ from contextlib import closing
 from uuid import uuid4
 
 from apps.management.publication import activate
-from apps.management.registry import now, transaction, verify_project
+from apps.management.registry import now, require_complete_sources, transaction, verify_project
 from packages.compiler.model import identity
 from packages.knowledge.current import CurrentPackage, IDENTIFIER, read_bounded, read_pointer
 
@@ -28,6 +28,7 @@ class Deployment:
             target = self.targets.get(project)
             if target is None or target[1] != release or artifact["status"] != "APPROVED":
                 raise ValueError("APPROVAL_OR_RELEASE_MISSING")
+            require_complete_sources(database, artifact)
             root = target[0]
             deployment = str(uuid4())
             stamp = now()
@@ -48,11 +49,13 @@ class Deployment:
                         raise ValueError("RECEIPT_MISMATCH")
                 pointer = existing
             else:
-                pointer = activate(
-                    root, self.workspace / "packages" / package, project=project, environment=self.environment,
-                    release_id=release, expected_previous=body["expected_active_package_id"], receipt_bytes=receipt,
-                    key=self.receipt_key, expected_hash=artifact["manifest_sha256"],
-                )
+                with transaction(self.path) as database:
+                    require_complete_sources(database, artifact)
+                    pointer = activate(
+                        root, self.workspace / "packages" / package, project=project, environment=self.environment,
+                        release_id=release, expected_previous=body["expected_active_package_id"], receipt_bytes=receipt,
+                        key=self.receipt_key, expected_hash=artifact["manifest_sha256"],
+                    )
             observed, connection = current()
             connection.close()
             if observed["package_id"] != package:

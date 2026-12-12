@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from threading import Event, Thread
@@ -7,9 +8,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from apps.management.api import Principal, create_app
+from apps.management.deployment import Deployment
 from apps.management.pipeline import poll_sources, worker_build
 from apps.management.models import LiteLLM
 from apps.management.queue import Queue
@@ -20,7 +23,8 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
 
 
-ORIGIN = "http://127.0.0.1:8765"
+BROWSER_PORT = int(os.environ.get("CORTEX_UI_TEST_PORT", "8765"))
+ORIGIN = f"http://127.0.0.1:{BROWSER_PORT}"
 SCOPES = frozenset({
     "project:read", "project:manage", "source:read", "source:manage", "job:read", "job:create",
     "job:cancel", "usage:read", "package:read", "catalog:read", "catalog:source.read",
@@ -35,21 +39,21 @@ def fixture(path, root, *, assets=None):
         if token == "local-test-gpu":
             return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu"}))
         if token == "local-test-both":
-            return Principal("sentetik-kullanıcı", SCOPES, frozenset({"gpu", "sky", "sandbox"}))
+            return Principal("sentetik-kullanıcı", SCOPES | {"settings:manage"}, frozenset({"gpu", "sky", "sandbox"}))
         if token == "local-test-aggregate-restricted":
             return Principal("sentetik-kullanıcı", SCOPES - {"catalog:source.read"}, frozenset({"gpu"}))
         return None
     return create_app(path, root, auth, origin=ORIGIN, assets=assets), gpu, sky
 
 
-def upload_source(client, gpu, ddl=b"CREATE TABLE GPU.DEMO (ID NUMBER);"):
+def upload_source(client, gpu, ddl=b"CREATE TABLE GPU.DEMO (ID NUMBER);", *, filename="ddl.sql"):
     headers = {"origin": ORIGIN, "authorization": "Bearer local-test-gpu"}
     imported = client.post("/api/v1/imports", data={"project_id": gpu, "kind": "ddl_export"}, files={
-        "file": ("ddl.sql", ddl, "text/plain")
+        "file": (filename, ddl, "text/plain")
     }, headers=headers)
     assert imported.status_code == 202, imported.text
     created = client.post("/api/v1/sources", json={
-        "project_id": gpu, "source_key": "yerel-ddl", "component_id": "db", "kind": "ddl_export",
+        "project_id": gpu, "source_key": Path(filename).stem, "component_id": "db", "kind": "ddl_export",
         "subpath": ".", "auto_build": False, "required_for_publish": True,
         "input_handle": imported.json()["input_handle"],
     }, headers=headers)
@@ -93,6 +97,10 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(rows[3]["file_count"], 1)
         self.assertNotIn("ddl.sql", event.text)
         self.assertEqual(self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=self.headers).json()["items"], [])
+        for suffix in ("", "/model-calls"):
+            cross_project = self.client.get(f"/api/v1/jobs/{job}{suffix}", params={"project_id": self.sky},
+                                            headers={"authorization": "Bearer local-test-both"})
+            self.assertEqual(cross_project.status_code, 403)
         packages = self.client.get("/api/v1/packages", params={"project_id": self.gpu}, headers=self.headers).json()
         package = packages["items"][0]
         m = read_manifest(self.root / "packages" / package["package_id"] / "manifest.json")
@@ -104,16 +112,31 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(sum(row["count"] for row in summary["kinds"]), 2)
         self.assertEqual([(row["kind"], row["count"]) for row in summary["links"]], [("contains", 1)])
         self.assertEqual((summary["sources"][0]["inspected_count"], summary["sources"][0]["parsed_files"]), (1, 1))
+        self.assertGreater(summary["readiness"]["visible_chunks"], 0)
+        self.assertIsNone(summary["readiness"]["candidate_summaries"])
+        self.assertIsNone(summary["readiness"]["vector_chunks"])
         self.assertEqual(self.client.get(overview_route, params={"project_id": self.sky}, headers=self.headers).status_code, 403)
-        restricted = self.client.get(overview_route, params={"project_id": self.gpu},
-                                     headers={"authorization": "Bearer local-test-aggregate-restricted"}).json()
+        restricted_headers = {"authorization": "Bearer local-test-aggregate-restricted"}
+        restricted = self.client.get(overview_route, params={"project_id": self.gpu}, headers=restricted_headers).json()
         self.assertEqual((restricted["sources"], restricted["kinds"], restricted["links"]), ([], [], []))
+        self.assertEqual(restricted["readiness"], dict(candidate_summaries=None, vector_chunks=None, visible_chunks=0))
         rows = self.client.get("/api/v1/catalog", params={"project_id": self.gpu, "component": "db", "kind": "table"},
                                headers=self.headers).json()["items"]
         self.assertEqual([row["qualified_name"] for row in rows], ["GPU.DEMO"])
-        links = self.client.get("/api/v1/catalog/relations", params={"project_id": self.gpu, "entity_id": rows[0]["entity_id"]},
-                                headers=self.headers).json()["items"]
-        self.assertEqual([(link["origin"], link["target"]) for link in links], [("GPU.DEMO", "GPU.DEMO.ID")])
+        relation_route = "/api/v1/catalog/relations"
+        relation_params = {"project_id": self.gpu, "entity_id": rows[0]["entity_id"]}
+        graph = self.client.get(relation_route, params=relation_params, headers=self.headers).json()
+        self.assertEqual([(link["origin"], link["target"]) for link in graph["items"]], [("GPU.DEMO", "GPU.DEMO.ID")])
+        edge = graph["items"][0]
+        self.assertEqual(edge["origin_id"], rows[0]["entity_id"])
+        self.assertEqual({node["id"]: node["kind"] for node in graph["nodes"]},
+                         {edge["origin_id"]: "table", edge["target_id"]: "column"})
+        evidence = self.client.get("/api/v1/catalog/evidence", params={
+            "project_id": self.gpu, "ids": ",".join(edge["evidence_ids"]),
+        }, headers=self.headers).json()["items"]
+        self.assertEqual([(proof["relative_path"], proof["line_start"]) for proof in evidence], [("ddl.sql", 1)])
+        hidden_graph = self.client.get(relation_route, params=relation_params, headers=restricted_headers).json()
+        self.assertEqual((hidden_graph["items"], hidden_graph["nodes"]), ([], []))
 
     def test_permission_and_if_match(self):
         self.assertEqual(self.client.get("/api/v1/projects").status_code, 401)
@@ -124,6 +147,34 @@ class ManagementTests(unittest.TestCase):
         response = self.client.put("/api/v1/projects/" + self.gpu, json={"code": "gpu", "display_name": "Yeni Ad"},
                                    headers=self.headers | {"If-Match": "1", "Origin": "https://another.test"})
         self.assertEqual(response.status_code, 403)
+
+    def test_publication_rechecks_scope_after_receipt_lookup(self):
+        source = upload_source(self.client, self.gpu)
+        response = self.client.post("/api/v1/jobs", headers=self.headers, json={
+            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "full",
+        })
+        self.assertEqual(response.status_code, 202)
+        queue = Queue(self.db)
+        run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
+        with transaction(self.db) as db:
+            package = db.execute("SELECT package_id FROM build_artifact").fetchone()[0]
+            db.execute("UPDATE build_artifact SET status='APPROVED' WHERE package_id=?", (package,))
+        target = self.root / "synthetic-deployment"
+        deployment = Deployment(self.db, self.root, environment="local-test", receipt_key=None,
+                                targets={"gpu": (target, "synthetic-app")})
+
+        def receipt(*_):
+            upload_source(self.client, self.gpu, b"CREATE TABLE GPU.NEW_SCOPE (ID NUMBER);", filename="new-scope.sql")
+            return b'{"fixture":true}'
+
+        principal = Principal("fixture", frozenset({"package:publish"}), frozenset({"gpu"}))
+        body = dict(package_id=package, environment_key="local-test", application_release_id="synthetic-app",
+                    deployment_manifest_handle="synthetic-receipt", expected_active_package_id=None)
+        with (patch("apps.management.deployment.read_bounded", side_effect=receipt),
+              patch("apps.management.deployment.activate") as activate):
+            with self.assertRaisesRegex(ValueError, "DEPLOYMENT_FAILED"):
+                deployment.publish(principal, body)
+            activate.assert_not_called()
 
     def test_normal_derle_uses_one_profile_and_persists_budgeted_work(self):
         from packages.contracts import parse_json
@@ -168,6 +219,9 @@ class ManagementTests(unittest.TestCase):
             self.assertEqual(database.execute("SELECT count(*) FROM chunk_vector").fetchone()[0], 62)
             self.assertEqual(database.execute("SELECT count(*) FROM chunk WHERE verification_status='CANDIDATE'").fetchone()[0], 1)
         self.assertTrue(manifest["provenance"]["model_profile"]["embedding"]["enabled"])
+        overview = self.client.get("/api/v1/catalog/overview", headers=self.headers,
+                                   params={"project_id": self.gpu, "job_id": job}).json()
+        self.assertEqual(overview["readiness"], dict(candidate_summaries=1, vector_chunks=62, visible_chunks=62))
         cached = self.client.post("/api/v1/jobs", headers=self.headers, json={
             "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
         }).json()["id"]
@@ -306,16 +360,85 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(packages["items"], [])
 
 
+def seed_real_browser(client, projects, project_root, odi_path, queue, workspace):
+    from tests.revision_pilot import SOURCES, archive_checkout
+
+    headers = {"Origin": ORIGIN, "Authorization": "Bearer local-test-both"}
+    for code, project in projects.items():
+        source_ids = []
+
+        def add(kind, component, archive, name):
+            imported = client.post("/api/v1/imports", headers=headers, data={"project_id": project, "kind": kind},
+                                   files={"file": (name, archive)})
+            if imported.status_code != 202:
+                raise ValueError("BROWSER_PROJECT_IMPORT_FAILED")
+            created = client.post("/api/v1/sources", headers=headers, json={
+                "project_id": project, "component_id": component, "kind": kind, "subpath": ".",
+                "input_handle": imported.json()["input_handle"], "auto_build": False, "required_for_publish": True,
+            })
+            if created.status_code != 201:
+                raise ValueError("BROWSER_PROJECT_SOURCE_FAILED")
+            source_ids.append(created.json()["id"])
+
+        for repo, component, kind, paths, suffixes in SOURCES[code]:
+            archive, _ = archive_checkout(project_root / repo, paths, suffixes)
+            with archive:
+                add(kind, component, archive, component + ".zip")
+        if code == "gpu" and odi_path:
+            with odi_path.open("rb") as archive:
+                add("odi_export", "odi", archive, "odi.xml")
+        job = client.post("/api/v1/jobs", headers=headers,
+                          json={"project_id": project, "source_ids": source_ids, "build_mode": "full"})
+        if job.status_code != 202:
+            raise ValueError("BROWSER_PROJECT_JOB_FAILED")
+        with patch("apps.management.pipeline.BuildPolicy.environment", return_value=None):
+            run_once(queue, "browser-seed", lambda lease, stop: worker_build(queue, workspace, lease, stop))
+        ready = client.get(f"/api/v1/jobs/{job.json()['id']}", headers=headers)
+        if ready.status_code != 200 or ready.json()["status"] != "SUCCEEDED":
+            raise ValueError("BROWSER_PROJECT_PACKAGE_FAILED")
+
+
 if __name__ == "__main__":
     import uvicorn
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as source_root:
         root = Path(directory)
         db = root / "management.sqlite"
+        isolated_secrets = root / "profile"
+        isolated_secrets.mkdir()
+        if not os.getenv("CORTEX_UI_USE_EXISTING_GATEWAY"):
+            os.environ["LOCALAPPDATA"] = str(isolated_secrets)
+            os.environ["XDG_CONFIG_HOME"] = str(isolated_secrets)
+            for variable in tuple(os.environ):
+                if variable.startswith(("LITELLM_", "BITBUCKET_", "CORTEX_BUILD_")):
+                    os.environ.pop(variable)
+            os.environ["PI_LITELLM_ALLOWED_ORIGIN"] = "https://gateway.example.test"
+            os.environ["PI_GIT_ALLOWED_ORIGIN"] = "https://bitbucket.example.test"
+        local_folder = Path(source_root) / "folder-source"
+        local_folder.mkdir()
+        (local_folder / "sample.sql").write_text("CREATE TABLE GPU.FOLDER_SOURCE(ID NUMBER);", encoding="utf-8")
+        os.environ["CORTEX_LOCAL_SOURCE_ROOTS_GPU"] = source_root
         create_database(db, "management")
-        application, gpu, _sky = fixture(db, root, assets=Path("ui/dist"))
-        with TestClient(application) as local:
-            upload_source(local, gpu)
+        application, gpu, sky = fixture(db, root, assets=Path("ui/dist"))
         queue, stop = Queue(db), Event()
+        with TestClient(application) as local:
+            if project_root := os.getenv("CORTEX_UI_REAL_PROJECTS"):
+                odi_path = os.getenv("CORTEX_UI_REAL_ODI")
+                seed_real_browser(local, {"gpu": gpu, "sky": sky}, Path(project_root), Path(odi_path) if odi_path else None,
+                                  queue, root)
+                if source := os.getenv("CORTEX_UI_REAL_SMALL_SQL"):
+                    import subprocess
+                    repo, revision, member = source.split("|", 2)
+                    content = subprocess.check_output(["git", "-C", repo, "show", f"{revision}:{member}"])
+                    (local_folder / "sample.sql").write_bytes(content)
+            else:
+                upload_source(local, gpu)
+
+        @application.get("/__browser_test__/folder")
+        def browser_test_folder(request: Request):
+            if request.headers.get("authorization") != "Bearer local-test-both":
+                return {}
+            return {"path": str(local_folder)}
+        application.router.routes.insert(0, application.router.routes.pop())
 
         def worker():
             while not stop.wait(0.25):
@@ -324,7 +447,7 @@ if __name__ == "__main__":
         thread = Thread(target=worker, daemon=True)
         thread.start()
         try:
-            uvicorn.run(application, host="127.0.0.1", port=8765, access_log=False, proxy_headers=False)
+            uvicorn.run(application, host="127.0.0.1", port=BROWSER_PORT, access_log=False, proxy_headers=False)
         finally:
             stop.set()
             thread.join()

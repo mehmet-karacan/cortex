@@ -4,17 +4,20 @@ import { resolve } from 'node:path'
 
 const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 const isolated = resolve('..', '.cortex-management', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+const python = process.env.CORTEX_TEST_PYTHON || (existsSync(isolated) ? isolated : 'python')
+const baseURL = 'http://127.0.0.1:' + (process.env.CORTEX_UI_TEST_PORT || '8765')
 export default defineConfig({
   testDir: './tests',
   use: {
-    baseURL: 'http://127.0.0.1:8765',
+    baseURL,
     launchOptions: existsSync(edge) ? { executablePath: edge } : undefined,
     extraHTTPHeaders: { Authorization: 'Bearer local-test-both' },
   },
   webServer: {
-    command: (existsSync(isolated) ? '"' + isolated + '"' : 'python') + ' -m tests.test_t13',
+    command: '"' + python + '" -m tests.test_t13',
     cwd: '..',
-    url: 'http://127.0.0.1:8765',
+    url: baseURL,
     reuseExistingServer: false,
+    timeout: 240_000,
   },
 })

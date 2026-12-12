@@ -7,7 +7,7 @@ from shutil import copyfile
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import uuid4
 
-from apps.management.registry import now, transaction, verify_project
+from apps.management.registry import now, require_complete_sources, transaction, verify_project
 from packages.compiler.build import validate_content
 from packages.compiler.model import canonical
 from packages.contracts import ROOT, manifest_validator
@@ -88,6 +88,7 @@ def approve(db_path, candidate_root, package, subject, project_scopes, permissio
         raise ValueError("PACKAGE_COVERAGE_BLOCKED")
     timestamp = now()
     with transaction(db_path) as db:
+        require_complete_sources(db, record)
         change = db.execute(
             "UPDATE build_artifact SET status='APPROVED',approved_by=?,approved_at=? "
             "WHERE id=? AND status='VALIDATED' AND manifest_sha256=?", (subject, timestamp, record["id"], record["manifest_sha256"]),

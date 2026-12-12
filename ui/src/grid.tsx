@@ -1,5 +1,6 @@
 import { Button, Empty, Modal, Table } from 'antd'
 import type { TableColumnsType } from 'antd'
+import type { Key } from 'react'
 import { useMemo, useState } from 'react'
 import { Semantic, fields, jobStages, sourceKinds, statuses } from './semantic'
 
@@ -41,6 +42,7 @@ type Props = {
   rows: Row[]
   keys: string[]
   detailKeys?: string[]
+  detailWidth?: number
   loading?: boolean
   emptyText?: string
   label?: string
@@ -48,16 +50,23 @@ type Props = {
   onOpen?: (row: Row) => void
   onClose?: () => void
   detailContent?: (row: Row) => React.ReactNode
+  rowAction?: (row: Row) => React.ReactNode
+  selectedKeys?: Key[]
+  onSelectionChange?: (keys: Key[]) => void
 }
 
-export function DataGrid({ rows, keys, detailKeys = keys, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose, detailContent }: Props) {
+export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose,
+  detailContent, rowAction, selectedKeys, onSelectionChange }: Props) {
   const [detail, setDetail] = useState<Row | null>(null)
   const close = () => { setDetail(null); onClose?.() }
   const show = (row: Row) => { setDetail(row); onOpen?.(row) }
   const rowKey = (row: Row) => String(row.id ?? row.entity_id ?? row.model_alias)
   const columns: TableColumnsType<Row> = useMemo(() => [
-    { key: 'actions', title: <Semantic field="view" />, align: 'center', fixed: 'left', width: 116,
-      render: (_, row) => <Button type="text" onClick={() => show(row)}><Semantic field="view" /></Button> },
+    { key: 'actions', title: <Semantic field={rowAction ? 'actions' : 'view'} />, align: 'center',
+      fixed: rowAction ? undefined : 'left', width: rowAction ? 202 : 116,
+      render: (_, row) => <div className="grid-row-actions">
+        <Button type="text" onClick={() => show(row)}><Semantic field="view" /></Button>{rowAction?.(row)}
+      </div> },
     ...keys.map(key => ({
       key, dataIndex: key, title: <Semantic field={key} />, align: fields[key]?.align ?? 'left' as const,
       width: key === 'id' ? 174 : fields[key]?.align === 'right' ? 145 : 180,
@@ -68,14 +77,19 @@ export function DataGrid({ rows, keys, detailKeys = keys, loading, emptyText, la
     })),
   // The row handler keeps the selected record within the current grid.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [keys, onOpen])
+  ], [keys, onOpen, rowAction])
   return <section className="grid-panel" aria-label={label}>
     <div className="grid-bar"><strong>Kayıtlar</strong></div>
     <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
+      rowSelection={onSelectionChange ? { selectedRowKeys: selectedKeys, onChange: onSelectionChange, preserveSelectedRowKeys: true,
+        getCheckboxProps: row => ({ 'aria-label': String(row.source_name ?? row.display_name ?? 'Kaydı Seç') }),
+        getTitleCheckboxProps: () => ({ 'aria-label': 'Sayfadaki Kaynakları Seç' }) } : undefined}
       scroll={{ x: 'max-content' }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
       locale={{ emptyText: <Empty description={emptyText ?? 'Kayıt bulunamadı'} /> }}
     />
-    <Modal title="Kayıt Ayrıntısı" open={detail !== null} footer={null} onCancel={close} destroyOnHidden>
+    <Modal title="Kayıt Ayrıntısı" open={detail !== null} footer={null} onCancel={close} destroyOnHidden width={detailWidth}
+      styles={detailWidth ? { wrapper: { paddingBlock: 'min(4vh, 40px)' }, body: { maxHeight: '76dvh', overflowY: 'auto' } } : undefined}
+      style={detailWidth ? { top: 0 } : undefined}>
       {detail && <>
         <RecordFields record={detail} keys={detailKeys} />
         {detailContent?.(detail)}

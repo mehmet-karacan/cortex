@@ -133,10 +133,11 @@ class Catalog:
             ORDER BY e.id
         """, self.parameters)
 
-    def relation_evidence(self, relation):
+    def relation_evidence(self, relation, limit=30):
         return self._all(f"""SELECT l.evidence_id FROM relation_evidence l JOIN evidence e ON e.id=l.evidence_id
-                             WHERE l.relation_id=:identifier AND e.visibility_scope IN {ACL}
-                             ORDER BY l.evidence_id LIMIT 30""", identifier=relation)
+                             JOIN source_file f ON f.id=e.source_file_id
+                             WHERE l.relation_id=:identifier AND e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+                             ORDER BY l.evidence_id LIMIT :limit""", identifier=relation, limit=limit)
 
     def evidence(self, identifiers):
         return self._all(f"""
@@ -159,7 +160,9 @@ class Catalog:
         reached, cutoff = 0, False
         sql = f"""
             SELECT r.* FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
+            JOIN source_file fa ON fa.id=a.source_file_id JOIN source_file fb ON fb.id=b.source_file_id
             WHERE r.visibility_scope IN {ACL} AND a.visibility_scope IN {ACL} AND b.visibility_scope IN {ACL}
+            AND fa.visibility_scope IN {ACL} AND fb.visibility_scope IN {ACL}
             AND r.verification_status IN (SELECT value FROM json_each(:statuses))
             AND (:kinds IS NULL OR r.kind IN (SELECT value FROM json_each(:kinds))) AND
             ((:direction!='incoming' AND r.from_entity_id IN (SELECT value FROM json_each(:frontier))) OR
@@ -244,6 +247,18 @@ class Catalog:
         return dict(sources=list(map(dict, sources)), kinds=list(map(dict, kinds)),
                     technologies=list(map(dict, technologies)), declared_technologies=list(map(dict, declarations)),
                     links=list(map(dict, links)))
+
+    def inventory_readiness(self):
+        row = self._all(f"""
+            SELECT count(*) AS visible_chunks,
+                   sum(CASE WHEN c.verification_status='CANDIDATE' AND c.title='Aday açıklama' THEN 1 ELSE 0 END) AS candidate_summaries,
+                   sum(CASE WHEN EXISTS(SELECT 1 FROM chunk_vector v WHERE v.chunk_id=c.id) THEN 1 ELSE 0 END) AS vector_chunks
+            FROM chunk c LEFT JOIN entity e ON c.entity_id=e.id LEFT JOIN source_file f ON e.source_file_id=f.id
+            WHERE c.visibility_scope IN {ACL} AND
+                  (c.entity_id IS NULL OR (e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}))
+        """)[0]
+        return dict(candidate_summaries=row["candidate_summaries"] or None,
+                    vector_chunks=row["vector_chunks"] or None, visible_chunks=row["visible_chunks"])
 
     def browse(self, components=None, kinds=None, limit=30):
         return self._all(f"""

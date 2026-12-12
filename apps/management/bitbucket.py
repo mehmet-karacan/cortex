@@ -2,11 +2,13 @@
 import logging
 import re
 import ssl
-from urllib.parse import urlsplit
+import time
+from urllib.parse import quote, urlsplit
 
 import httpx
 
 from apps.management.registry import CREDENTIAL, REPO
+from packages.compiler.ingest import relative_path
 from packages.contracts import parse_json
 
 
@@ -19,7 +21,11 @@ for logger_name in ("httpx", "httpcore"):
 def https_origin(value, allow_context=False):
     if re.search(r"[\x00-\x20\x7f\\]", value):
         raise ValueError("ORIGIN_REJECTED")
-    parts = urlsplit(value)
+    try:
+        parts = urlsplit(value)
+        url = httpx.URL(value)
+    except (ValueError, httpx.InvalidURL):
+        raise ValueError("ORIGIN_REJECTED") from None
     path = parts.path.rstrip("/")
     if (
         parts.scheme != "https" or not parts.hostname or parts.username is not None
@@ -27,8 +33,19 @@ def https_origin(value, allow_context=False):
         or (path and (not allow_context or not CONTEXT.fullmatch(path)))
     ):
         raise ValueError("ORIGIN_REJECTED")
-    url = httpx.URL(value)
     return url.scheme, url.host, url.port or 443
+
+
+def branch_ref(name):
+    return "refs/heads/" + name.removeprefix("refs/heads/") if name else None
+
+
+def certificate_error(error):
+    while error is not None:
+        if isinstance(error, ssl.SSLError):
+            return True
+        error = error.__cause__
+    return False
 
 
 class Bitbucket:
@@ -65,12 +82,19 @@ class Bitbucket:
         return f"{self._prefix}/{project}/repos/{slug}"
 
     def _read(self, url, parameters, limit, destination=None):
+        deadline = time.monotonic() + 20
         try:
             with self._client.stream("GET", url, params=parameters) as response:
+                failures = {401: "BITBUCKET_AUTH_FAILED", 403: "BITBUCKET_AUTH_FAILED",
+                            404: "BITBUCKET_NOT_FOUND", 429: "BITBUCKET_RATE_LIMIT"}
+                if response.status_code in failures:
+                    raise ValueError(failures[response.status_code])
                 if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":
                     raise ValueError("BITBUCKET_READ_REJECTED")
                 data, received = bytearray(), 0
                 for block in response.iter_bytes(65536):
+                    if time.monotonic() > deadline:
+                        raise ValueError("BITBUCKET_TRANSPORT_FAILED")
                     received += len(block)
                     if received > limit:
                         raise ValueError("BITBUCKET_RESPONSE_TOO_LARGE")
@@ -79,14 +103,22 @@ class Bitbucket:
                     else:
                         destination.write(block)
                 return bytes(data)
-        except httpx.HTTPError:
-            raise ValueError("BITBUCKET_TRANSPORT_FAILED") from None
+        except httpx.HTTPError as error:
+            raise ValueError("BITBUCKET_TLS_FAILED" if certificate_error(error)
+                             else "BITBUCKET_TRANSPORT_FAILED") from None
+
+    def check_connection(self):
+        body = parse_json(self._read(self._prefix, {"limit": 1}, 65536))
+        if not isinstance(body, dict) or not isinstance(body.get("values"), list) or len(body["values"]) > 1:
+            raise ValueError("BITBUCKET_RESPONSE_INVALID")
+        if not body["values"] or not isinstance(body["values"][0], dict) or not body["values"][0].get("key"):
+            raise ValueError("BITBUCKET_NO_PROJECT_ACCESS")
 
     def pin(self, repository, branch=None):
         url = self._repository(repository)
         try:
             if branch is None:
-                branch = parse_json(self._read(f"{url}/default-branch", {}, 65536))["id"]
+                branch = "refs/heads/" + self.default_branch(repository)
             if not isinstance(branch, str) or not 1 <= len(branch) <= 256:
                 raise ValueError("REF_INVALID")
             body = parse_json(self._read(f"{url}/commits", {"until": branch, "limit": 1}, 262144))
@@ -96,6 +128,28 @@ class Bitbucket:
             return revision
         except (TypeError, KeyError, IndexError):
             raise ValueError("BITBUCKET_REF_UNRESOLVED") from None
+
+    def default_branch(self, repository):
+        resource = self._repository(repository)
+        result = parse_json(self._read(f"{resource}/default-branch", {}, 65536))
+        value = result.get("id") if isinstance(result, dict) else None
+        if not isinstance(value, str) or not value.startswith("refs/heads/") or not 12 <= len(value) <= 256:
+            raise ValueError("BITBUCKET_REF_UNRESOLVED")
+        return value.removeprefix("refs/heads/")
+
+    def check_directory(self, repository, revision, path):
+        if not REVISION.fullmatch(revision):
+            raise ValueError("REF_NOT_PINNED")
+        resource = self._repository(repository)
+        directory = quote(relative_path(path), safe="/")
+        try:
+            result = parse_json(self._read(f"{resource}/browse/{directory}", {"at": revision, "type": "true"}, 65536))
+        except ValueError as error:
+            if str(error) == "BITBUCKET_NOT_FOUND":
+                raise ValueError("BITBUCKET_PATH_NOT_FOUND") from None
+            raise
+        if not isinstance(result, dict) or result.get("type") != "DIRECTORY":
+            raise ValueError("BITBUCKET_PATH_NOT_FOUND")
 
     def archive(self, repository, revision, destination, maximum_bytes):
         if not REVISION.fullmatch(revision):

@@ -13,9 +13,9 @@ from uuid import uuid4
 
 import httpx
 
-from apps.management.bitbucket import https_origin
+from apps.management.bitbucket import certificate_error, https_origin
 from apps.management.registry import now, transaction
-from apps.management.settings import resolve
+from apps.management.settings import settings_values
 from packages.compiler.ingest import SIGNATURE
 from packages.contracts import parse_json
 
@@ -30,11 +30,12 @@ for logger_name in ("httpx", "httpcore"):
 
 
 class ModelFault(Exception):
-    def __init__(self, code, *, unknown=False, retryable=False, usage=None):
+    def __init__(self, code, *, unknown=False, retryable=False, usage=None, response_status=None):
         super().__init__(code)
         self.unknown = unknown
         self.retryable = retryable
         self.usage = usage
+        self.response_status = response_status
 
 
 @dataclass(frozen=True)
@@ -85,23 +86,13 @@ def model_price(alias):
     return tuple(definition[key] for key in ("input_nano_usd", "output_nano_usd", "cache_nano_usd"))
 
 
-def _optional(secret):
-    try:
-        return resolve(f"env:{secret}")
-    except ValueError as error:
-        if str(error) != "SECRET_UNAVAILABLE":
-            raise
-        return None
-
-
 def from_environment(profile, transport=None):
-    try:
-        allowed_origin = resolve("env:PI_LITELLM_ALLOWED_ORIGIN")
-    except ValueError:
-        raise ValueError("APPROVED_ORIGIN_MISSING") from None
+    base, origin, key, ca_file = names = ("LITELLM_BASE_URL", "PI_LITELLM_ALLOWED_ORIGIN", CODE[profile], "PI_CA_BUNDLE")
+    values = settings_values(names)
+    if not values[origin]:
+        raise ValueError("APPROVED_ORIGIN_MISSING")
     return LiteLLM(
-        base=resolve("env:LITELLM_BASE_URL"), origin=allowed_origin,
-        key=resolve(f"env:{CODE[profile]}"), ca_file=_optional("PI_CA_BUNDLE"), transport=transport,
+        base=values[base], origin=values[origin], key=values[key], ca_file=values[ca_file] or None, transport=transport,
     )
 
 
@@ -115,6 +106,8 @@ def environment_configured(profile):
 
 class LiteLLM:
     def __init__(self, *, base, origin, key, ca_file=None, transport=None):
+        if not base or not key or not key.isascii() or re.search(r"[\x00-\x20\x7f]", key):
+            raise ValueError("SECRET_UNAVAILABLE")
         if https_origin(base, allow_context=True) != https_origin(origin):
             raise ValueError("ORIGIN_REJECTED")
         self._base = base.rstrip("/")
@@ -135,15 +128,26 @@ class LiteLLM:
             raise ModelFault("MODEL_BLOCKED")
         model_price(alias)
         endpoint = "/embeddings" if operation == "embedding" else "/chat/completions"
+        return self._read("POST", endpoint, json=payload | {"model": alias})
+
+    def available_models(self):
+        data = self._read("GET", "/models").get("data")
+        if not isinstance(data, list) or any(not isinstance(item, dict) or not isinstance(item.get("id"), str)
+                                             for item in data):
+            raise ModelFault("MODEL_RESPONSE_INVALID")
+        return {item["id"] for item in data}
+
+    def _read(self, method, endpoint, **options):
         deadline = time.monotonic() + 30
         try:
-            with self._http.stream("POST", self._base + endpoint, json=payload | {"model": alias}) as reply:
+            with self._http.stream(method, self._base + endpoint, **options) as reply:
                 if reply.status_code in {401, 403}:
                     raise ModelFault("MODEL_ACCESS_REJECTED")
                 if reply.status_code == 429 or 500 <= reply.status_code <= 599:
-                    raise ModelFault("MODEL_TEMPORARY_FAILURE", unknown=reply.status_code >= 500, retryable=True)
+                    raise ModelFault("MODEL_TEMPORARY_FAILURE", unknown=reply.status_code >= 500, retryable=True,
+                                     response_status=reply.status_code)
                 if reply.status_code != 200:
-                    raise ModelFault("MODEL_REQUEST_REJECTED")
+                    raise ModelFault("MODEL_REQUEST_REJECTED", response_status=reply.status_code)
                 if reply.headers.get("content-encoding", "identity") != "identity":
                     raise ModelFault("MODEL_ENCODING_REJECTED", unknown=True)
                 body = bytearray()
@@ -153,7 +157,9 @@ class LiteLLM:
                     if len(body) + len(block) > 256 * 1024:
                         raise ModelFault("MODEL_RESPONSE_LIMIT", unknown=True)
                     body.extend(block)
-        except httpx.TransportError:
+        except httpx.TransportError as error:
+            if certificate_error(error):
+                raise ModelFault("MODEL_TLS_FAILED") from None
             raise ModelFault("MODEL_TRANSPORT_UNKNOWN", unknown=True, retryable=True) from None
         try:
             data = parse_json(body)

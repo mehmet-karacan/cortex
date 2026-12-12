@@ -11,21 +11,25 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
+from starlette.concurrency import run_in_threadpool
 
 from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, package_difference, read_catalog
 from apps.management.build_models import BuildPolicy
+from apps.management.connection_settings import register_connection_settings
 from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
+from apps.management.local_sources import check_folder
 from apps.management.models import DEEPSEEK, EMBEDDING, PRICE, QWEN, ModelFault, environment_configured, model_price, model_registry
 from apps.management.pipeline import load_bitbucket, queue_build, source_revision
 from apps.management.publication import approve
 from apps.management.queue import Queue
 from apps.management.registry import (
-    ACTIVE_SOURCE, CREDENTIAL, KEY, PROJECT_CODE, REPO, default_source_component, new_connection, new_git_source,
-    new_project, now, transaction,
+    ACTIVE_SOURCE, CREDENTIAL, KEY, PROJECT_CODE, SOURCE_KIND, SOURCE_NAME, default_source_component, new_connection,
+    new_git_source, new_project, now, source_scope, transaction,
     verify_project,
 )
+from apps.management.source_forms import branch_name, global_connection, preview, repository_reference
 from packages.compiler.ingest import relative_path
 from packages.contracts import read_contract, read_manifest
 
@@ -33,18 +37,36 @@ CONTRACT = read_contract("yonetim-api.openapi.json")
 SCHEMAS = CONTRACT["components"]["schemas"]
 AUDIT = "created_by,created_at,updated_by,updated_at"
 RECORDS = {
-    "sources": f"s.id,s.project_id,s.source_key,s.component_id,s.kind,s.connection_profile_id,s.repository_ref,"
+    "sources": f"s.id,s.project_id,s.source_key,s.component_id,{SOURCE_KIND} AS kind,s.connection_profile_id,s.repository_ref,"
                f"s.default_branch,s.subpath,s.input_handle,s.credential_ref,s.auto_build,s.required_for_publish,"
                f"s.resource_version,{','.join('s.' + field for field in AUDIT.split(','))},"
-               "COALESCE(s.repository_ref,json_extract(s.config_json,'$.filename'),s.source_key) AS source_name,"
+               f"{SOURCE_NAME} AS source_name,"
+               "json_extract(s.config_json,'$.display_name') AS display_name,"
+               "json_extract(s.config_json,'$.folder_path') AS folder_path,"
+               "(SELECT json_object('last_scan_status',j.status,'last_scan_at',j.updated_at) "
+               "FROM job j LEFT JOIN task t ON t.job_id=j.id AND t.task_key='acquire' "
+               "WHERE j.project_id=s.project_id AND (EXISTS(SELECT 1 FROM json_each(t.checkpoint_json,'$.sources') x "
+               "WHERE json_extract(x.value,'$.id')=s.id) OR "
+               "EXISTS(SELECT 1 FROM source_snapshot_item r WHERE r.source_snapshot_id=j.source_snapshot_id "
+               "AND r.source_config_id=s.id)) ORDER BY j.created_at DESC,j.id DESC LIMIT 1) AS last_scan,"
                "(SELECT i.revision FROM source_snapshot_item i JOIN source_snapshot ss ON ss.id=i.source_snapshot_id "
                "WHERE i.source_config_id=s.id ORDER BY ss.created_at DESC LIMIT 1) AS last_observed_revision",
     "jobs": f"s.id,s.project_id,s.source_snapshot_id,s.status,s.stage,s.completed_units,s.total_units,s.error_code,"
             f"{','.join('s.' + field for field in AUDIT.split(','))},"
+            f"{source_scope('s')} AS source_scope,"
+            "COALESCE(NULLIF((SELECT json_group_array(json_extract(x.value,'$.name')) "
+            "FROM task t,json_each(t.checkpoint_json,'$.sources') x "
+            "WHERE t.job_id=s.id AND t.task_key='acquire' AND json_type(x.value,'$.name')='text'),'[]'),"
+            f"(SELECT json_group_array({SOURCE_NAME.replace('s.', 'sc.')}) FROM source_snapshot_item si "
+            "JOIN source_config sc ON sc.id=si.source_config_id AND sc.project_id=s.project_id "
+            "WHERE si.source_snapshot_id=s.source_snapshot_id)) AS source_names,"
+            "(SELECT a.package_id FROM build_artifact a WHERE a.job_id=s.id AND a.project_id=s.project_id "
+            "AND s.status='SUCCEEDED' AND a.status IN ('VALIDATED','APPROVED')) AS package_id,"
             "(SELECT max(id) FROM job_event e WHERE e.job_id=s.id) AS last_event_id",
     "connections": "s.id,s.project_id,s.label,s.server_profile,s.authentication,s.last_test_status,s.resource_version,"
                    f"{','.join('s.' + field for field in AUDIT.split(','))},1 AS configured",
-    "packages": "s.id,s.package_id,s.project_id,s.source_snapshot_id,s.manifest_sha256,s.status,s.created_at",
+    "packages": "s.id,s.package_id,s.project_id,s.source_snapshot_id,s.manifest_sha256,s.status,s.created_at,"
+                f"(SELECT {source_scope('j')} FROM job j WHERE j.id=s.job_id AND j.project_id=s.project_id) AS source_scope",
     "activations": "s.id,s.build_artifact_id,s.project_id,s.environment_key,s.application_release_id,s.status,"
                    f"{','.join('s.' + field for field in AUDIT.split(','))},s.runtime_receipt_sha256,"
                    "(SELECT a.package_id FROM build_artifact a WHERE a.id=s.build_artifact_id) AS package_id",
@@ -85,6 +107,11 @@ def as_row(row):
     for field in ("configured", "auto_build", "required_for_publish"):
         if field in value:
             value[field] = bool(value[field])
+    if "last_scan" in value:
+        scan = value.pop("last_scan")
+        value.update(json.loads(scan) if scan else {"last_scan_status": "IDLE", "last_scan_at": None})
+    if "source_names" in value:
+        value["source_names"] = json.loads(value["source_names"])
     return value
 
 
@@ -149,6 +176,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             value.update(production_status=manifest["source_snapshot"]["production_status"],
                          application_release_id=manifest["compatibility"]["application_release_id"],
                          activation_allowed=manifest["compatibility"]["activation_allowed"],
+                         blocking_issue_count=manifest["coverage"]["blocking_issue_count"],
                          blocking_issues=manifest["coverage"]["known_limitations"])
         return value
 
@@ -219,31 +247,43 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     async def add_source(request: Request):
         user, body = authorized(request, "source:manage"), await payload(request, "SourceInput")
         project, kind, timestamp = body["project_id"], body["kind"], now()
-        subpath = body["subpath"] if body["subpath"] == "." else relative_path(body["subpath"])
-        inferred = default_source_component(kind, body.get("repository_ref"), subpath)
+        with read_db() as db:
+            project_code = verify_project(db, project, user.projects)["code"]
+        subpath = body.get("subpath", ".")
+        subpath = relative_path(subpath) if subpath != "." else subpath
+        repository = repository_reference(body.get("repository_ref") or "") if kind == "git" else None
+        folder = await run_in_threadpool(check_folder, body["folder_path"], workspace, project_code) if kind == "local_folder" else None
+        inferred = default_source_component(kind, repository, subpath)
         component = body.get("component_id") or inferred
         source_key = body.get("source_key") or f"kaynak-{uuid4().hex}"
-        if body.get("credential_ref") or body.get("input_handle") and kind == "git":
+        if body.get("credential_ref") or body.get("input_handle") and kind in {"git", "local_folder"}:
             raise ValueError("SOURCE_INPUT_INVALID")
+        config = {"binding_namespace": body.get("binding_namespace"), "display_name": body.get("display_name")}
         with transaction(path) as db:
             verified = verify_project(db, project, user.projects)
             if verified["code"] != "gpu" and (component.casefold().startswith("partner") or inferred.startswith("partner")):
                 raise PermissionError("COMPONENT_PROJECT_MISMATCH")
             if kind == "git":
-                key = new_git_source(db, project, user.subject, user.projects, profile=body.get("connection_profile_id"),
-                                     key=source_key, component=component, repository=body.get("repository_ref") or "")
+                profile = body.get("connection_profile_id") or global_connection(db, project, user)
+                key = new_git_source(db, project, user.subject, user.projects, profile=profile,
+                                     key=source_key, component=component, repository=repository)
                 db.execute("UPDATE source_config SET default_branch=?,subpath=?,auto_build=?,required_for_publish=?,config_json=? "
-                           "WHERE id=?", (body.get("default_branch"), subpath, body["auto_build"],
-                                          body["required_for_publish"], json.dumps({"binding_namespace": body.get("binding_namespace")}), key))
+                           "WHERE id=?", (branch_name(body.get("default_branch")), subpath, body["auto_build"],
+                                          body["required_for_publish"], json.dumps(config), key))
             else:
-                if subpath != "." or body.get("connection_profile_id") or body.get("repository_ref"):
+                if subpath != "." or any(body.get(key) for key in ("connection_profile_id", "repository_ref", "default_branch")):
                     raise ValueError("SOURCE_INPUT_INVALID")
-                imported = db.execute(
-                    "SELECT * FROM import_receipt WHERE id=? AND project_id=? AND kind=? AND status='VALIDATED'",
-                    (body.get("input_handle"), project, kind),
-                ).fetchone()
-                if imported is None:
-                    raise PermissionError("IMPORT_PROJECT_MISMATCH")
+                if folder:
+                    config.update(folder_path=str(folder), filename=folder.name)
+                    kind, handle = "document", None
+                else:
+                    imported = db.execute(
+                        "SELECT id,relative_path FROM import_receipt WHERE id=? AND project_id=? AND kind=? AND status='VALIDATED'",
+                        (body.get("input_handle"), project, kind),
+                    ).fetchone()
+                    if imported is None:
+                        raise PermissionError("IMPORT_PROJECT_MISMATCH")
+                    config["filename"], handle = imported["relative_path"], imported["id"]
                 if not KEY.fullmatch(source_key) or not KEY.fullmatch(component):
                     raise ValueError("SOURCE_CONFIG_INVALID")
                 key = str(uuid4())
@@ -251,12 +291,23 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     "INSERT INTO source_config (id,project_id,source_key,kind,component_id,input_handle,config_json,"
                     "auto_build,required_for_publish,created_by,created_at,updated_by,updated_at) VALUES "
                     "(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (key, project, source_key, kind, component, imported["id"],
-                     json.dumps({"filename": imported["relative_path"], "binding_namespace": body.get("binding_namespace")}),
+                    (key, project, source_key, kind, component, handle, json.dumps(config),
                      body["auto_build"], body["required_for_publish"],
                      user.subject, timestamp, user.subject, timestamp),
                 )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (key,)).fetchone())
+
+    @app.post("/api/v1/sources/preview")
+    async def preview_source(request: Request):
+        user, body = authorized(request, "source:manage"), await payload(request, "SourcePreviewInput")
+        project, profile_id = body["project_id"], body.get("connection_profile_id")
+        with read_db() as db:
+            project_code = verify_project(db, project, user.projects)["code"]
+            profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
+                                 (profile_id, project)).fetchone() if profile_id else None
+            if profile_id and profile is None:
+                raise PermissionError("CONNECTION_PROJECT_MISMATCH")
+        return await run_in_threadpool(preview, body, workspace, profile, project_code)
 
     @app.post("/api/v1/imports", status_code=202)
     async def upload(request: Request):
@@ -284,49 +335,66 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     async def update_source(request: Request, source_id: str):
         user, body = authorized(request, "source:manage"), await payload(request, "SourceInput")
         project = body["project_id"]
+        if body["kind"] == "local_folder":
+            with read_db() as db:
+                project_code = verify_project(db, project, user.projects)["code"]
+            folder = await run_in_threadpool(check_folder, body["folder_path"], workspace, project_code)
+        else:
+            folder = None
         with transaction(path) as db:
             verified = verify_project(db, project, user.projects)
-            existing = db.execute(f"SELECT * FROM source_config s WHERE id=? AND project_id=? AND {ACTIVE_SOURCE}",
+            existing = db.execute(f"SELECT s.*,{SOURCE_KIND} AS effective_kind FROM source_config s "
+                                  f"WHERE id=? AND project_id=? AND {ACTIVE_SOURCE}",
                                   (source_id, project)).fetchone()
             if existing is None:
                 raise PermissionError("SOURCE_PROJECT_MISMATCH")
             if request.headers.get("if-match", "").strip('"') != str(existing["resource_version"]):
                 raise HTTPException(409, "VERSION_CONFLICT")
             component = body.get("component_id", existing["component_id"])
-            if (body["kind"] != existing["kind"] or body.get("source_key", existing["source_key"]) != existing["source_key"]
+            if (body["kind"] != existing["effective_kind"] or body.get("source_key", existing["source_key"]) != existing["source_key"]
                 or body.get("credential_ref")):
                 raise ValueError("SOURCE_INPUT_INVALID")
             if not KEY.fullmatch(component) or component.casefold().startswith("partner") and verified["code"] != "gpu":
                 raise ValueError("COMPONENT_PROJECT_MISMATCH")
-            subpath = body["subpath"] if body["subpath"] == "." else relative_path(body["subpath"])
-            namespace = body.get("binding_namespace", json.loads(existing["config_json"]).get("binding_namespace"))
+            subpath = body.get("subpath", ".")
+            subpath = relative_path(subpath) if subpath != "." else subpath
+            current_config = json.loads(existing["config_json"])
+            config = dict(binding_namespace=body.get("binding_namespace", current_config.get("binding_namespace")),
+                          display_name=body.get("display_name", current_config.get("display_name")))
+            branch = None
             if body["kind"] == "git":
-                profile = body.get("connection_profile_id")
-                repository = body.get("repository_ref") or ""
-                if not REPO.fullmatch(repository) or repository.split("/")[1] in {".", ".."}:
-                    raise ValueError("SOURCE_CONFIG_INVALID")
+                profile = body.get("connection_profile_id") or existing["connection_profile_id"]
+                repository = repository_reference(body.get("repository_ref") or "")
+                branch = branch_name(body.get("default_branch"))
                 connection = db.execute("SELECT 1 FROM connection_profile WHERE id=? AND project_id=?",
                                         (profile, project)).fetchone()
                 if not connection or body.get("input_handle"):
                     raise PermissionError("CONNECTION_PROJECT_MISMATCH")
                 if default_source_component("git", repository, subpath).startswith("partner") and verified["code"] != "gpu":
                     raise PermissionError("COMPONENT_PROJECT_MISMATCH")
-                handle, config = None, {"binding_namespace": namespace}
+                handle = None
             else:
                 profile, repository = None, None
                 handle = body.get("input_handle")
-                receipt = db.execute(
-                    "SELECT relative_path FROM import_receipt WHERE id=? AND project_id=? AND kind=? AND status='VALIDATED'",
-                    (handle, project, existing["kind"]),
-                ).fetchone()
-                if not receipt or subpath != ".":
-                    raise PermissionError("IMPORT_PROJECT_MISMATCH")
-                config = {"filename": receipt["relative_path"], "binding_namespace": namespace}
+                if subpath != "." or any(body.get(key) for key in ("connection_profile_id", "repository_ref", "default_branch")):
+                    raise ValueError("SOURCE_INPUT_INVALID")
+                if folder:
+                    if handle:
+                        raise ValueError("SOURCE_INPUT_INVALID")
+                    config.update(filename=folder.name, folder_path=str(folder))
+                else:
+                    receipt = db.execute(
+                        "SELECT relative_path FROM import_receipt WHERE id=? AND project_id=? AND kind=? AND status='VALIDATED'",
+                        (handle, project, existing["kind"]),
+                    ).fetchone()
+                    if not receipt:
+                        raise PermissionError("IMPORT_PROJECT_MISMATCH")
+                    config["filename"] = receipt["relative_path"]
             db.execute(
                 "UPDATE source_config SET component_id=?,connection_profile_id=?,input_handle=?,repository_ref=?,"
                 "default_branch=?,subpath=?,config_json=?,auto_build=?,required_for_publish=?,updated_by=?,updated_at=?,"
                 "resource_version=resource_version+1 WHERE id=?",
-                (component, profile, handle, repository, body.get("default_branch"), subpath, json.dumps(config),
+                (component, profile, handle, repository, branch, subpath, json.dumps(config),
                  body["auto_build"], body["required_for_publish"], user.subject, now(), source_id),
             )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (source_id,)).fetchone())
@@ -351,7 +419,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def check_source(request: Request, source_id: str, project_id: str):
         user = authorized(request, "source:manage")
         with read_db() as db:
-            verify_project(db, project_id, user.projects)
+            project_code = verify_project(db, project_id, user.projects)["code"]
             row = db.execute("SELECT s.*,r.content_sha256 AS upload_checksum FROM source_config s "
                              "LEFT JOIN import_receipt r ON s.input_handle=r.id AND r.project_id=s.project_id AND r.status='VALIDATED' "
                              f"WHERE s.id=? AND s.project_id=? AND {ACTIVE_SOURCE}", (source_id, project_id)).fetchone()
@@ -363,7 +431,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
                                  (row["connection_profile_id"], project_id)).fetchone() if row["kind"] == "git" else None
         try:
-            revision = source_revision(row, profile)
+            revision = source_revision(row, profile, workspace, project_code)
         except (ValueError, OSError):
             return {"status": "UNAVAILABLE"}
         return {"status": "NOT_BUILT" if previous is None else "UNCHANGED" if previous[0] == revision else "CHANGED"}
@@ -418,14 +486,16 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         except (ValueError, OSError):
             raise HTTPException(503, "CONNECTION_UNAVAILABLE") from None
 
-    def job_state(job_id, user):
+    def job_state(job_id, user, project_id=None):
         with read_db() as db:
-            queue._select(db, job_id, user.projects)
+            job = queue._select(db, job_id, user.projects)
+            if project_id is not None and job["project_id"] != project_id:
+                raise PermissionError("JOB_PROJECT_MISMATCH")
             return as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (job_id,)).fetchone())
 
     @app.get("/api/v1/jobs/{job_id}")
-    def job(request: Request, job_id: str):
-        return job_state(job_id, authorized(request, "job:read"))
+    def job(request: Request, job_id: str, project_id: str | None = None):
+        return job_state(job_id, authorized(request, "job:read"), project_id)
 
     @app.post("/api/v1/jobs", status_code=202)
     async def add_job(request: Request):
@@ -435,8 +505,15 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         request_key = request.headers.get("idempotency-key")
         if request_key and not KEY.fullmatch(request_key):
             raise HTTPException(422, "INPUT_INVALID")
-        key = queue_build(queue, body["project_id"], body["source_ids"], body["build_mode"], request_key,
-                          actor=user.subject, project_codes=user.projects)
+        try:
+            key = queue_build(queue, body["project_id"], body.get("source_ids"), body["build_mode"], request_key,
+                              actor=user.subject, project_codes=user.projects)
+        except ValueError as error:
+            if str(error) == "BUILD_SOURCE_LIMIT":
+                raise HTTPException(422, "BUILD_SOURCE_LIMIT") from None
+            if str(error) == "BUILD_IDEMPOTENCY_CONFLICT":
+                raise HTTPException(409, "BUILD_IDEMPOTENCY_CONFLICT") from None
+            raise
         with read_db() as db:
             return as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (key,)).fetchone())
 
@@ -477,12 +554,14 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         return job_events(queue, request, job_id, user.projects, reauthorize=lambda: authorized(request, "job:read"))
 
     @app.get("/api/v1/jobs/{job_id}/model-calls")
-    def model_calls(request: Request, job_id: str, limit: int = 25, cursor: int = 0):
+    def model_calls(request: Request, job_id: str, limit: int = 25, cursor: int = 0, project_id: str | None = None):
         user = authorized(request, "usage:read")
         if not 1 <= limit <= 100 or not 0 <= cursor <= 100000:
             raise HTTPException(400, "CURSOR_INVALID")
         with read_db() as db:
-            queue._select(db, job_id, user.projects)
+            job = queue._select(db, job_id, user.projects)
+            if project_id is not None and job["project_id"] != project_id:
+                raise PermissionError("JOB_PROJECT_MISMATCH")
             rows = db.execute(
                 "SELECT c.id,c.task_id,c.attempt_no,c.model_alias,c.operation,c.status,c.input_tokens,c.output_tokens,"
                 "'Yönetim' AS call_profile,t.kind AS task_role,"
@@ -545,21 +624,39 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                              price_source="user_supplied_internal_config" if enabled else None))
         return {"items": rows, "next_cursor": None}
 
-    def catalog_view(project_id, user, *, summary=False, **options):
+    def catalog_view(project_id, user, *, summary=False, job_id=None, **options):
         with read_db() as db:
             project = verify_project(db, project_id, user.projects)["code"]
-            configured_sources = db.execute(f"SELECT 1 FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE} LIMIT 1",
-                                            (project_id,)).fetchone()
+            selected_scope = source_scope("j")
+            if job_id is not None:
+                if "job:read" not in user.scopes or db.execute("SELECT 1 FROM job WHERE id=? AND project_id=?",
+                                                               (job_id, project_id)).fetchone() is None:
+                    raise PermissionError("JOB_SCOPE_MISMATCH")
+                restriction, params = "j.id=?", (project_id, job_id)
+            else:
+                restriction, params = f"{selected_scope}='full'", (project_id,)
+            artifact_filter = (
+                "FROM build_artifact a JOIN job j ON j.id=a.job_id AND j.project_id=a.project_id "
+                "WHERE a.project_id=? AND j.status='SUCCEEDED' AND a.status IN ('VALIDATED','APPROVED')"
+            )
             candidate = db.execute(
-                "SELECT a.package_id,a.manifest_sha256,EXISTS(SELECT 1 FROM source_config s WHERE s.project_id=a.project_id "
-                "AND s.updated_at>ss.created_at) AS sources_changed FROM build_artifact a JOIN job j ON j.id=a.job_id "
-                "JOIN source_snapshot ss ON ss.id=a.source_snapshot_id AND ss.project_id=a.project_id "
-                "WHERE a.project_id=? AND j.project_id=a.project_id AND j.status='SUCCEEDED' "
-                "AND a.status IN ('VALIDATED','APPROVED') ORDER BY a.created_at DESC,a.id DESC LIMIT 1",
-                (project_id,),
-            ).fetchone() if configured_sources else None
+                f"SELECT a.package_id,a.manifest_sha256,{selected_scope} AS source_scope,"
+                "(EXISTS(SELECT 1 FROM source_config s WHERE s.project_id=a.project_id AND s.updated_at>j.created_at) "
+                "OR EXISTS(SELECT 1 FROM source_snapshot_item previous WHERE previous.source_snapshot_id=a.source_snapshot_id "
+                "AND previous.content_sha256 || ':' || previous.revision != ("
+                "SELECT newer.content_sha256 || ':' || newer.revision FROM job observed "
+                "JOIN source_snapshot_item newer ON newer.source_snapshot_id=observed.source_snapshot_id "
+                "AND newer.source_config_id=previous.source_config_id "
+                "WHERE observed.project_id=j.project_id AND observed.status='SUCCEEDED' AND observed.created_at>j.created_at "
+                "ORDER BY observed.created_at DESC,observed.id DESC LIMIT 1))) "
+                f"AS sources_changed {artifact_filter} AND {restriction} "
+                "ORDER BY a.created_at DESC,a.id DESC LIMIT 1", params,
+            ).fetchone()
+            partial_available = db.execute(
+                f"SELECT 1 {artifact_filter} AND {selected_scope}='partial' LIMIT 1", (project_id,),
+            ).fetchone() is not None
         active = None
-        if current_catalog is not None:
+        if current_catalog is not None and job_id is None:
             try:
                 active = current_catalog(project)
             except PACKAGE_ERRORS:
@@ -575,40 +672,53 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 selected, status = active, "active"
             if selected:
                 result = read_catalog(selected, user, status, summary=summary, **options)
+                changed = bool(candidate and candidate["sources_changed"])
+                if active and candidate is None:
+                    with read_db() as db:
+                        sources = db.execute(f"SELECT source_key,julianday(updated_at)>julianday(?),{ACTIVE_SOURCE} "
+                                             "FROM source_config s WHERE s.project_id=?",
+                                             (active[0]["built_at"], project_id)).fetchall()
+                    current = {row[0] for row in sources if row[2]}
+                    actual = {item["source_key"] for item in active[0]["source_snapshot"]["items"]}
+                    changed = bool(sources) and (current != actual or any(row[1] for row in sources if row[2]))
                 return result | {"active_available": bool(active_id),
-                                 "sources_changed": bool(candidate and candidate["sources_changed"])}
-        except (OSError, sqlite3.Error):
+                                 "sources_changed": changed,
+                                 "source_scope": candidate["source_scope"] if candidate else "full",
+                                 "partial_available": partial_available}
+        except PACKAGE_ERRORS:
             raise HTTPException(503, "CATALOG_UNAVAILABLE") from None
         return {"data_status": "empty", "items": [], "next_cursor": None, "available": False,
-                "active_available": False}
+                "active_available": False, "source_scope": None, "partial_available": partial_available}
 
     @app.get("/api/v1/catalog/overview")
-    def catalog_overview(request: Request, project_id: str):
-        return catalog_view(project_id, authorized(request, "catalog:read"), summary=True)
+    def catalog_overview(request: Request, project_id: str, job_id: str | None = None):
+        return catalog_view(project_id, authorized(request, "catalog:read"), summary=True, job_id=job_id)
 
     @app.get("/api/v1/catalog")
-    def catalog(request: Request, project_id: str, query: str = "", component: str = "", kind: str = ""):
+    def catalog(request: Request, project_id: str, query: str = "", component: str = "", kind: str = "",
+                job_id: str | None = None):
         user = authorized(request, "catalog:read")
         if any(len(value) > 128 for value in (component, kind)):
             raise ValueError("CATALOG_FILTER_INVALID")
-        return catalog_view(project_id, user, query=query, component=component, kind=kind)
+        return catalog_view(project_id, user, query=query, component=component, kind=kind, job_id=job_id)
 
     @app.get("/api/v1/catalog/relations")
-    def catalog_relations(request: Request, project_id: str, entity_id: str, direction: str = "both", depth: int = 1):
+    def catalog_relations(request: Request, project_id: str, entity_id: str, direction: str = "both", depth: int = 1,
+                          job_id: str | None = None):
         user = authorized(request, "catalog:read")
         if not re.fullmatch(r"[a-f0-9]{64}", entity_id) or direction not in {"outgoing", "incoming", "both"} or not 1 <= depth <= 3:
             raise ValueError("CATALOG_ENTITY_INVALID")
-        return catalog_view(project_id, user, entity=entity_id, direction=direction, depth=depth)
+        return catalog_view(project_id, user, entity=entity_id, direction=direction, depth=depth, job_id=job_id)
 
     @app.get("/api/v1/catalog/evidence")
-    def catalog_evidence(request: Request, project_id: str, ids: str):
+    def catalog_evidence(request: Request, project_id: str, ids: str, job_id: str | None = None):
         user = authorized(request, "catalog:source.read")
         if "catalog:read" not in user.scopes:
             raise HTTPException(403, "SCOPE_REQUIRED")
         identifiers = ids.split(",")
         if not 1 <= len(identifiers) <= 8 or any(not 1 <= len(key) <= 128 for key in identifiers):
             raise ValueError("EVIDENCE_INPUT_INVALID")
-        return catalog_view(project_id, user, identifiers=identifiers)
+        return catalog_view(project_id, user, identifiers=identifiers, job_id=job_id)
 
     @app.get("/api/v1/packages/{package_id}")
     def package(request: Request, package_id: str):
@@ -626,7 +736,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         user = authorized(request, "package:read")
         if "catalog:read" not in user.scopes:
             raise HTTPException(403, "SCOPE_REQUIRED")
-        records = "SELECT a.id,a.package_id,a.project_id,a.manifest_sha256,a.created_at FROM build_artifact a " \
+        records = f"SELECT a.id,a.package_id,a.project_id,a.manifest_sha256,a.created_at,{source_scope('j')} AS source_scope " \
+                  "FROM build_artifact a " \
                   "JOIN job j ON j.id=a.job_id AND j.project_id=a.project_id WHERE j.status='SUCCEEDED' " \
                   "AND a.status IN ('VALIDATED','APPROVED') "
         with read_db() as db:
@@ -634,9 +745,10 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             if current is None:
                 raise PermissionError("PACKAGE_SCOPE_MISMATCH")
             project = verify_project(db, current["project_id"], user.projects)["code"]
-            baseline = db.execute(records + "AND a.project_id=? AND (a.created_at,a.id)<(?,?) "
+            baseline = db.execute(records + f"AND a.project_id=? AND (a.created_at,a.id)<(?,?) AND {source_scope('j')}='full' "
                                             "ORDER BY a.created_at DESC,a.id DESC LIMIT 1",
-                                  (current["project_id"], current["created_at"], current["id"])).fetchone()
+                                  (current["project_id"], current["created_at"], current["id"])).fetchone() \
+                if current["source_scope"] == "full" else None
         try:
             return package_difference(workspace, project, current, baseline, user)
         except (OSError, sqlite3.Error):
@@ -659,6 +771,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(409, "DEPLOYMENT_RECEIPT_REQUIRED")
         return await run_in_threadpool(deployment.publish, user, body)
 
+    register_connection_settings(app, authorized, origin)
     if isinstance(assets, Path) and assets.is_dir():
         app.mount("/", StaticFiles(directory=assets, html=True), name="management-ui")
     return app
