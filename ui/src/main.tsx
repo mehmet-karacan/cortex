@@ -50,14 +50,18 @@ function BuildDialog({ project, close, onJobStarted }: {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const selectedSources = Form.useWatch('source_ids', form) as string[] | undefined
   const withOracle = sources.data?.items.some(row => row.kind === 'oracle_metadata' && selectedSources?.includes(String(row.id)))
-  const submit = async (values: { source_ids: string[]; build_mode: string; structural_only?: boolean }) => {
+  const submit = async (values: {
+    source_ids: string[]; build_mode: string; analysis_mode: 'structural' | 'configured' | 'embedding'; reuse_oracle_snapshot?: boolean
+  }) => {
     if (submitting.current) return
     submitting.current = true
     setBusy(true); setError('')
     try {
       requestKey.current ??= crypto.randomUUID()
+      const { analysis_mode, reuse_oracle_snapshot, ...selection } = values
       const row = await api<Row>('/jobs', { method: 'POST', headers: { 'Idempotency-Key': requestKey.current },
-        body: JSON.stringify({ project_id: project, ...values, ...(withOracle && { structural_only: true }) }),
+        body: JSON.stringify({ project_id: project, ...selection, structural_only: analysis_mode === 'structural',
+          embedding_only: analysis_mode === 'embedding', reuse_oracle_snapshot: Boolean(withOracle && reuse_oracle_snapshot) }),
       })
       if (mounted.current && row.project_id === project) { close(); onJobStarted(row) }
     } catch (reason) { setError((reason as Error).message) }
@@ -67,7 +71,7 @@ function BuildDialog({ project, close, onJobStarted }: {
     onCancel={busy ? undefined : close} onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden>
     {(error || sources.error) && <Alert type="error" title={error || sources.error} role="alert" />}
     <Form form={form} layout="vertical" onFinish={submit} onValuesChange={() => { requestKey.current = undefined }}
-      initialValues={{ build_mode: 'reuse_validated_cache' }}>
+      initialValues={{ build_mode: 'reuse_validated_cache', analysis_mode: 'structural' }}>
       <Form.Item name="source_ids" label="Kaynaklar" rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
         <Select mode="multiple" listHeight={112} optionFilterProp="label" options={sources.data?.items.map(row => ({
           value: String(row.id), label: `${row.source_name} · ${sourceKinds[String(row.kind)] ?? row.kind}`,
@@ -78,8 +82,14 @@ function BuildDialog({ project, close, onJobStarted }: {
         { value: 'full', label: 'Tam Derleme' }, { value: 'reuse_validated_cache', label: 'Doğrulanmış Sonuçları Kullan' },
         { value: 'incremental', label: 'Artımlı Güncelle' },
       ]} /></Form.Item>
-      {withOracle ? <Checkbox checked disabled>Yapısal derleme</Checkbox> :
-        <Form.Item name="structural_only" valuePropName="checked"><Checkbox>Yapısal derleme</Checkbox></Form.Item>}
+      <Form.Item name="analysis_mode" label="Analiz Modu"><Select options={[
+        { value: 'structural', label: 'Yapısal derleme' },
+        { value: 'embedding', label: 'Yapısal derleme ve embedding' },
+        { value: 'configured', label: 'Yapılandırılmış uzman analizi' },
+      ]} /></Form.Item>
+      {withOracle && <Form.Item name="reuse_oracle_snapshot" valuePropName="checked" preserve={false}>
+        <Checkbox>Son doğrulanmış Oracle snapshot’ını kullan</Checkbox>
+      </Form.Item>}
     </Form>
   </Modal>
 }

@@ -91,7 +91,11 @@ def _snapshot_lines(files):
 
 
 def _read_snapshot(root, checksum):
+    if not re.fullmatch(r"[a-f0-9]{64}", checksum):
+        raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
     path = root / f"{checksum}.jsonl"
+    if path.is_symlink():
+        raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
     if path.is_file():
         if path.stat().st_size > MAX_SNAPSHOT_ARTIFACT:
             raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
@@ -99,6 +103,8 @@ def _read_snapshot(root, checksum):
             files = tuple(SourceFile(**parse_json(line)) for line in archive)
     else:
         path = root / f"{checksum}.json"
+        if path.is_symlink():
+            raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
         if path.stat().st_size > MAX_SNAPSHOT_ARTIFACT:
             raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
         files = tuple(SourceFile(**entry) for entry in parse_json(path.read_bytes()))
@@ -259,8 +265,54 @@ def new_policy(db):
     return replace(policy, specialist_profiles=[profile | {"alias": policy.specialist, "effort": None} for profile in active])
 
 
-def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes, structural_only=False,
-                embedding_only=False):
+def _previous_oracle_snapshot(db, project, source):
+    # Başarılı ve paket bütünlüğü doğrulanmış işlerde aynı kaynak/profil sürümünü seç.
+    row = db.execute(
+        """SELECT ss.id FROM source_snapshot ss
+           JOIN source_snapshot_item i ON i.source_snapshot_id=ss.id AND i.source_config_id=?
+           JOIN job j ON j.source_snapshot_id=ss.id AND j.project_id=ss.project_id AND j.status='SUCCEEDED'
+           JOIN build_artifact a ON a.job_id=j.id AND a.project_id=j.project_id AND a.source_snapshot_id=ss.id
+           JOIN task t ON t.job_id=j.id AND t.task_key='acquire'
+           JOIN json_each(t.checkpoint_json,'$.sources') selected
+           WHERE ss.project_id=? AND a.status IN ('VALIDATED','APPROVED')
+             AND json_extract(selected.value,'$.id')=i.source_config_id
+             AND json_extract(selected.value,'$.resource_version')=?
+             AND json_extract(selected.value,'$.oracle_profile_version')=?
+           ORDER BY ss.created_at DESC,ss.id DESC LIMIT 1""",
+        (source["id"], project, source["resource_version"], source["oracle_profile_version"]),
+    ).fetchone()
+    if row is None:
+        raise ValueError("ORACLE_SNAPSHOT_UNAVAILABLE")
+    return row[0]
+
+
+def _reused_oracle_input(path, root, project, snapshot, source, target):
+    with transaction(path) as db:
+        row = db.execute(
+            """SELECT ss.config_sha256,i.revision,i.content_sha256 FROM source_snapshot ss
+               JOIN source_snapshot_item i ON i.source_snapshot_id=ss.id
+               WHERE ss.id=? AND ss.project_id=? AND i.source_config_id=?""", (snapshot, project, source["id"]),
+        ).fetchone()
+    if row is None or not re.fullmatch(r"[a-f0-9]{64}", row[0]):
+        raise ValueError("ORACLE_SNAPSHOT_UNAVAILABLE")
+    config, revision, checksum = row
+    try:
+        path = root / "snapshot-policies" / f"{config}.json"
+        if path.is_symlink() or path.stat().st_size > 1_048_576:
+            raise ValueError("SNAPSHOT_POLICY_INVALID")
+        saved = parse_json(path.read_bytes())
+        if identity(saved) != config or saved["versions"][source["id"]] != source["resource_version"]:
+            raise ValueError("SNAPSHOT_POLICY_INVALID")
+        metadata = saved["oracle_inputs"][source["id"]]
+        if metadata["adapter"] != oracle_sources.oracle.ADAPTER or metadata["environment"] != target.environment:
+            raise ValueError("SNAPSHOT_POLICY_INVALID")
+        return revision, _read_snapshot(root / "snapshots", checksum), metadata["coverage"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ValueError("ORACLE_SNAPSHOT_INTEGRITY_FAILED") from error
+
+
+def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes, structural_only=None,
+                embedding_only=False, reuse_oracle_snapshot=False):
     if embedding_only and structural_only:
         raise ValueError("BUILD_MODE_CONFLICT")
     with transaction(queue.path) as db:
@@ -269,6 +321,10 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         request_fingerprint = identity(mode, requested, True) if structural_only else identity(mode, requested)
         if embedding_only:
             request_fingerprint = identity(mode, requested, "embedding_only")
+        elif structural_only is False:
+            request_fingerprint = identity(mode, requested, "configured_model_policy")
+        if reuse_oracle_snapshot:
+            request_fingerprint = identity(request_fingerprint, "reuse_oracle_snapshot")
         idempotency = identity("build-request", project, actor, request_key) if request_key else None
         if idempotency:
             prior = db.execute(
@@ -293,17 +349,23 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         if len(set(selected)) != len(selected):
             raise ValueError("BUILD_SOURCE_SELECTION_INVALID")
         sources = [dict(by_id[identifier]) for identifier in selected]
+        oracle_selected = False
         for source in sources:
             if source["kind"] == oracle_sources.KIND:
-                if embedding_only:
-                    raise ValueError("BUILD_MODE_CONFLICT")
+                oracle_selected = True
                 current = db.execute("SELECT * FROM source_config WHERE project_id=? AND id=?",
                                      (project, source["id"])).fetchone()
                 profile = oracle_sources.profile_for_source(db, current)
                 source["oracle_profile_version"] = profile["resource_version"]
-                structural_only = True
+                if reuse_oracle_snapshot:
+                    source["oracle_snapshot"] = _previous_oracle_snapshot(db, project, source)
+        if reuse_oracle_snapshot and not oracle_selected:
+            raise ValueError("ORACLE_SNAPSHOT_SOURCE_REQUIRED")
+        # Eski Oracle istekleri yapısal varsayımı korur. UI ve yeni istemciler modu açıkça seçer.
+        if structural_only is None and oracle_selected and not embedding_only:
+            structural_only = True
         policy = None if structural_only else new_policy(db)
-        if embedding_only and policy is None:
+        if (embedding_only or oracle_selected and structural_only is False) and policy is None:
             raise ModelFault("BUILD_MODEL_POLICY_REQUIRED")
         if policy and policy.embedding_alias != EMBEDDING:
             raise ModelFault("BUILD_EMBEDDING_PROFILE_UNSUPPORTED")
@@ -321,6 +383,7 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         if embedding_only:
             selection["embedding_only"] = True
         if mode == "incremental":
+            selection["analysis_accounting"] = 2
             baseline = incremental.baseline(db, project, "", now())
             selection["baseline_package"] = baseline["package_id"] if baseline else None
         fingerprint = identity(project, selection, request_key)
@@ -394,6 +457,7 @@ def _acquire_snapshot(queue, root, lease, stopped):
         db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
                    (now(), intake["id"]))
     acquisitions, oracle_coverage, unavailable = {}, {}, set()
+    selected_by_id = {entry["id"]: entry for entry in selection["sources"]}
     incremental_mode = selection["mode"] == "incremental"
     saved_sources = selection.get("source_checkpoints", {}) if incremental_mode else {}
     for position, row in enumerate(records, 1):
@@ -408,9 +472,15 @@ def _acquire_snapshot(queue, root, lease, stopped):
                 revision = pinned["revision"]
                 files = _read_snapshot(root / "snapshots", pinned["sha256"])
             elif row["effective_kind"] == oracle_sources.KIND:
-                checkpoint = OracleCheckpoint(queue, lease, root, intake["id"], row, profile, details)
-                revision, files = _acquire(root, row, profile, project_code, stopped, checkpoint=checkpoint)
-                oracle_coverage[row["id"]] = checkpoint.coverage
+                oracle_snapshot = selected_by_id[row["id"]].get("oracle_snapshot")
+                if oracle_snapshot:
+                    target = oracle_sources.target_for_profile(profile, project_code)
+                    revision, files, coverage = _reused_oracle_input(queue.path, root, project, oracle_snapshot, row, target)
+                    oracle_coverage[row["id"]] = coverage
+                else:
+                    checkpoint = OracleCheckpoint(queue, lease, root, intake["id"], row, profile, details)
+                    revision, files = _acquire(root, row, profile, project_code, stopped, checkpoint=checkpoint)
+                    oracle_coverage[row["id"]] = checkpoint.coverage
             else:
                 previous = previous_git.get(row["id"]) if row["kind"] == "git" else None
                 if previous and previous[2:] == (row["resource_version"], profile["resource_version"]):
@@ -420,7 +490,7 @@ def _acquire_snapshot(queue, root, lease, stopped):
         except (ValueError, PermissionError, OSError) as error:
             if stopped.is_set():
                 return
-            if incremental_mode:
+            if incremental_mode and not selected_by_id[row["id"]].get("oracle_snapshot"):
                 unavailable.add(row["id"])
                 queue.progress(lease, "snapshot", "SOURCE_UNAVAILABLE", task=intake["id"], details=details)
                 continue
@@ -432,7 +502,8 @@ def _acquire_snapshot(queue, root, lease, stopped):
             raise
         checksum = inventory_hash(files)
         if row["effective_kind"] == oracle_sources.KIND:
-            _save_object(root / "snapshots", checksum, _snapshot_lines(files), suffix=".jsonl", replace=True)
+            if not selected_by_id[row["id"]].get("oracle_snapshot"):
+                _save_object(root / "snapshots", checksum, _snapshot_lines(files), suffix=".jsonl", replace=True)
         else:
             payload = canonical([asdict(item) for item in files]).encode()
             if len(payload) > MAX_SNAPSHOT_ARTIFACT:
@@ -701,7 +772,9 @@ def _record_indexing(db, job, manifest, models):
     report = parse_json(row[0])
     limits = manifest["coverage"]["known_limitations"]
     deferred = _deferred_analysis_roles(report)
-    if manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
+    if "EMBEDDING_INDEX_PARTIAL" in limits:
+        indexing = "PARTIAL"
+    elif manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
         indexing = "COMPLETE"
     elif "EMBEDDING_BUDGET_DEFERRED" in limits:
         indexing = "BUDGET_DEFERRED"
@@ -781,9 +854,11 @@ def worker_build(queue, root, lease, cancelled):
     cache = None
     oracle_build = False
     incremental_mode = False
+    full_incremental_analysis = False
     if config_record:
         saved_selection = parse_json(config_record[0])
         incremental_mode = saved_selection["mode"] == "incremental"
+        full_incremental_analysis = incremental_mode and saved_selection.get("analysis_accounting") == 2
         reuse_cache = saved_selection["mode"] in {"reuse_validated_cache", "incremental"}
         partial_scope = saved_selection.get("source_scope") == "partial"
         oracle_build = any(item["kind"] == oracle_sources.KIND for item in saved_selection["sources"])
@@ -864,6 +939,8 @@ def worker_build(queue, root, lease, cancelled):
                 _load_legacy_vectors(models, root, origin, project, snapshot)
             embedding_only = config_record and saved_selection.get("embedding_only")
             engine = AnalysisEngine(models, expected, sources) if models and not embedding_only else None
+            if engine and baseline_db is not None and full_incremental_analysis:
+                models.load_incremental_outputs(impact_report["previous_job"])
             vectors = None
             if models and baseline_db is not None and preprocessing == CONTEXT_PREPROCESSING:
                 vectors = PreviousVectors(baseline_db, models.embedding)
@@ -884,11 +961,16 @@ def worker_build(queue, root, lease, cancelled):
                     elif incremental_mode and baseline_db is None and settings:
                         result["analysis_incomplete"] = True
                 else:
-                    if impact is not None:
+                    if impact is not None and not full_incremental_analysis:
                         impact_report["reused_claims"] = incremental.reuse_reviewed_claims(
                             baseline_db, database, impact, snapshot, prompt=engine.prompt_version,
                         )
-                    result = engine.enrich(database, affected=impact.affected if impact is not None else None)
+                    result = engine.enrich(database,
+                                           affected=impact.affected if impact is not None and not full_incremental_analysis else None,
+                                           incremental=full_incremental_analysis)
+                    if impact is not None and full_incremental_analysis:
+                        impact_report["reused_claims"] = engine.counts["reused_specialist_claims"]
+                        impact_report["reused_model_tasks"] = dict(models.reused_completions)
                 if models is None:
                     return result
                 visibility = database.execute("SELECT DISTINCT p.required_scopes_json FROM chunk c "

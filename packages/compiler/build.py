@@ -348,14 +348,18 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
     on_stage("resolve")
     _resolve_project(database, analyses)
     items = [analysis.manifest for analysis in analyses]
-    oracle_kinds = {"table", "view", "sequence", "index", "synonym", "oracle_export_unit"}
+    oracle_kinds = {"table", "view", "sequence", "index", "synonym", "oracle_export_unit", "package",
+                    "routine", "procedure", "function", "oracle_object", "oracle_package_spec", "oracle_callable"}
+    oracle_scope_overlap = False
     if any(source.oracle_metadata for source in sources):
         live, other = set(), set()
         for analysis in analyses:
             names = live if analysis.source.oracle_metadata else other
             names.update(key for key in analysis.entities if key[0] in oracle_kinds)
         if live & other:
+            oracle_scope_overlap = True
             limits.append("ORACLE_SNAPSHOT_SCOPE_OVERLAP")
+            blocked += 1
     missing = set(expected_sources) - {source.key for source in sources}
     limits.extend(["SOURCE_NOT_PROVIDED"] * len(missing))
     blocked += len(missing)
@@ -369,7 +373,14 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         limits.extend(gaps)
         blocked += int(blocking)
     on_phase("parse", "PARTIAL" if limits else "SUCCEEDED")
-    enrichment = enrich(database) if enrich else {}
+    if oracle_scope_overlap:
+        # Çakışan kaynakları yönetimde ayrı kanıtlarıyla incelemeye bırak.
+        for phase in ("discovery", "analysis", "synthesis", "verification"):
+            on_phase(phase, "SKIPPED")
+        enrichment = {"analysis_incomplete": embedding is not None,
+                      "embedding_scope_rejected": embedding is not None}
+    else:
+        enrichment = enrich(database) if enrich else {}
     if enrichment.get("analysis_incomplete"):
         limits.append("ANALYSIS_INCOMPLETE")
     policies = [

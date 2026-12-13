@@ -651,15 +651,18 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(422, "INPUT_INVALID")
         try:
             key = queue_build(queue, body["project_id"], body.get("source_ids"), body["build_mode"], request_key,
-                              actor=user.subject, project_codes=user.projects, structural_only=body.get("structural_only", False),
-                              embedding_only=body.get("embedding_only", False))
+                              actor=user.subject, project_codes=user.projects, structural_only=body.get("structural_only"),
+                              embedding_only=body.get("embedding_only", False),
+                              reuse_oracle_snapshot=body.get("reuse_oracle_snapshot", False))
         except ModelFault as error:
             raise HTTPException(422, str(error)) from None
         except ValueError as error:
             if str(error) == "BUILD_SOURCE_LIMIT":
                 raise HTTPException(422, "BUILD_SOURCE_LIMIT") from None
-            if str(error) == "BUILD_IDEMPOTENCY_CONFLICT":
-                raise HTTPException(409, "BUILD_IDEMPOTENCY_CONFLICT") from None
+            if str(error) in {"BUILD_IDEMPOTENCY_CONFLICT", "ORACLE_SNAPSHOT_UNAVAILABLE"}:
+                raise HTTPException(409, str(error)) from None
+            if str(error) in {"BUILD_MODE_CONFLICT", "ORACLE_SNAPSHOT_SOURCE_REQUIRED"}:
+                raise HTTPException(422, str(error)) from None
             raise
         return job_state(key, user)
 

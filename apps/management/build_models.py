@@ -7,6 +7,7 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from collections import Counter
 from dataclasses import dataclass, replace
 from itertools import islice
 from threading import Lock
@@ -167,6 +168,9 @@ class ModelTask:
     input_identity: object = None
     limits: RequestLimits | None = None
     specialist_key: str | None = None
+    replay_key: str | None = None
+    replay_refs: tuple = ()
+    rebind: Callable | None = None
 
 
 class BuildModels:
@@ -190,6 +194,8 @@ class BuildModels:
         self.project, self.reuse_cache, self.used = project, reuse_cache, set()
         self._rate_lock = Lock()
         self._next_request_at = 0
+        self.replay_outputs = {}
+        self.reused_completions = Counter()
         self.batch_size = 32 if policy.encoding == "base64" else BUILD_BATCH_SIZE
         self.embed_input_limit = min(policy.budget.input_tokens, embedding["input_limit"] or 8192) if embedding else policy.budget.input_tokens
         self.embedding_options = {"batch_size": self.batch_size, "byte_limit": self.embed_input_limit - 512,
@@ -197,6 +203,42 @@ class BuildModels:
 
     def fingerprint(self, alias):
         return identity("management", self.policy.revision, alias)
+
+    def load_incremental_outputs(self, job):
+        with transaction(self.queue.path) as db:
+            self._running(db)
+            rows = db.execute(
+                "SELECT t.checkpoint_json,t.output_ref FROM task t JOIN job j ON j.id=t.job_id "
+                "WHERE j.id=? AND j.project_id=? AND j.status='SUCCEEDED' "
+                "AND t.status='SUCCEEDED' AND t.output_ref IS NOT NULL "
+                "AND t.kind IN ('analysis','discovery','synthesis','verification') "
+                "AND json_type(t.checkpoint_json,'$.replay_key')='text' ORDER BY t.task_key",
+                (job, self.project),
+            ).fetchall()
+        for stored, checksum in rows:
+            metadata = parse_json(stored)
+            self.replay_outputs[metadata["replay_key"]] = (metadata.get("replay_refs", []), checksum)
+
+    def reusable(self, spec):
+        return spec.replay_key in self.replay_outputs
+
+    def _incremental_completion(self, spec):
+        entry = self.replay_outputs.get(spec.replay_key)
+        if entry is None:
+            return None
+        previous_refs, checksum = entry
+        try:
+            result = self._load(checksum)
+            if spec.rebind:
+                if len(previous_refs) != len(spec.replay_refs):
+                    return None
+                remapped = dict(zip(previous_refs, spec.replay_refs, strict=True))
+                result = spec.rebind(result, remapped)
+            reused, _ = self._save_output(result)
+        except (ModelFault, KeyError, TypeError, ValueError):
+            return None
+        self.reused_completions[spec.role] += 1
+        return reused
 
     def plan_vectors(self, total):
         self.batch_total = total
@@ -269,6 +311,8 @@ class BuildModels:
         details = dict(model_alias=spec.alias, model_role=spec.role, prompt_version=spec.prompt_version)
         if spec.specialist_key:
             details["specialist_key"] = spec.specialist_key
+        if spec.replay_key:
+            details.update(replay_key=spec.replay_key, replay_refs=spec.replay_refs)
         if spec.limits:
             details.update(request_input_limit=spec.limits.input_tokens, request_output_limit=spec.limits.output_tokens)
         return details
@@ -484,9 +528,13 @@ class BuildModels:
         if cached is None:
             cached = self._prior_completion(db, spec, key_fingerprint)
             cache_code = "MODEL_CACHE_REUSED"
+        if cached is None:
+            cached = self._incremental_completion(spec)
+            if cached is not None:
+                metadata["incremental_replay"] = True
         if cached:
-            db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,started_at=?,finished_at=? WHERE id=?",
-                       (cached, stamp, stamp, identifier))
+            db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,checkpoint_json=?,started_at=?,finished_at=? WHERE id=?",
+                       (cached, canonical(metadata), stamp, stamp, identifier))
             _event(db, self.lease.job, "progress", stamp, identifier, code=cache_code,
                    details=self._progress_details(spec.alias, spec.role, completed=True) | {"task_status": "SUCCEEDED"})
             return identifier, cached, None

@@ -9,6 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from apps.management.models import LiteLLM
+from apps.management.publication import approve, require_publishable_coverage
 from apps.management.pipeline import _acquire, worker_build
 from apps.management.queue import Queue
 from apps.management.registry import transaction
@@ -155,7 +156,10 @@ class IncrementalTests(unittest.TestCase):
         manifest, revised = claims(candidate)
         self.assertEqual(revised, claims(clean)[1])
         self.assertTrue(revised)
-        self.assertIn("ANALYSIS_INCOMPLETE", manifest["coverage"]["known_limitations"])
+        self.assertNotIn("ANALYSIS_INCOMPLETE", manifest["coverage"]["known_limitations"])
+        require_publishable_coverage(manifest)
+        approve(self.db, self.root / "packages", candidate["package_id"], "incremental-reviewer", {"gpu"}, {"package:approve"})
+        approve(self.db, self.root / "packages", clean["package_id"], "incremental-reviewer", {"gpu"}, {"package:approve"})
 
     def test_rename_requires_unique_content_and_unknown_source_cannot_delete(self):
         def file(path, text):

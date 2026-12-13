@@ -2,13 +2,14 @@
 
 import re
 from collections import Counter, defaultdict, deque
+from dataclasses import replace
 from itertools import chain, islice
 from pathlib import PurePosixPath
 from uuid import uuid4
 
 from apps.management import build_progress
 from apps.management.analysis_claims import (
-    COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    CLAIM_FIELDS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
@@ -16,6 +17,7 @@ from apps.management.instructions import compose as compose_instructions
 from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, ModelFault, RequestLimits, request_limits
 from apps.management.queue import _event
 from apps.management.registry import transaction
+from packages.compiler.build import COMPILER
 from packages.compiler.embedding import _batches as vector_batches
 from packages.compiler.ingest import digest
 from packages.compiler.model import canonical, identity
@@ -404,6 +406,13 @@ class AnalysisEngine:
         return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits,
                               specialist_key=expert["key"] if expert else None)
 
+    def reusable_spec(self, spec, payload, bindings=(), refs=(), rebind=None):
+        # Yalnız istek ve ACL kanıtı bire bir eşleşirse snapshot'a özgü referansları yeniden bağla.
+        data = spec.data | {"messages": [spec.data["messages"][0], {"role": "user", "content": canonical(payload)}]}
+        key = identity("incremental-analysis-replay-v1", COMPILER, spec.prompt_version, spec.role, spec.alias,
+                       spec.specialist_key, self.policy.as_settings(), data, bindings)
+        return replace(spec, replay_key=key, replay_refs=tuple(refs), rebind=rebind)
+
     def run(self, spec):
         try:
             return self.models.execute_task(spec), None
@@ -417,7 +426,7 @@ class AnalysisEngine:
         return state and state["status"] in {"SUCCEEDED", "FAILED", "SKIPPED"} and state["reason"] != "BUDGET_EXCEEDED"
 
     def admissible(self, spec, *, reserve_attempts=0, reserve_cost=0):
-        if self.policy.budget.unlimited or self.settled(self.models.task_state(spec)):
+        if self.policy.budget.unlimited or self.models.reusable(spec) or self.settled(self.models.task_state(spec)):
             return True
         available, nano_usd = self.models.budget_remaining()
         return available > reserve_attempts and nano_usd >= spec.limits.reservation(spec.alias) + reserve_cost
@@ -446,6 +455,8 @@ class AnalysisEngine:
                              '"role":"interface|processing|data|documentation|unknown"}]}',
                              metadata, lambda body: parse_discovery(body, keys, require_all=self.prompt_version != LEGACY_PROMPT),
                              plan["id"], len(rows))
+            if self.prompt_version != LEGACY_PROMPT:
+                spec = self.reusable_spec(spec, metadata)
             hint_key = "legacy-hint-" + spec.key
             if self.prompt_version == LEGACY_PROMPT:
                 state = self.models.task_state(spec)
@@ -532,8 +543,24 @@ class AnalysisEngine:
             alias = self.policy.specialists.get(technology, alias)
         elif self.policy.specialist_profiles is not None:
             technology = None
-        return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
+        spec = self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
                          contract.parse, batch["id"], items, technology=technology, expert=expert)
+        if self.prompt_version == LEGACY_PROMPT:
+            return spec
+
+        def rebind(result, units):
+            claims = []
+            for claim in result["claims"]:
+                fields = {key: claim[key] for key in CLAIM_FIELDS} | {"unit_id": units[claim["unit_id"]]}
+                claims.append(claim | fields | {"batch_id": batch["id"], "snapshot": self.snapshot,
+                              "claim_id": identity("analysis-claim", self.snapshot, batch["id"], fields)})
+            return result | {"claims": claims, "unresolved": [
+                gap | {"unit_id": units[gap["unit_id"]]} for gap in result["unresolved"]]}
+
+        normalized = payload | {"batch": payload["batch"] | {"id": "snapshot-context"}}
+        bindings = (contract.proof_refs.by_code, contract.entity_refs.by_code, sorted(batch["context_scopes"]),
+                    [(key, row["source_hash"], row["scopes"]) for key, row in sorted(batch["evidence"].items())])
+        return self.reusable_spec(spec, normalized, bindings, contract.unit_refs.by_code.values(), rebind)
 
     def specialist_profile(self, batch):
         from apps.management.specialist_profiles import match
@@ -584,19 +611,20 @@ class AnalysisEngine:
                       "rejections": {}}
         return result | {"claims": result["claims"] + recovered}
 
-    def specialist(self, plan, outcomes, discovery, candidate_links=None):
+    def specialist(self, plan, outcomes, discovery, candidate_links=None, *, incremental=False):
         successful = []
         existing = self.models.existing_tasks("analysis")
         source_hints = {row["key"]: {"ddl_export": "data", "odi_export": "processing"}.get(row["kind"], "unknown")
                         for row in plan["sources"]}
         review = 0 if self.policy.budget.unlimited else RequestLimits(
             1350, self.output_limit("verification", 2)).reservation(self.policy.verification)
+        new_batches = 0
         for batches in _windows(fair_batches(plan["batches"]), self.policy.analysis_workers):
             available, money = self.models.budget_remaining()
             ready = []
             for batch in batches:
                 key = f"analysis-{batch['id']}"
-                if available <= 1 and key not in existing:
+                if available <= 1 and key not in existing and not incremental:
                     continue
                 try:
                     if candidate_links:
@@ -613,14 +641,20 @@ class AnalysisEngine:
                     continue
                 state = self.models.task_state(spec) if key in existing else None
                 cost = 0 if self.policy.budget.unlimited else spec.limits.reservation(spec.alias)
-                if not self.settled(state):
+                if not self.settled(state) and not self.models.reusable(spec):
+                    if incremental and new_batches >= 16:
+                        outcomes[batch["id"]] = ("OPEN", "INCREMENTAL_IMPACT_TOO_LARGE", {}, {})
+                        continue
                     if available <= 1 or money < cost + review:
                         continue
+                    new_batches += 1
                     available, money = available - 1, money - cost
                 ready.append((batch, spec))
             specs = [spec for _, spec in ready]
             self.models.plan_tasks(specs)
-            for (batch, _), (result, issue) in zip(ready, self.models.run_specialists(specs, self.run)):
+            for (batch, spec), (result, issue) in zip(ready, self.models.run_specialists(specs, self.run)):
+                if result is not None and self.models.reusable(spec):
+                    self.counts["reused_specialist_claims"] += len(result["claims"])
                 result = self.complete_statements(batch, result, issue, source_hints.get(batch["source"], "unknown"))
                 if issue and result is None:
                     deferred = issue == "BUDGET_EXCEEDED"
@@ -737,9 +771,17 @@ class AnalysisEngine:
             if self.prompt_version in EXACT_VERSIONS:
                 instruction += (" Java koşul kanıtında yalnız gösterilen ifadeyi ve dal sonucunu değerlendir. "
                                 "Başka dalların sonuçlarını birleştiren iddiayı destekleme.")
+            payload = contract.encode(claims, evidence, labels)
             spec = self.spec("verification-" + key, "verification", self.policy.verification, instruction,
-                             contract.encode(claims, evidence, labels), check, key, len(claims))
-            yield spec, records
+                             payload, check, key, len(claims))
+
+            def rebind(result, identifiers):
+                return result | {"reviews": [row | {"claim_id": identifiers[row["claim_id"]]} for row in result["reviews"]]}
+
+            bindings = (contract.proof_refs.by_code, contract.entity_refs.by_code, scopes,
+                        [(key, row["source_hash"], row["scopes"]) for key, row in sorted(evidence.items())])
+            yield self.reusable_spec(spec, payload | {"context_id": "snapshot-context"}, bindings,
+                                     contract.claim_refs.by_code.values(), rebind), records
         except ModelFault as error:
             if str(error) != "ANALYSIS_CONTEXT_LIMIT":
                 raise
@@ -917,7 +959,7 @@ class AnalysisEngine:
                 "additional_attempts_on_estimate": max(0, attempts - self.policy.budget.attempts),
                 "additional_nano_usd_on_estimate": max(0, estimate - self.policy.budget.nano_usd)}
 
-    def enrich(self, database, *, affected=None):
+    def enrich(self, database, *, affected=None, incremental=False):
         from apps.management.analysis_claims import RelationCandidates
 
         with transaction(self.models.queue.path) as db:
@@ -960,7 +1002,8 @@ class AnalysisEngine:
             discovery = self.discovery(plan)
             phase("discovery", "PARTIAL" if self.counts["discovery_open"] or self.deferred["discovery"] else "SUCCEEDED")
             phase("analysis", "RUNNING")
-            successes = self.specialist(plan, outcomes, discovery, RelationCandidates(database, MODEL_SCOPES))
+            successes = self.specialist(plan, outcomes, discovery, RelationCandidates(database, MODEL_SCOPES),
+                                       incremental=incremental)
             phase("analysis", "PARTIAL" if len(successes) != len(plan["batches"])
                   or any(result["unresolved"] for _, result in successes) else "SUCCEEDED")
         else:
@@ -984,10 +1027,12 @@ class AnalysisEngine:
             if entry[0] == "PLANNED":
                 outcomes[key] = ("DEFERRED", "MODEL_BUDGET_DEFERRED", {}, {})
         self.deferred.update({"analysis": sum(row[0] == "DEFERRED" for row in outcomes.values())})
+        self.counts["reused_completions"] = sum(self.models.reused_completions.values())
         report = persist(True)
-        incomplete = (affected is not None or any(self.deferred.values()) or self.counts["discovery_open"] > 0
+        incomplete = (not full_scope or any(self.deferred.values()) or self.counts["discovery_open"] > 0
                       or any(state != "COMPLETE" and size for state, size in report["unit_states"].items())
-                      or any(node["state"] != "COMPLETE" for node in self.nodes))
+                      or any(node["state"] != "COMPLETE" for node in self.nodes)
+                      or has_claims and not any(node["level"] == "project" for node in self.nodes))
         return {"prompt_version": self.prompt_version, "model_id": self.policy.synthesis,
                 "model_revision": self.models.fingerprint(self.policy.synthesis),
                 "analysis_incomplete": incomplete}

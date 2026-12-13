@@ -105,6 +105,22 @@ class McpTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "EMBEDDING_CONNECTION_REJECTED"):
                 configured_hybrid()
 
+    def test_explicit_hybrid_requires_embedding_and_auto_uses_lexical_fallback(self):
+        scopes = {"catalog:read", "project:gpu"}
+        request = {"query": "nightly", "limit": 1}
+        self.assertEqual(self.service.execute("search_catalog", request | {"search_mode": "hybrid"},
+                                             "test", scopes)["error"]["code"], "DEPENDENCY_UNAVAILABLE")
+
+        def offline(_catalog, *_options, on_fallback):
+            on_fallback("HYBRID_QUERY_FAILED")
+            return None
+
+        self.service.hybrid = offline
+        result = self.service.execute("search_catalog", request, "test", scopes)
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["data"]["mode_used"], "lexical")
+        self.assertEqual(result["warnings"][0]["code"], "HYBRID_QUERY_FAILED")
+
     def test_hybrid_cursor_keeps_mode_and_reports_failed_page(self):
         scopes = {"catalog:read", "project:gpu"}
         settings = {"query": "nightly", "limit": 1, "search_mode": "hybrid"}

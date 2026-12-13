@@ -17,7 +17,7 @@ type Plan = { inventory: Counts; unit_states: Counts; reasons: Counts; batch_sta
   mode: 'model' | 'structural'; finished: boolean; estimated_deferred_specialist_nano_usd: number | null;
   specialist_units?: Record<string, { label: string; planned: number; complete: number; batches: number }>;
   budget_plan?: BudgetPlan | null; first_deferred_batch?: string | null; synthesis_states?: Counts;
-  semantic_status?: 'STRUCTURAL' | 'COMPLETE' | 'INCOMPLETE'; indexing_status?: 'NOT_CONFIGURED' | 'COMPLETE' | 'SCOPE_BLOCKED' | 'BUDGET_DEFERRED';
+  semantic_status?: 'STRUCTURAL' | 'COMPLETE' | 'INCOMPLETE'; indexing_status?: 'NOT_CONFIGURED' | 'COMPLETE' | 'SCOPE_BLOCKED' | 'BUDGET_DEFERRED' | 'PARTIAL';
   sources: Array<{ key: string; kind: string; status: string; reason: string | null; selected: boolean;
     objects: number; units: number; batches: number }> }
 type BudgetUsage = { measured_nano_usd: number; reserved_nano_usd: number; unresolved_nano_usd: number; unresolved_attempts: number;
@@ -57,7 +57,7 @@ const continuationLabels: Record<Continuation['status'], string> = {
 }
 const indexingLabels: Record<NonNullable<Plan['indexing_status']>, string> = {
   NOT_CONFIGURED: 'Yapılandırılmadı', COMPLETE: 'Tamamlandı', SCOPE_BLOCKED: 'Kaynak kapsamı nedeniyle engelli',
-  BUDGET_DEFERRED: 'Bütçe nedeniyle ertelendi',
+  BUDGET_DEFERRED: 'Bütçe nedeniyle ertelendi', PARTIAL: 'Kısmi kapsam',
 }
 
 export function JobAnalysis({ project, job, usageOnly, reload }: {

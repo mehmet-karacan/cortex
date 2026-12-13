@@ -2845,8 +2845,9 @@
             "uniqueItems": true
           },
           "selection": { "const": "all" },
-          "structural_only": {"type": "boolean", "default": false},
+          "structural_only": {"type": "boolean", "description": "Oracle kaynağında alan atlanırsa eski istemcinin yapısal varsayımı korunur. Açık false yapılandırılmış model politikasını seçer."},
           "embedding_only": {"type": "boolean", "default": false},
+          "reuse_oracle_snapshot": {"type": "boolean", "default": false, "description": "Aynı proje, kaynak ve Oracle profil sürümüne ait son doğrulanmış snapshot'ı sabitler. Uygun snapshot yoksa canlı edinime düşmez."},
           "build_mode": {
             "enum": [
               "full",

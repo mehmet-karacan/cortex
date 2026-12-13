@@ -12,13 +12,16 @@ import ssl
 import unittest
 from unittest.mock import patch
 
+import httpx
 import oracledb
 from fastapi.testclient import TestClient
 
 from apps.management import oracle_metadata as oracle
 from apps.management.api import Principal, create_app
 from apps.management.settings import resolve
+from apps.management.models import LiteLLM
 from apps.management.pipeline import worker_build
+from apps.management.publication import require_publishable_coverage
 from apps.management.queue import Queue
 from apps.management.registry import transaction
 from apps.management.source_checks import poll_sources
@@ -28,7 +31,7 @@ from packages.compiler.oracle import analyze_ddl
 from packages.contracts import read_manifest
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import open_package
-from tests.test_t13 import ORIGIN, SCOPES, fixture, upload_source
+from tests.test_t13 import ORIGIN, SCOPES, analysis_fixture_reply, fixture, upload_source
 
 
 CONNECT = oracle._connect
@@ -188,6 +191,55 @@ class OracleAcceptance(unittest.TestCase):
         job = self.request("GET", "/jobs/" + queued.json()["id"]).json()
         self.assertEqual(self.request("GET", "/jobs/" + job["id"] + "/model-calls").json()["items"], [])
         return job
+
+    def test_immutable_oracle_snapshot_participates_in_both_model_modes(self):
+        source = self.source(self.profile(), object_types=["TABLE"], object_name="Parent")
+        request = dict(project_id=self.gpu, source_ids=[source["id"]], build_mode="full",
+                       reuse_oracle_snapshot=True, structural_only=True)
+        self.assertEqual(self.request("POST", "/jobs", json=request).status_code, 409)
+        baseline = self.build(source)
+        self.assertEqual(baseline["status"], "SUCCEEDED")
+        java = upload_source(self.client, self.gpu, b"class Service { int count() { return 1; } }",
+                             filename="Service.java", kind="document", component="backend")
+        odi = upload_source(self.client, self.gpu, b'<SunopsisExport><Object class="com.sunopsis.dwg.dbobj.SnpPop">'
+                            b'<Field name="IPop">1</Field><Field name="PopName">REPLAY_MAPPING</Field>'
+                            b'</Object></SunopsisExport>', filename="mapping.xml", kind="odi_export", component="odi")
+        calls = []
+
+        def gateway(_profile):
+            return LiteLLM(base="https://fixture.invalid", origin="https://fixture.invalid", key="synthetic",
+                           transport=httpx.MockTransport(lambda req: analysis_fixture_reply(
+                               req, on_call=lambda role, _alias, _args: calls.append(role))))
+
+        queue = Queue(self.db)
+        with (patch.dict(os.environ, {"CORTEX_BUILD_MODEL_REVISION": "oracle-replay-fixture"}),
+              patch("apps.management.pipeline.from_environment", gateway),
+              patch.object(oracle, "_connect", side_effect=AssertionError("Oracle yeniden çağrılmamalı"))):
+            for embedding_only in (True, False):
+                calls.clear()
+                job = self.request("POST", "/jobs", json=request | {
+                    "source_ids": [source["id"], java["id"], odi["id"]],
+                    "structural_only": False, "embedding_only": embedding_only,
+                })
+                self.assertEqual(job.status_code, 202, job.text)
+                self.assertTrue(run_once(queue, "replay-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop)))
+                result = self.request("GET", f"/jobs/{job.json()['id']}").json()
+                self.assertEqual(result["status"], "SUCCEEDED", result)
+                self.assertIn("vectorize", calls)
+                self.assertEqual("analysis" in calls, not embedding_only)
+                manifest = read_manifest(self.root / "packages" / result["package_id"] / "manifest.json")
+                original = read_manifest(self.root / "packages" / baseline["package_id"] / "manifest.json")
+                row = next(item for item in manifest["source_snapshot"]["items"] if "oracle_metadata" in item)
+                self.assertEqual(row["content_sha256"], original["source_snapshot"]["items"][0]["content_sha256"])
+                self.assertEqual(row["revision"], original["source_snapshot"]["items"][0]["revision"])
+                self.assertEqual(len(manifest["source_snapshot"]["items"]), 3)
+
+            stored = self.root / "snapshots" / (original["source_snapshot"]["items"][0]["content_sha256"] + ".jsonl")
+            stored.write_text("{}", encoding="utf-8")
+            job = self.request("POST", "/jobs", json=request)
+            self.assertEqual(job.status_code, 202)
+            with self.assertRaisesRegex(ValueError, "ORACLE_SNAPSHOT_INTEGRITY_FAILED"):
+                run_once(queue, "replay-corrupt", lambda lease, stop: worker_build(queue, self.root, lease, stop))
 
     def test_profile_and_worker_evidence_are_scoped_and_deterministic(self):
         profile = self.profile()
@@ -641,7 +693,9 @@ class OracleAcceptance(unittest.TestCase):
         self.assertEqual(job["status"], "SUCCEEDED", job)
         record = self.request("GET", "/packages").json()["items"][0]
         self.assertIn("ORACLE_SNAPSHOT_SCOPE_OVERLAP", record["blocking_issues"])
-        _, database = open_package(self.root / "packages" / record["package_id"], "gpu")
+        manifest, database = open_package(self.root / "packages" / record["package_id"], "gpu")
+        with self.assertRaisesRegex(ValueError, "PACKAGE_COVERAGE_BLOCKED"):
+            require_publishable_coverage(manifest)
         with closing(database) as conn:
             sources = conn.execute("SELECT DISTINCT s.component_id FROM entity e JOIN source_file f ON f.id=e.source_file_id "
                                    "JOIN source_snapshot_item s ON f.source_snapshot_item_id=s.id WHERE e.kind='table'").fetchall()

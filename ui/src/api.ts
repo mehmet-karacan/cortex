@@ -25,6 +25,8 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
       ORACLE_TARGET_REGISTRY_INVALID: 'Onaylı Oracle hedef yapılandırması okunamadı.',
       ORACLE_TARGET_REJECTED: 'Oracle hedefi onaylı proje veya ağ sınırıyla eşleşmiyor.',
       ORACLE_TARGET_UNRESOLVED: 'Onaylı Oracle hedefinin adı çözümlenemedi.',
+      ORACLE_SNAPSHOT_UNAVAILABLE: 'Seçili Oracle kaynağı ve profil sürümü için doğrulanmış snapshot bulunamadı.',
+      ORACLE_SNAPSHOT_INTEGRITY_FAILED: 'Oracle snapshot bütünlüğü doğrulanamadı.',
       ORACLE_PROFILE_CHANGED: 'Oracle profilinin veya güvenilir hedefin sürümü değişti. Profili yeniden doğrulayın.',
       ORACLE_PROFILE_LABEL_CONFLICT: 'Bu proje için aynı profil adı kullanılıyor.',
       ORACLE_PROFILE_INVALID: 'Onaylı hedefi ve kimlik bilgisi seçimini kontrol edin.',

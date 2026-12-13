@@ -21,7 +21,7 @@ test('artımlı güncelleme değişiklik yokken önceki aday paketi açar', asyn
   const mode = dialog.getByRole('combobox', { name: 'Derleme Türü' })
   await mode.click()
   await page.getByText('Artımlı Güncelle', { exact: true }).click()
-  await dialog.getByRole('checkbox', { name: 'Yapısal derleme' }).check()
+  await expect(dialog.getByText('Yapısal derleme', { exact: true })).toBeVisible()
   const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/jobs')
   await dialog.getByRole('button', { name: 'Taramayı Başlat' }).click()
   expect((await posted).postDataJSON().build_mode).toBe('incremental')
