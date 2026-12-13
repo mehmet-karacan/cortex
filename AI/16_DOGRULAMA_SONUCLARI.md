@@ -2,6 +2,19 @@
 
 ## Aşama 03B · Uzman, derleme ve katalog kabulü
 
+### Son kabul · Kalıcı kurum bağlantısı ve ortak kaynak
+
+13.12.2026 tarihli tekrar koşumunda B04 ve B05 kapandı. B01–B03 önceki 03B kanıtıyla geçerlidir. Ürün revizyonu 2bec8ee değişmedi.
+
+| Kapı | Sonuç | Doğrulama |
+|---|---|---|
+| B04 | PASS | Proje ve yönetim ayarlarında bulunan adres, beş deponun kurumsal katalog origin’iyle eşleşti. Eksik PI_GIT_ALLOWED_ORIGIN, erişimi kısıtlı Cortex yerel ayarına tek HTTPS origin’i olarak kaydedildi. Normal yönetim servisi yüklendi. GPU'da gpu-fusion ve gpu-db, SKY'da sky-microservis, sky-spring-ui ve sky-db için varsayılan dal ve commit 5/5 doğrulandı. Ayrı servis başlangıcında aynı beş kaynak, proje profili, seçili dal ve 10/15/30/60 dakika ile manuel takvimler korundu. Diğer projeye erişim reddedildi. Edge’de mevcut kayıt düzenlendi, canlı dal önizlemesi ve commit kontrolü geçti. Yeni derleme ve model çağrısı sıfırdı. |
+| B05 | PASS | AKIŞ UI referansı, RecordFieldIcon ve ikon teması kurumsal depodan bb4b214540a3 revizyonunda doğrulandı. Ortak ajan/yazım kaynakları ile Git, innova-kurumsal-web ve enterprise-work-context girişleri fba6790f230c revizyonuyla karşılaştırıldı. İki belge başındaki künye satırları dışında içerik eşleşti. Yönetim tekrarında 161 PASS, ayrı çalıştırılan runtime kontrollerine ait 5 atlama kaydedildi. Ayrı runtime 12/12 geçti. Önceki 03B Edge, TypeScript/Vite ve beş MCP aracı kanıtı aynı ürün revizyonuna bağlıdır. |
+
+Canlı koşum ayrı yerel yönetim veritabanında normal serve girişiyle çalıştı. Gerçek Bitbucket erişimi salt okunur depo, dal ve commit metadatasıyla sınırlı kaldı. İzole çalışma alanında validation.json, sources-after-restart.png ve edge-source-live-preview.png tutuldu. Proje .env dosyası ve mevcut kimlik bilgileri korundu.
+
+### İlk koşum · Düzeltilen ortam engeli
+
 13.12.2026 tarihinde 1e3a533 başlangıcından Cortex origin/main hedefiyle çalışıldı. İlk görsel ve katalog düzeltmesi 9bacbc0 revizyonunda yayınlandı. Geliştirme ayrı çalışma ağacında yürütüldü. Bu koşumda gerçek LiteLLM çağrısı sıfırdır. B01 uzman profili, B02 derleme akışı, B03 seçili kenar, B04 yerel restart ve B05 yerel kabul kanıtları 2bec8ee ürün revizyonuna bağlıdır. Cortex origin/main uzak ucu normal push sonrasında 2bec8ee olarak doğrulandı.
 
 | Kapı | Sonuç | Gözlenen davranış ve sınır |

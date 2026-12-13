@@ -81,4 +81,4 @@ Görsel kabul ortak standardı: masaüstü öncelikli nötr/slate, beyaz/açık 
 
 ## 6. Uygulama ve kabul durumu
 
-**Açık.** Normal yönetim Bitbucket yükleyicisi ORIGIN_REQUIRED döndürdü. Kurumun onaylı origin ayarıyla B04 canlı salt okunur depo, dal ve commit kontrolü tamamlanabilir. Yerel profil ve zamanlama kanıtı ile gerçek GPU/SKY paket ölçümleri [03B doğrulama kaydındadır](16_DOGRULAMA_SONUCLARI.md#aşama-03b--uzman-derleme-ve-katalog-kabulü). Aşama 03 kapsamı başlangıç revizyonunda saklıdır. 02C PAUSED_BY_USER durumundadır.
+**COMPLETED.** B01–B05 kabulü 13.12.2026 tarihinde kapandı. Cortex'in kalıcı yönetim ayarına kurumsal katalogla eşleşen tek Bitbucket HTTPS origin'i kaydedildi. Normal yönetim servisinde beş mevcut yetkili depo, varsayılan dal ve commit kontrolü geçti. Ayrı servis başlangıcında kayıtlı profil, dal ve zamanlama korundu. Edge üzerinden mevcut kaynak düzenleme, canlı depo/dal önizlemesi ve commit kontrolü geçti. AKIŞ kaynağı ve ortak skill referansı kurumsal depodan doğrulandı. Aşama 03 başlangıç revizyonunda saklıdır. 02C PAUSED_BY_USER durumundadır. [03B doğrulama kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-03b--uzman-derleme-ve-katalog-kabulü)
