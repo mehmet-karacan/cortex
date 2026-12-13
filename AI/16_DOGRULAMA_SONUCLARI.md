@@ -14,6 +14,7 @@
 - v11 ile yönetimde 155 test geçti, 5 test atlandı. Ayrı runtime 12 test geçti. Kontrollü SKY ön denemesinde kesin bir dört iddialı reasoning kesintisi dört tekil doğrulamaya ayrıldı. Aynı SQL aralığındaki iki ayrı kolon karşılaştırması kanıtı korundu. Yanlış eşik ve genel kanıtla hazırlanan sayısal kural reddedildi.
 - Cortex arayüzünden başlatılan iki vakalık canlı v11 SKY koşumu, iki gerçek vakayı da dondurulmuş kanıt ve bağımsız kontrolle geçti.
 - v12 ile yönetimde 156 test geçti, 5 test atlandı. Karşılaştırma yönü, koşul operandı, hesap işlemi, argümanı ve `DISTINCT` için kaynak eşliği doğrulandı. Üç açık SKY vakasının kontrollü denemesinde kesin kaynak ifadesi kabul edildi. Dört eksik varyant reddedildi.
+- Cortex arayüzündeki üç vakalık canlı v12 SKY taramasında iki SQL vakası geçti. Java karşılaştırması kaynakla eşleşti ve ilk kontrol ek dalı otomatik doğrulayamadı. Aday paketin 35 iş kuralı ve 6 analiz ilişkisi ayrı runtime ortamında beş salt okunur MCP aracıyla doğrulandı.
 
 ## Aşama 02B koşumları — 12.12.2026
 
