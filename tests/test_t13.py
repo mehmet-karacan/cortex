@@ -565,7 +565,10 @@ if __name__ == "__main__":
         if analysis_fixture:
             os.environ.update(CORTEX_BUILD_MODEL_MAX_NANO_USD="100000000", CORTEX_BUILD_MODEL_MAX_ATTEMPTS="16",
                               CORTEX_BUILD_MODEL_REVISION="browser-fixture")
-        with closing_context(analysis_fixture or specialist_fixture, gateway):
+        with closing_context(analysis_fixture or specialist_fixture, gateway) as stack:
+            if os.getenv("CORTEX_UI_ORACLE_FIXTURE") == "1":
+                from tests.test_oracle_metadata import OracleFixture
+                stack.enter_context(OracleFixture().patch())
             thread = Thread(target=worker, daemon=True)
             thread.start()
             try:

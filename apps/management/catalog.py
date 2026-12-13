@@ -43,11 +43,13 @@ def _relation_graph(catalog, entity, direction, depth, source_allowed, preferred
     return dict(items=items, nodes=list(visible.values()), partial=partial)
 
 
-def _source_proof(row):
+def _source_proof(row, oracle_sources):
     locator = parse_json(row["locator_json"])
-    return dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000],
-                kind={"ddl_export": "DDL Export", "odi_export": "ODI Export", "document": "Belge",
-                      "git": "Git Kaynağı"}.get(row["kind"], "Kaynak Dosyası"),
+    kind = {"ddl_export": "DDL Export", "odi_export": "ODI Export", "document": "Belge",
+            "git": "Git Kaynağı"}.get(row["kind"], "Kaynak Dosyası")
+    if row["source_key"] in oracle_sources:
+        kind = "Oracle DDL Tanımı" if locator.get("ddl_excerpt") is True else "Oracle Metadata"
+    return dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000], kind=kind,
                 pdf_page=locator.get("pdf_page"), line_start=locator.get("line_start"), line_end=locator.get("line_end"),
                 json_pointer=locator.get("json_pointer"), xml_class=locator.get("xml_class"), xml_field=locator.get("field"))
 
@@ -58,12 +60,26 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
         catalog = Catalog(*package, user.scopes)
         with catalog.time_limit():
             overview = dict(data_status=state, updated_at=package[0]["built_at"])
+            oracle_sources = {item["source_key"]: item["oracle_metadata"] for item in package[0]["source_snapshot"]["items"]
+                              if "oracle_metadata" in item}
+            labels = {item["component_id"]: oracle_sources[item["source_key"]]["source_name"]
+                      for item in package[0]["source_snapshot"]["items"]
+                      if item["source_key"] in oracle_sources and "source_name" in oracle_sources[item["source_key"]]}
             if summary:
-                return overview | catalog.inventory() | {"readiness": catalog.inventory_readiness()}
+                inventory = catalog.inventory()
+                for source in inventory["sources"]:
+                    if source["source_key"] in oracle_sources:
+                        source["kind"] = "oracle_metadata"
+                        source["component_label"] = labels.get(source["component_id"], "Oracle Metadata")
+                scoped_labels = {row["component_id"]: labels[row["component_id"]]
+                                 for row in inventory["kinds"] if row["component_id"] in labels}
+                if scoped_labels:
+                    overview["component_labels"] = scoped_labels
+                return overview | inventory | {"readiness": catalog.inventory_readiness()}
             if entity is not None:
                 return _relation_graph(catalog, entity, direction, depth, "catalog:source.read" in user.scopes, preferred)
             if identifiers is not None:
-                records = [_source_proof(row) for row in catalog.evidence(identifiers)]
+                records = [_source_proof(row, oracle_sources) for row in catalog.evidence(identifiers)]
                 return overview | dict(items=records, next_cursor=None, available=True)
             components = [component] if component else None
             if query:
@@ -79,6 +95,8 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                 records.append(dict(entity_id=row["id"], display_name=row["display_name"], kind=row["kind"],
                                     component_id=row["component_id"], qualified_name=row["qualified_name"],
                                     verification_status=row["verification_status"], evidence_ids=proofs, candidate_summary=summary))
+                if row["component_id"] in labels:
+                    records[-1]["component_label"] = labels[row["component_id"]]
             return overview | dict(items=records, next_cursor=str(offset + 30) if partial and offset < 300 else None,
                                    available=True, partial=partial)
 

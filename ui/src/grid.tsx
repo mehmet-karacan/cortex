@@ -20,6 +20,9 @@ function valueAt(field: string, value: unknown) {
   if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır'
   if (field === 'cost_nano_usd' && typeof value === 'number') return usd.format(value / 1e9)
   if (typeof value === 'number') return count.format(value)
+  if (field === 'blocking_issues' && Array.isArray(value)) {
+    return value.length ? value.map(code => statuses[String(code)]?.label ?? String(code)).join(', ') : '—'
+  }
   if (Array.isArray(value)) return value.length ? value.map(String).join(', ') : '—'
   if (typeof value === 'string') {
     if (Object.hasOwn(statuses, value)) return <Semantic status field={value} />

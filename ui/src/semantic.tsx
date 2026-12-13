@@ -24,7 +24,7 @@ export const fields: Record<string, Meaning> = {
   source_key: meaning('Kaynak', FolderGit2), component_id: meaning('Bileşen', Box, 'violet'),
   objects: meaning('Envanter Nesnesi', Box, 'violet'), batches: meaning('İş Paketi', Box, 'violet'),
   source_name: meaning('Kaynak Adı', FolderGit2),
-  source_detail: meaning('Dal veya Sürüm', GitBranch, 'violet'),
+  source_detail: meaning('Dal veya Şema', GitBranch, 'violet'),
   source_category: meaning('Kaynak Türü', FileText, 'soft'),
   acquisition: meaning('Edinim', Cable),
   freshness_status: meaning('Güncellik', RefreshCw, 'info', 'center'),
@@ -33,6 +33,7 @@ export const fields: Record<string, Meaning> = {
   application: meaning('Uygulama Kodu', Monitor), odi: meaning('ODI', ListTree, 'violet'),
   document: meaning('Belge', FileText, 'soft'),
   source_scope_label: meaning('Kaynak Kapsamı', ListTree, 'violet'),
+  oracle_metadata: meaning('Canlı Metadata Bağlantısı', Database, 'teal'),
   local_folder: meaning('Yerel Klasör', FolderGit2),
   actions: meaning('İşlemler', Settings2, 'soft', 'center'),
   scan: meaning('Tara', Activity), last_scan_at: meaning('Son Tarama', Clock3, 'info', 'center'),
@@ -99,6 +100,7 @@ export const fields: Record<string, Meaning> = {
   backend_method: meaning('Sunucu Metodu', ListOrdered, 'violet'), frontend_component: meaning('Arayüz Bileşeni', Monitor),
   odi_column: meaning('ODI Kolonu', Columns3, 'teal'), odi_step: meaning('ODI Adımı', ListOrdered),
   odi_task: meaning('ODI Görevi', ListTree, 'violet'), odi_datastore: meaning('ODI Veri Deposu', Database, 'teal'),
+  synonym: meaning('Sinonim', Share2, 'pink'),
   constraint: meaning('Kısıt', KeyRound, 'warning'), index: meaning('İndeks', ListTree, 'violet'),
   vectorize: meaning('Vektör Dizini', ListTree, 'violet'),
   relation: meaning('İlişki', Share2, 'pink'), sequence: meaning('Sequence', ListOrdered, 'success'),
@@ -116,10 +118,19 @@ export const jobStages: Record<string, string> = {
 }
 
 export const sourceKinds: Record<string, string> = {
-  ddl_export: 'DDL Export', odi_export: 'ODI Export', document: 'Belge', git: 'Bitbucket', local_folder: 'Yerel Klasör',
+  oracle_metadata: 'Oracle Metadata', ddl_export: 'DDL Export', odi_export: 'ODI Export', document: 'Belge', git: 'Bitbucket', local_folder: 'Yerel Klasör',
 }
 
 export const statuses: Record<string, Meaning> = {
+  ORACLE_AUTH_REJECTED: meaning('Kimlik Bilgisi Reddedildi', CircleAlert, 'danger'),
+  ORACLE_METADATA_DENIED: meaning('Metadata Yetkisi Eksik', KeyRound, 'danger'),
+  ORACLE_TIMEOUT: meaning('Bağlantı Zaman Aşımı', Clock3, 'warning'),
+  ORACLE_CONNECTION_FAILED: meaning('Oracle Bağlantısı Kurulamadı', CircleAlert, 'danger'),
+  ORACLE_SCOPE_EMPTY_OR_INACCESSIBLE: meaning('Kapsam Boş veya Erişilemiyor', CircleAlert, 'warning'),
+  ORACLE_PROFILE_CHANGED: meaning('Oracle Profili Değişti', CircleAlert, 'warning'),
+  ORACLE_METADATA_CHANGED: meaning('Alım Sırasında Metadata Değişti', CircleAlert, 'warning'),
+  ORACLE_SNAPSHOT_SCOPE_OVERLAP: meaning('Canlı Oracle ve DDL Snapshot kapsamı kesişiyor', CircleAlert, 'warning'),
+  POSSIBLY_CHANGED: meaning('Değişiklik Şüphesi', CircleAlert, 'warning'),
   CHANGED: meaning('Güncelleme Gerekli', CircleAlert, 'warning'),
   UNCHANGED: meaning('Güncel', BadgeCheck, 'success'),
   NOT_BUILT: meaning('İlk Tarama Bekleniyor', Clock3, 'soft'),

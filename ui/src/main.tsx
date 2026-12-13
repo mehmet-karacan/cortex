@@ -1,4 +1,4 @@
-import { Alert, App as AntApp, Button, ConfigProvider, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
+import { Alert, App as AntApp, Button, ConfigProvider, Checkbox, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
 import type { MenuProps } from 'antd'
 import trTR from 'antd/locale/tr_TR'
 import { ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Sun } from 'lucide-react'
@@ -48,14 +48,16 @@ function BuildDialog({ project, close, onJobStarted }: {
   const requestKey = useRef<string | undefined>(undefined)
   const sources = useList(queryPath('/sources', { project_id: project, limit: '100' }), 0)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  const submit = async (values: { source_ids: string[]; build_mode: string }) => {
+  const selectedSources = Form.useWatch('source_ids', form) as string[] | undefined
+  const withOracle = sources.data?.items.some(row => row.kind === 'oracle_metadata' && selectedSources?.includes(String(row.id)))
+  const submit = async (values: { source_ids: string[]; build_mode: string; structural_only?: boolean }) => {
     if (submitting.current) return
     submitting.current = true
     setBusy(true); setError('')
     try {
       requestKey.current ??= crypto.randomUUID()
       const row = await api<Row>('/jobs', { method: 'POST', headers: { 'Idempotency-Key': requestKey.current },
-        body: JSON.stringify({ project_id: project, ...values }),
+        body: JSON.stringify({ project_id: project, ...values, ...(withOracle && { structural_only: true }) }),
       })
       if (mounted.current && row.project_id === project) { close(); onJobStarted(row) }
     } catch (reason) { setError((reason as Error).message) }
@@ -67,7 +69,7 @@ function BuildDialog({ project, close, onJobStarted }: {
     <Form form={form} layout="vertical" onFinish={submit} onValuesChange={() => { requestKey.current = undefined }}
       initialValues={{ build_mode: 'reuse_validated_cache' }}>
       <Form.Item name="source_ids" label="Kaynaklar" rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
-        <Select mode="multiple" optionFilterProp="label" options={sources.data?.items.map(row => ({
+        <Select mode="multiple" listHeight={112} optionFilterProp="label" options={sources.data?.items.map(row => ({
           value: String(row.id), label: `${row.source_name} · ${sourceKinds[String(row.kind)] ?? row.kind}`,
         }))} />
       </Form.Item>
@@ -75,6 +77,8 @@ function BuildDialog({ project, close, onJobStarted }: {
       <Form.Item name="build_mode" label="Derleme Türü"><Select options={[
         { value: 'full', label: 'Tam Derleme' }, { value: 'reuse_validated_cache', label: 'Doğrulanmış Sonuçları Kullan' },
       ]} /></Form.Item>
+      {withOracle ? <Checkbox checked disabled>Yapısal derleme</Checkbox> :
+        <Form.Item name="structural_only" valuePropName="checked"><Checkbox>Yapısal derleme</Checkbox></Form.Item>}
     </Form>
   </Modal>
 }

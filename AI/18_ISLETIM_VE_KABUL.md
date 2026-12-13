@@ -1,5 +1,15 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 04A · Oracle metadata işletimi
+
+Yetkili işletim kullanıcısı proje bazlı, repo dışı özel hedef JSON dosyasını yönetim ve worker süreçlerine `PI_ORACLE_TARGETS_FILE` ile tanıtır. Liste girdilerinde `key`, `project`, `label`, `environment`, `host`, `port`, `service`, `username`, `schemas`, `addresses` ve `cert_dn` zorunludur. `environment` dev, test, uat veya sandbox değerlerinden biri olur. `secret_ref` gerekiyorsa güvenli depoda önceden tanımlanmış `env:CORTEX_ORACLE_…_PASSWORD` referansıdır. Kurum CA'sı gerekiyorsa yönetim ortamı `PI_ORACLE_CA_BUNDLE` ile güvenilir CA dosyasını kullanır. Uygulama DNS yanıtını onaylı IP kümesine sınırlar. Ağ sahibi listener yönlendirmeleri dahil worker çıkışını onaylı uçlara sınırlar. Wallet/Thick ve PROD bu kabul kapsamında değildir.
+
+Kaynaklar ekranında Veritabanı → Canlı Metadata Bağlantısı yoluyla bir Oracle profili seçilir veya oluşturulur. Bağlantı testi sonrası izinli şemalar ve gerekirse tür ya da tam nesne adı seçilir. Kaynak kaydındaki kontrol manuel çalıştırılabilir veya 10, 15, 30, 60 dakikaya ayarlanabilir. Yapısal tarama Kaynaklar'dan veya Derlemeler'den başlatılır. İşten aday paket ve Bilgi Keşfi açılır. DDL kanıtı için kaynak kanıtı yetkisi gerekir.
+
+İlk kurulum öncesi yönetim SQLite yedeği alınır. Migration 6 eklentiseldir ve eski kaynakları dönüştürmez. Geri dönüşte canlı kaynak etkin tarama kapsamından çıkarılabilir veya worker durdurulup önceki uygulama revizyonu ve işletim yedeği geri yüklenebilir. Mevcut etkin pakete geçiş ya da geri dönüş, mevcut imzalı yayın/işletim akışıyla yönetilir.
+
+O04 canlı doğrulama açık. Kurum tarafından onaylanmış bir non-PROD hedef, service, TCPS ve sertifika güveni, dar şema/nesne listesi, bu nesneleri listelemeye ve DDL'lerini okumaya izin veren hesap ve güvenli sır sağlama yöntemi gerekir. Yönetim yükleyicisinde 04A hedef kayıt dosyası tanımlı bulunmadı. Gerçek Oracle sorgusu yapılmadı. [Kabul matrisi ve tekrar komutları](16_DOGRULAMA_SONUCLARI.md#aşama-04a--oracle-metadata-kabulü)
+
 ## Aşama 03B · İşletim ve açık kapılar
 
 Yönetim hizmeti açılırken migration 4 eski uzman atamalarını sürümlü profillere kaydeder. Migration 5 değişmez talimat başlangıçlarını kaydeder. Açılıştan önce yönetim SQLite dosyası için mevcut yedekleme süreci uygulanır. Mevcut iş ve paket kayıtları okunabilir. Ajanlar ve Görevler ekranı etkin profilleri, Talimatlar ekranı kaydedilmiş sürümleri yönetir. Normal tarama iş oluşturulduğu anda geçerli ayarları kullanır.

@@ -1,5 +1,13 @@
 # Karar Kaydı
 
+## Aşama 04A · Oracle metadata edinim kararı
+
+Salt okunur kurumsal referans `SKYRSM/gpu-db-ddl-sync` revizyonu `d5c46d6eff90`. `README.md`, `pyproject.toml` ile `src/oracle_ddl_sync/` altında `oracle_client.py`, `metadata.py`, `state.py`, `writer.py`, `layout.py` ve `cli.py` incelendi. Araç, nesneleri `ALL_OBJECTS` ile listeliyor, `DBMS_METADATA` ile DDL okuyor, bağlantı ve tarama sınırları uyguluyor. Nesne klasörü düzeninde paket spec ve body ayrı, eski düz dosya düzeninde birleşik. Bağımlılık, yorum ve grant metadata'sı ayrı ele alınıyor. Değişiklik işareti ve dönemsel tam çıkarım birlikte kullanılıyor. Referans aracın Git yazımı ve iş tetiklemesi Cortex'e aktarılmadı. Repo ve Jenkins işi salt okunur kaldı.
+
+Gerçek GPU ve SKY DDL depolarının şema manifesti, tablo DDL, paket spec/body ve bağımlılık JSON düzeni doğrulandı. Snapshot'ların Oracle ortamı için kanıt bulunmadığından ortam bilinmiyor. Cortex aynı Oracle ayrıştırıcısını, kanıt görünürlüğünü ve yayın kapısını kullanır. Kaydın edinim türü Oracle metadata olarak gösterilir. Yönetim migration 6 yalnız profil tablosu ekler. Var olan DDL satır tipi ve bilgi paketi şeması korunur. Paket manifestine edinim adaptörü, güvenilir ortam etiketi ve ilk snapshot sabitleme zamanı eklenebilir. Canlı kaynak ayrı bileşen ve bağlama alanı alır. Aynı canlı hedefte kesişen kapsam reddedilir. DDL Snapshot ve canlı kaynak birlikte seçildiğinde iki bileşen ayrı gösterilir ve aynı nesne kapsamı görüldüğünde paket uyarısı kaydedilir. Ortam eşliği otomatik çıkarılmaz.
+
+Oracle Thin sürücüsü yönetim ortamında `26.2.0` olarak sabitlenir. Kurum onaylı TCPS uçları için kaynak hostu, portu, service name, tam sertifika DN'si ve izinli IP kümesi dış hedef kayıt defterinden çözülür. Oracle 19c izin modeline göre nesne sahibinin DDL'i, yetkili diğer kullanıcıların DDL'inden farklı kurallara tabidir. `ALL_OBJECTS` görünürlüğü tek başına `GET_DDL` erişimi sağlamaz. Geniş katalog yetkisi ürün önkoşulu değildir. [Oracle DBMS_METADATA güvenlik modeli](https://docs.oracle.com/en/database/oracle/oracle-database/19/arpls/DBMS_METADATA.html) · [python-oracledb 26.2 bağlantı API'si](https://python-oracledb.readthedocs.io/en/v26.2.0/api_manual/module.html)
+
 ## Aşama 03 kurumsal UI ve konfigürasyon revizyonu
 
 Aşama 02C, kullanıcı kararıyla PAUSED_BY_USER durumunda. Tek sürümde 29 vaka kalite kabulü açık. v11 GPU taraması iptal edildi. v11 SKY koşumunda 10/13 olumlu ve 2/2 olumsuz vaka, v12 odak koşumunda iki SQL vakası geçti. Aşama 03 bu koşumları yeniden başlatmaz. Önceki kapsam, kararlar ve ara sonuçlar b3e1cc9 sürümündeki AI/AKTIF_GOREV.md ile [işletim kaydında](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu) korunur.

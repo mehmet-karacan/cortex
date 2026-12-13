@@ -61,6 +61,8 @@ export function SourceEvidence({ project, jobId, proofIds, title }: {
   }, [project, jobId, ids, open])
   const proofs = result?.proofs ?? []
   const proof = proofs[index]
+  const label = (item: Evidence) => item.kind === 'Oracle DDL Tanımı'
+    ? item.kind + ' · ' + proofLocation(item) : proofLocation(item)
   if (!ids) return <p className="muted">Görüntülenebilir kaynak kanıtı yok.</p>
   return <>
     <Button onClick={() => { setResult(undefined); select(0); setOpen(true) }}>
@@ -72,10 +74,10 @@ export function SourceEvidence({ project, jobId, proofIds, title }: {
       {result?.proofs?.length === 0 && <p className="muted">Görüntülenebilir kaynak kanıtı yok.</p>}
       {proof && <div className="evidence-browser">
         <ul aria-label="Kanıt Konumları">{proofs.map((item, position) => <li key={item.evidence_id}>
-          <Button aria-pressed={position === index} onClick={() => select(position)}>{proofLocation(item)}</Button>
+          <Button aria-pressed={position === index} onClick={() => select(position)}>{label(item)}</Button>
         </li>)}</ul>
         <section aria-label="Seçili Kanıt">
-          <h3><Semantic field="evidence" label={proofLocation(proof)} /></h3>
+          <h3><Semantic field="evidence" label={label(proof)} /></h3>
           {proof.kind && <p>{proof.kind}</p>}
           {proof.verification_status && <Semantic field={proof.verification_status} status />}
           <pre tabIndex={0}>{proof.excerpt}</pre>

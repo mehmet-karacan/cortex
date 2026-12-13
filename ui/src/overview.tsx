@@ -8,7 +8,7 @@ import { formatDateTime } from './grid'
 import { Semantic, sourceKinds } from './semantic'
 import { useList } from './use-list'
 
-type Source = { source_key: string; component_id: string; kind: string; status: string; inspected_count: number | null;
+type Source = { source_key: string; component_id: string; component_label?: string; kind: string; status: string; inspected_count: number | null;
   parsed_files: number; fully_parsed_files?: number; partially_parsed_files?: number; unresolved_count: number | null }
 type Kind = { component_id: string; kind: string; count: number }
 type Technology = { component_id: string; language: string; parser: string; count: number }
@@ -19,7 +19,7 @@ type Readiness = { candidate_summaries: number | null; reviewed_claims: number |
   model_applied?: boolean; reviews_applied?: boolean; embedding_applied?: boolean }
 type OverviewData = { data_status: string; active_available: boolean; updated_at?: string; sources_changed?: boolean;
   source_scope?: 'full' | 'partial' | null; partial_available?: boolean; readiness?: Readiness;
-  sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
+  sources?: Source[]; component_labels?: Record<string, string>; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
 type OverviewProps = { project: string; jobId?: string; showSources: () => void;
   showJobs: () => void; discover: (component: string, kind?: string, entity?: string, relation?: string) => void }
 type CountEntry = { kind: string; count: number }
@@ -108,8 +108,8 @@ function architecture(sources: Source[], kinds: Kind[], technologies: Technology
     groups: [...groups.values()].sort((a, b) => b.count - a.count) }
 }
 
-function ArchitectureMap({ sources, kinds, technologies, declarations, links, discover }: {
-  sources: Source[]; kinds: Kind[]; technologies: Technology[]; declarations: Declaration[]; links: Link[]; discover: OverviewProps['discover'];
+function ArchitectureMap({ sources, labels, kinds, technologies, declarations, links, discover }: {
+  sources: Source[]; labels: Record<string, string>; kinds: Kind[]; technologies: Technology[]; declarations: Declaration[]; links: Link[]; discover: OverviewProps['discover'];
 }) {
   const [selection, select] = useState('')
   const [selectedLink, selectLink] = useState('')
@@ -128,7 +128,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
   const nodes = components.filter(row => visibleIds.has(row.id)).map(row => {
     const tech = distribution(row.technologies.filter(item => item.language && item.language !== 'unknown')
       .map(item => ({ kind: item.language, count: item.count }))).slice(0, 3).map(item => item.kind).join(' · ')
-    return { id: row.id, label: row.id, field: 'component_id', subtitle: tech || undefined,
+    return { id: row.id, label: labels[row.id] ?? row.id, field: 'component_id', subtitle: tech || undefined,
       detail: <span className="graph-node-kinds">{row.kinds.slice(0, 2).map(kind => <span key={kind.kind} title={objectLabel(kind.kind)}>
         <Semantic field={objectField(kind.kind)} label={objectLabel(kind.kind)} /><b>{number.format(kind.count)}</b>
       </span>)}</span> }
@@ -139,14 +139,14 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
   const focus = (id: string) => { select(id); selectLink('') }
   const content = <>
     {components.length > 1 && <Select aria-label="Bileşeni seç" showSearch value={focused.id} onChange={focus}
-      options={components.map(row => ({ value: row.id, label: row.id }))} />}
+      options={components.map(row => ({ value: row.id, label: labels[row.id] ?? row.id }))} />}
     {groups.length > 0 && <GraphLegend />}
     <GraphCanvas nodes={nodes} edges={shown} focus={focused.id} activeEdge={chosen?.id} onNode={focus}
       onEdge={selectLink} label="Bileşen mimarisi grafiği" variant="architecture" />
     {(components.length > nodes.length || groups.length > shown.length) && <p className="graph-subset muted" role="status">
       {number.format(nodes.length)} / {number.format(components.length)} bileşen · {number.format(shown.length)} / {number.format(groups.length)} bağlantı grubu</p>}
     {chosen ? <div className="graph-selection" aria-live="polite">
-      <div className="graph-route"><strong>{chosen.from}</strong><ArrowRight size={16} aria-label="hedefine" /><strong>{chosen.to}</strong>
+      <div className="graph-route"><strong>{labels[chosen.from] ?? chosen.from}</strong><ArrowRight size={16} aria-label="hedefine" /><strong>{labels[chosen.to] ?? chosen.to}</strong>
         <Semantic field={chosen.status} status /></div>
       <ul className="graph-edge-kinds">{chosen.items.map(link => <li key={link.kind}>
         <Semantic field="relation" label={relationLabel(link.kind)} /><b>{number.format(link.count)}</b>
@@ -154,7 +154,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
       {chosen.items[0]?.sample_entity && <Button type="link"
         onClick={() => discover(chosen.from, undefined, chosen.items[0].sample_entity, chosen.items[0].sample_relation)}>Kanıtı İncele</Button>}
     </div> : <div className="graph-selection" aria-live="polite">
-      <div className="graph-heading"><h3><Semantic field="component_id" label={focused.id} /></h3>
+      <div className="graph-heading"><h3><Semantic field="component_id" label={labels[focused.id] ?? focused.id} /></h3>
         <Button onClick={() => discover(focused.id)} icon={<ArrowUpRight size={16} aria-hidden="true" />}>Bilgi Keşfinde Aç</Button></div>
       {focused.technologies.length > 0 && <details className="graph-alternative"><summary>Ayrıştırıcı Ayrıntıları</summary>
         <p className="muted overview-technologies">
@@ -170,7 +170,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
       <summary>Bağlantı Listesi</summary>
       <ul>{connected.map(group => <li key={group.id}>
         <button type="button" aria-pressed={chosen?.id === group.id} onClick={() => selectLink(group.id)}>
-          <span className="graph-route">{group.from}<ArrowRight size={15} aria-label="hedefine" />{group.to}</span>
+          <span className="graph-route">{labels[group.from] ?? group.from}<ArrowRight size={15} aria-label="hedefine" />{labels[group.to] ?? group.to}</span>
           <span>{group.label} · <Semantic field={group.status} status /></span>
         </button>
       </li>)}</ul>
@@ -191,9 +191,9 @@ function StructuralCoverage({ sources }: { sources: Source[] }) {
   return <section className="overview-coverage" aria-label="Kaynak Kapsamı">
     {sources.length > 0 && <details className="graph-alternative"><summary>Kaynak Ayrıntıları</summary>
       <ul className="coverage-bars">{sources.map(source => <li key={source.source_key}>
-        <div><span>{source.component_id} · {sourceKinds[source.kind] ?? source.kind}</span><Semantic field={source.status} status /></div>
+        <div><span>{source.component_label ?? source.component_id} · {sourceKinds[source.kind] ?? source.kind}</span><Semantic field={source.status} status /></div>
         {source.inspected_count != null && source.inspected_count > 0 ? <>
-          <progress max={source.inspected_count} value={source.parsed_files} aria-label={`${source.component_id} ayrıştırma kapsamı`} />
+          <progress max={source.inspected_count} value={source.parsed_files} aria-label={`${source.component_label ?? source.component_id} ayrıştırma kapsamı`} />
           <small>{number.format(source.parsed_files)} / {number.format(source.inspected_count)} dosya</small>
         </> : <small>{source.inspected_count == null ? 'Dosya kapsamı bilinmiyor.' : 'İncelenen dosya yok.'}</small>}
       </li>)}</ul>
@@ -321,7 +321,7 @@ function ProjectOverview({ project, jobId, showSources, showJobs, discover }: Ov
     {record.sources_changed && <Alert type="warning" role="status" title="Paket güncel değil. Son derlemeden sonra kaynak tanımları değişti." />}
     {record.source_scope === 'partial' && <Alert type="warning" role="status" title="Bu görünüm yalnız bu işte taranan kaynakları kapsar." />}
     <div className="overview-main-grid">
-      <ArchitectureMap sources={sources} kinds={kinds} technologies={technologies} declarations={declarations} links={links} discover={discover} />
+      <ArchitectureMap sources={sources} labels={record.component_labels ?? {}} kinds={kinds} technologies={technologies} declarations={declarations} links={links} discover={discover} />
       <aside className="overview-panel overview-distributions" aria-label="Paket Dağılımları">
         <Donut title="Teknoloji Dağılımı" rows={technologies.map(item => ({ kind: item.language, count: item.count }))}
           label={name => name === 'unknown' ? 'Bilinmiyor' : name} unit="dosya" />

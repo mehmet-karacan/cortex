@@ -68,6 +68,17 @@
                 "type": "string",
                 "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
               },
+              "oracle_metadata": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["adapter", "environment", "frozen_at"],
+                "properties": {
+                  "adapter": {"const": "oracle-metadata-v1"},
+                  "environment": {"enum": ["dev", "test", "uat", "sandbox"]},
+                  "source_name": {"type": "string", "minLength": 1, "maxLength": 80},
+                  "frozen_at": {"type": "string", "format": "date-time"}
+                }
+              },
               "deployment_marker": {
                 "type": [
                   "string",

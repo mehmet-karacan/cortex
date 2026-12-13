@@ -279,6 +279,399 @@
         }
       }
     },
+    "/api/v1/oracle/targets": {
+      "get": {
+        "operationId": "listOracleTargets",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleTargetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/oracle/profiles": {
+      "get": {
+        "operationId": "listOracleProfiles",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleProfileList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createOracleProfile",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OracleProfileInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/oracle/profiles/{key}": {
+      "put": {
+        "operationId": "updateOracleProfile",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OracleProfileInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/oracle/profiles/{key}/inspect": {
+      "post": {
+        "operationId": "inspectOracleProfile",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleScope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/oracle": {
+      "post": {
+        "operationId": "createOracleSource",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OracleSourceInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/oracle/{key}": {
+      "put": {
+        "operationId": "updateOracleSource",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı sözleşme yanıtı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OracleSourceInput"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sources": {
       "get": {
         "operationId": "listSources",
@@ -2002,6 +2395,80 @@
           "display_name"
         ]
       },
+      "OracleTargetList": {
+        "type": "object", "additionalProperties": false, "required": ["items"],
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/OracleTarget"}}
+        }
+      },
+      "OracleProfileList": {
+        "type": "object", "additionalProperties": false, "required": ["items"],
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/OracleProfile"}}
+        }
+      },
+      "OracleTarget": {
+        "type": "object", "additionalProperties": false, "required": ["key", "label", "host", "service", "username", "environment", "protocol", "port", "has_secret_reference"],
+        "properties": {
+          "key": {"type": "string"},
+          "label": {"type": "string"},
+          "host": {"type": "string"},
+          "service": {"type": "string"},
+          "username": {"type": "string"},
+          "environment": {"type": "string"},
+          "protocol": {"type": "string"},
+          "port": {"type": "integer"},
+          "has_secret_reference": {"type": "boolean"}
+        }
+      },
+      "OracleProfile": {
+        "type": "object", "additionalProperties": false, "required": ["id", "label", "target_key", "created_by", "created_at", "updated_by", "updated_at", "resource_version"],
+        "properties": {
+          "id": {"type": "string"},
+          "label": {"type": "string"},
+          "target_key": {"type": "string"},
+          "created_by": {"type": "string"},
+          "created_at": {"type": "string"},
+          "updated_by": {"type": "string"},
+          "updated_at": {"type": "string"},
+          "resource_version": {"type": "integer", "minimum": 1}
+        }
+      },
+      "OracleScope": {
+        "type": "object", "additionalProperties": false, "required": ["status", "version", "default_schema", "schemas", "object_types", "visible_types"],
+        "properties": {
+          "status": {"enum": ["PASS", "ORACLE_SCHEMA_INACCESSIBLE"]},
+          "version": {"type": ["string", "null"]},
+          "default_schema": {"type": ["string", "null"]},
+          "visible_types": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+          "schemas": {"type": "array", "items": {"type": "string"}},
+          "object_types": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "OracleProfileInput": {
+        "type": "object", "additionalProperties": false, "required": ["label", "target_key"],
+        "properties": {
+          "label": {"type": "string", "minLength": 1, "maxLength": 80},
+          "target_key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+          "password": {"type": "string", "minLength": 1, "maxLength": 4096, "writeOnly": true},
+          "use_configured_secret": {"type": "boolean"},
+          "expected_version": {"type": "integer", "minimum": 1}
+        }
+      },
+      "OracleSourceInput": {
+        "type": "object", "additionalProperties": false,
+        "required": ["display_name", "oracle_profile_id", "schemas"],
+        "properties": {
+          "display_name": {"type": "string", "minLength": 1, "maxLength": 128},
+          "oracle_profile_id": {"type": "string", "maxLength": 36},
+          "schemas": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true,
+                      "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+          "object_types": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true,
+                            "items": {"enum": ["TABLE", "VIEW", "SEQUENCE", "INDEX", "SYNONYM", "PROCEDURE", "FUNCTION", "TRIGGER", "PACKAGE", "PACKAGE BODY"]}},
+          "object_name": {"type": ["string", "null"], "minLength": 1, "maxLength": 128},
+          "check_minutes": {"enum": [null, 10, 15, 30, 60]}
+        }
+      },
       "SourcePreviewInput": {
         "type": "object",
         "additionalProperties": false,
@@ -2239,9 +2706,13 @@
               "odi_export",
               "ddl_export",
               "document",
-              "local_folder"
+              "local_folder", "oracle_metadata"
             ]
           },
+          "oracle_profile_id": {"type": ["string", "null"]},
+          "schemas": {"type": ["array", "null"], "items": {"type": "string"}},
+          "object_types": {"type": ["array", "null"], "items": {"type": "string"}},
+          "object_name": {"type": ["string", "null"]},
           "connection_profile_id": {
             "type": [
               "string",
@@ -2374,6 +2845,7 @@
             "uniqueItems": true
           },
           "selection": { "const": "all" },
+          "structural_only": {"type": "boolean", "default": false},
           "build_mode": {
             "enum": [
               "full",
@@ -2555,7 +3027,7 @@
           "phase_status": {"enum": ["RUNNING", "SUCCEEDED", "PARTIAL", "SKIPPED"]},
           "source_number": { "type": "integer", "minimum": 1 },
           "source_total": { "type": "integer", "minimum": 1 },
-          "source_kind": { "enum": ["git", "ddl_export", "odi_export", "document"] },
+          "source_kind": { "enum": ["git", "ddl_export", "odi_export", "document", "local_folder", "oracle_metadata"] },
           "file_count": { "type": "integer", "minimum": 0 },
           "completed_units": {
             "type": "integer",

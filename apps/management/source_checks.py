@@ -14,10 +14,12 @@ SOURCE_SELECT = (
 )
 OBSERVATION = (
     f"({INTERVAL}) AS check_minutes,"
-    "(SELECT json_object('status',CASE WHEN o.status IN ('CHANGED','NOT_BUILT') AND o.revision=("
+    "(SELECT json_object('status',CASE WHEN o.status IN ('CHANGED','NOT_BUILT','POSSIBLY_CHANGED') AND o.revision=("
     "SELECT i.revision FROM source_snapshot_item i JOIN job j ON j.source_snapshot_id=i.source_snapshot_id "
     "WHERE i.source_config_id=s.id AND j.project_id=s.project_id AND j.status='SUCCEEDED' "
-    "ORDER BY j.created_at DESC,j.id DESC LIMIT 1) THEN 'UNCHANGED' ELSE o.status END,"
+    "ORDER BY j.created_at DESC,j.id DESC LIMIT 1) THEN "
+    "CASE WHEN json_extract(s.config_json,'$.acquisition')='oracle_metadata' THEN 'UNKNOWN' ELSE 'UNCHANGED' END "
+    "ELSE o.status END,"
     "'checked_at',o.checked_at,'next_check_at',o.next_check_at) "
     "FROM source_observation o WHERE o.source_id=s.id AND o.source_version=s.resource_version) AS source_observation"
 )
@@ -58,7 +60,8 @@ def _baseline(db, project, source_id):
 
 def check_source(path, workspace, project, source_id, project_codes, *, due_only=False, clock=None):
     # Ağ işlemi boyunca DB yazma kilidi tutulmaz. Eski lease sonucu yeni kayıtla birleşmez.
-    from apps.management.pipeline import source_revision
+    from apps.management.pipeline import source_revision, revision_status
+    from apps.management import oracle_sources
 
     clock = clock or (lambda: datetime.now(UTC))
     checked = clock()
@@ -79,7 +82,7 @@ def check_source(path, workspace, project, source_id, project_codes, *, due_only
         profile = db.execute(
             "SELECT * FROM connection_profile WHERE id=? AND project_id=?",
             (row["connection_profile_id"], project),
-        ).fetchone() if row["kind"] == "git" else None
+        ).fetchone() if row["kind"] == "git" else oracle_sources.profile_for_source(db, row)
         db.execute(
             "INSERT INTO source_observation(source_id,source_version,lease,lease_until) VALUES (?,?,?,?) "
             "ON CONFLICT(source_id) DO UPDATE SET source_version=excluded.source_version,"
@@ -92,16 +95,21 @@ def check_source(path, workspace, project, source_id, project_codes, *, due_only
         )
     try:
         revision = source_revision(row, profile, workspace, code)
-    except (ValueError, PermissionError, OSError):
+    except (ValueError, PermissionError, OSError) as exc:
+        code = str(exc)
         revision = None
+        failure = code if code in oracle_sources.ERRORS and profile and row["kind"] != "git" else "UNAVAILABLE"
+    else:
+        failure = None
     finished = clock()
     with transaction(path) as db:
         current = _source(db, project, source_id)
-        if current["resource_version"] != row["resource_version"]:
+        current_profile = oracle_sources.profile_for_source(db, current)
+        if (current["resource_version"] != row["resource_version"] or current_profile is not None
+            and current_profile["resource_version"] != profile["resource_version"]):
             return {"status": "CHECK_STALE"}
         baseline = _baseline(db, project, source_id)
-        status = ("UNAVAILABLE" if revision is None else "NOT_BUILT" if baseline is None
-                  else "UNCHANGED" if baseline[0] == revision else "CHANGED")
+        status = failure or revision_status(row, revision, baseline)
         next_check = _stamp(finished + timedelta(minutes=interval)) if interval else None
         updated = db.execute(
             "UPDATE source_observation SET revision=COALESCE(?,revision),status=?,checked_at=?,next_check_at=?,"

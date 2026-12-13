@@ -4,8 +4,9 @@ import re
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -19,7 +20,7 @@ from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
 
 
-COMPILER = "cortex-structural-v9"
+COMPILER = "cortex-structural-v10"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -34,6 +35,7 @@ class Source:
     scopes: tuple
     required: bool = True
     namespace: str | None = None
+    oracle_metadata: dict | None = None
 
 
 @dataclass
@@ -46,13 +48,17 @@ class SourceAnalysis:
     gaps: list
 
 
-def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=True):
+def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=True, structural_metadata=False):
     suffix = Path(file.path).suffix.lower()
     filename = Path(file.path).name.casefold()
     if file.text is None:
         return Analysis("none", gaps=[file.status])
     if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
-        return oracle.analyze_ddl(file.text)
+        result = oracle.analyze_ddl(file.text, structural_metadata=structural_metadata)
+        if file.status == "ORACLE_OBJECT_INVALID":
+            result.entities[:] = [replace(entity, state="CANDIDATE") for entity in result.entities]
+            result.gaps.append(file.status)
+        return result
     if Path(file.path).name == "dependencies.json":
         return oracle.analyze_dependencies(file.text)
     if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
@@ -156,6 +162,9 @@ def _compile_source(database, project, source, analyze_file, cache):
         source_key=source.key, kind=source.kind, revision=source.revision, content_sha256=checksum,
         component_id=source.component, deployment_marker=None,
     )
+    if source.oracle_metadata:
+        snapshot_item["oracle_metadata"] = source.oracle_metadata
+        analyze_file = partial(analyze_file, structural_metadata=True)
     database.execute("INSERT INTO source_snapshot_item VALUES (?,?,?,?,?,?,?,NULL)",
                      (item, source.key, source.kind, source.revision, checksum, source.component, "."))
     for file in sorted(source.files, key=lambda file: file.path):
@@ -169,6 +178,11 @@ def _compile_source(database, project, source, analyze_file, cache):
             (file_id, item, scope, path, file.sha256, result.parser, "1", Path(path).suffix.lstrip("."), file_status),
         )
         pending.extend((file_id, path, ref) for ref in result.relations)
+        ddl_lines = ()
+        if source.oracle_metadata and path.endswith("/ddl.sql") and file.text:
+            # Yapısal kanıta SQL yorumlarını veya string literal içeren kaynak parçalarını ekleme.
+            if not any(marker in file.text for marker in ("'", "--", "/*")):
+                ddl_lines = file.text.splitlines()
         for record in sorted(result.entities, key=lambda entry: entry.key):
             record_id = identity(project, source.component, source.key, result.parser, *record.key, path)
             if database.execute("SELECT 1 FROM entity WHERE id=?", (record_id,)).fetchone():
@@ -191,7 +205,12 @@ def _compile_source(database, project, source, analyze_file, cache):
                  canonical(record.properties), record.state),
             )
             database.execute("INSERT INTO entity_evidence VALUES (?,?,'definition')", (record_id, evidence))
-            for context in record.context_proofs:
+            contexts = record.context_proofs
+            if ddl_lines:
+                excerpt = oracle.definition_excerpt(ddl_lines, record.proof)
+                if excerpt is not None:
+                    contexts = (*contexts, excerpt)
+            for context in contexts:
                 context_id = _proof(database, file_id, path, context, source.scopes, "PARSER")
                 database.execute("INSERT OR IGNORE INTO entity_evidence VALUES (?,?,'context')", (record_id, context_id))
             chunk = database.execute(
@@ -325,6 +344,14 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
     on_stage("resolve")
     _resolve_project(database, analyses)
     items = [analysis.manifest for analysis in analyses]
+    oracle_kinds = {"table", "view", "sequence", "index", "synonym", "oracle_export_unit"}
+    if any(source.oracle_metadata for source in sources):
+        live, other = set(), set()
+        for analysis in analyses:
+            names = live if analysis.source.oracle_metadata else other
+            names.update(key for key in analysis.entities if key[0] in oracle_kinds)
+        if live & other:
+            limits.append("ORACLE_SNAPSHOT_SCOPE_OVERLAP")
     missing = set(expected_sources) - {source.key for source in sources}
     limits.extend(["SOURCE_NOT_PROVIDED"] * len(missing))
     blocked += len(missing)

@@ -245,7 +245,7 @@ Kaynağın istenen dalı ile derlemede çözülmüş dal/commit birbirinden ayr�
 
 Form, token/parola değerini geri göstermez. `token_ref` veya aynı işlevdeki yönetilen secret kimliği kullanılır. Depo URL’sinde kullanıcı/parola veya token query parametresi kabul edilmez. Kaynak bağlantı kontrolü ileride uygulandığında kayıtlı iş/denetim olayına bağlanacaktır. Prototip adresleri `example.invalid`, referansları `secret://demo/...` biçimindedir; bağlantı denemesi yapılmaz.
 
-Partner kaydı GPU altında bileşen alanıyla gösterilir. SKY seçildiğinde GPU kaynakları kaybolur ve SKY’nın kendi kayıtları gelir. Şema kaynakları canlı satır verisi değil, sürüm kontrollü DDL tanımlarıdır. ODI kaynağı XML dışa aktarımını temsil eder.
+Partner kaydı GPU altında bileşen alanıyla gösterilir. SKY seçildiğinde GPU kaynakları kaybolur ve SKY’nın kendi kayıtları gelir. Oracle için Kaynak Ekle ekranı canlı metadata, DDL Snapshot deposu ve dosya/arşiv edinimini sunar. Canlı metadata için proje profili, bağlantı testi, izinli şemalar ve isteğe bağlı nesne kapsamı gösterilir. Satır verisi gösterilmez. Bağlantı ayrıntıları yetkili profil dialog'unda kalır. ODI kaynağı XML dışa aktarımını temsil eder.
 
 ### 7.2 Derleme İşleri
 

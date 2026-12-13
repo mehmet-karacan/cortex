@@ -11,7 +11,8 @@ REPO = re.compile(r"[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_.-]{1,128}")
 KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 PROJECT_CODE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 ACTIVE_SOURCE = "COALESCE(json_extract(s.config_json,'$.removed'),0)=0"
-SOURCE_KIND = "CASE WHEN json_type(s.config_json,'$.folder_path')='text' THEN 'local_folder' ELSE s.kind END"
+SOURCE_KIND = ("CASE WHEN json_extract(s.config_json,'$.acquisition')='oracle_metadata' THEN 'oracle_metadata' "
+               "WHEN json_type(s.config_json,'$.folder_path')='text' THEN 'local_folder' ELSE s.kind END")
 SOURCE_NAME = ("COALESCE(json_extract(s.config_json,'$.display_name'),s.repository_ref,"
                "json_extract(s.config_json,'$.filename'),s.source_key)")
 CREDENTIAL = {

@@ -10,7 +10,7 @@ Bu repo için ürün kapsamı `AI/01_URUN_VE_KABUL.md`, kararlar `AI/02_KARAR_KA
 
 - GPU ve SKY ayrı runtime/paket; Partner GPU bileşeni.
 - Runtime yalnız tek etkin dağıtımın bilgi paketini okur. Tarihsel sürüm araması veya eski ekran bağlamı yok.
-- Uygulama DB bağlantısı ve SQL/INSERT yürütme yok. Kullanıcıya yalnız kanıt ve gerektiğinde taslak sağlanır.
+- Runtime ve MCP uygulama veritabanına bağlanmaz. İş verisi erişimi, kullanıcı SQL'i, DDL ve DML yürütme yok. Aşama 04A yalnız yönetim ve worker için onaylı Oracle hedefinde sabit, kapsamlandırılmış metadata okumalarına izin verir. Kullanıcıya kanıt ve gerektiğinde taslak sağlanır.
 - Yönetim/worker ve runtime bağımlılıkları ayrılır. PostgreSQL, Redis, Celery, ayrı vektör/graph servisi V1'e eklenmez.
 - LLM olguların kaynağı değildir. VERIFIED iddia kanıt ve kapsam kontrollerinden geçer; diğerleri CANDIDATE/UNRESOLVED kalır.
 - Yetki sunucuda doğrulanır. Prompt, rol etiketi, UI seçimi ve tool annotation yetki kaynağı değildir.

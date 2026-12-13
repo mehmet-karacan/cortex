@@ -14,7 +14,7 @@ GPU ve SKY aynı yazılımın ayrı kurulumlarında çalışır. Her runtime yal
 
 Yönetim uygulaması Git veya dosya kaynaklarını alır; temizler, ayrıştırır, ilişkileri çözer, gerekli parçaları kurum içi modellere gönderir, doğrular ve paketler. Proje, repo, varsayılan dal ve gerekiyorsa alt dizin yönetim ekranından seçilir. Kullanıcının bilgisayarındaki kök dizin bir ayardır. Repo bağlantıları mantıksal kimlikle tutulur; `C:\\innova\\projeler` ürünün varsayımı değildir.
 
-MCP yalnız bilgi okur. Canlı uygulama veritabanına bağlanmaz, SQL veya INSERT çalıştırmaz, veri oluşturmaz. İstemci model kanıta dayanarak sorgu veya sentetik veri taslağı hazırlayabilir. Taslağı çalıştırmak V1 dışında kalır. Önceden konuşulan DB bağlantısından metadata toplama da bu V1'in bağımlılığı değildir; ileride ayrı ve onaylı edinim adaptörü olabilir.
+MCP yalnız bilgi okur. Canlı uygulama veritabanına bağlanmaz, SQL veya INSERT çalıştırmaz, veri oluşturmaz. İstemci model kanıta dayanarak sorgu veya sentetik veri taslağı hazırlayabilir. Taslağı çalıştırmak V1 dışında kalır. 04A yönetim ve worker katmanında isteğe bağlı, yalnız onaylı Oracle nesne metadata'sını okuyan kaynak adaptörü ekler. DDL Snapshot deposu ve dosya/arşiv edinimi kullanılabilir. Runtime yalnız etkin paketi okur.
 
 ## Rolün Elde Edeceği Sonuç
 

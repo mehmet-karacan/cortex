@@ -8,7 +8,7 @@ import { KnowledgeGraph, SourceEvidence, type KnowledgeNode, type KnowledgeRelat
 import { Semantic } from './semantic'
 import { useList } from './use-list'
 
-type Inventory = { kinds?: { kind: string; component_id: string }[] }
+type Inventory = { kinds?: { kind: string; component_id: string }[]; component_labels?: Record<string, string> }
 type Relations = { items: KnowledgeRelation[]; nodes?: KnowledgeNode[]; partial: boolean }
 const categories = [
   { key: 'database', label: 'Veritabanı', pattern: /^(table|column|schema|package|routine|view|sequence|constraint|index|trigger|synonym|database)$/ },
@@ -58,7 +58,7 @@ export function CatalogPage({ project, jobId, initialComponent, initialKind, ini
           options={[{ value: '', label: 'Tüm Türler' }, ...categories.filter(item => known.some(name => item.pattern.test(name)))
             .map(item => ({ value: 'group:' + item.key, label: item.label })), ...known.map(name => ({ value: name, label: objectLabel(name) }))]} />
         <Select aria-label="Kaynak Bileşeni" value={component} onChange={value => { setComponent(value); setSelection(undefined) }}
-          options={[{ value: '', label: 'Tüm Bileşenler' }, ...components.map(name => ({ value: name, label: name }))]} />
+          options={[{ value: '', label: 'Tüm Bileşenler' }, ...components.map(name => ({ value: name, label: inventory?.component_labels?.[name] ?? name }))]} />
         <Button type="primary" htmlType="submit">Sorgula</Button>
       </form>
     </section>
@@ -74,7 +74,7 @@ export function CatalogPage({ project, jobId, initialComponent, initialKind, ini
         <ul>{items.map(row => <li key={String(row.entity_id)}>
           <button type="button" aria-pressed={row === selected} onClick={() => setSelection(String(row.entity_id))}>
             <Semantic field={objectField(String(row.kind))} label={String(row.qualified_name ?? row.display_name)} />
-            <small>{objectLabel(String(row.kind))} · {String(row.component_id ?? 'Bilinmiyor')}</small>
+            <small>{objectLabel(String(row.kind))} · {String(row.component_label ?? row.component_id ?? 'Bilinmiyor')}</small>
           </button>
         </li>)}</ul>
         {records.data?.next_cursor && <Button loading={records.loading} onClick={records.more}>Daha Fazla Sonuç</Button>}
@@ -108,7 +108,7 @@ function ObjectDetail({ row, project, jobId, initialRelation }: { row: Row; proj
   }, [project, jobId, entity, direction, depth, initialRelation])
   return <article className="overview-panel catalog-detail" aria-label="Seçili Nesne">
     <header><h2><Semantic field={objectField(String(row.kind))} label={String(row.qualified_name)} /></h2>
-      <Space wrap><span>{objectLabel(String(row.kind))}</span><span>{String(row.component_id ?? 'Bilinmiyor')}</span>
+      <Space wrap><span>{objectLabel(String(row.kind))}</span><span>{String(row.component_label ?? row.component_id ?? 'Bilinmiyor')}</span>
         <Semantic field={String(row.verification_status)} status /></Space></header>
     <dl className="catalog-summary">
       <div><dt><Semantic field="relation" label="Gösterilen İlişki" /></dt><dd>{relations?.items.length ?? '–'}</dd></div>

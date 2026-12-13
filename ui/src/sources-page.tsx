@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type Key } from 'react'
 import { api, queryPath } from './api'
 import { audit, DataGrid, type Row } from './grid'
+import { OracleSourceDialog } from './oracle-source'
 import { BitbucketConnection } from './bitbucket-profile'
 import { Semantic, sourceKinds } from './semantic'
 import { useList } from './use-list'
@@ -32,6 +33,13 @@ const checks: Record<string, string> = {
   INVALID_REPOSITORY: 'Depo adresi geçersiz.', UNREADABLE: 'Klasör okunamadı.',
   ENTRY_REJECTED: 'Klasörde izin verilmeyen dosya veya bağlantı var.', RATE_LIMITED: 'Bitbucket istek sınırına ulaşıldı.',
   NOT_BUILT: 'Kaynak okunabiliyor. İlk tarama bekleniyor.', UNCHANGED: 'Son taramadan bu yana kaynak değişmedi.',
+  ORACLE_AUTH_REJECTED: 'Oracle kimlik doğrulamayı reddetti.',
+  ORACLE_METADATA_DENIED: 'Oracle metadata okuma yetkisini reddetti.',
+  ORACLE_TIMEOUT: 'Oracle metadata kontrolü zaman aşımına uğradı.',
+  ORACLE_SCOPE_EMPTY_OR_INACCESSIBLE: 'Seçili Oracle kapsamı boş veya erişilemiyor.',
+  ORACLE_CONNECTION_FAILED: 'Oracle TCPS bağlantısı kurulamadı.',
+  UNKNOWN: 'Oracle envanteri doğrulandı. İçeriğin aynı kaldığı kesinleşmedi.',
+  POSSIBLY_CHANGED: 'Oracle envanteri değişmiş olabilir. Yapısal tarama başlatabilirsiniz.',
   CHANGED: 'Kaynak değişti. Yeni tarama gerekli.', UNAVAILABLE: 'Kaynağa erişim doğrulanamadı.', CHECKING: 'Kaynak kontrol ediliyor.',
   CHECK_STALE: 'Kaynak kontrol sırasında değişti. Yeniden kontrol edin.',
 }
@@ -46,12 +54,13 @@ type Preview = { status: string; default_branch?: string; items?: { name: string
 
 function sourceLocation(row: Row) {
   if (row.kind === 'local_folder' && typeof row.folder_path === 'string') return row.folder_path.split(/[\\/]/).filter(Boolean).at(-1)
+  if (row.kind === 'oracle_metadata') return Array.isArray(row.schemas) ? row.schemas.join(', ') : null
   if (row.kind !== 'git') return null
   return [row.default_branch || 'Deponun varsayılan dalı', row.subpath !== '.' && row.subpath].filter(Boolean).join(' / ')
 }
 
-function SourceDialog({ project, edit, close, changed }: {
-  project: string; edit?: Row; close: () => void; changed: () => void
+function SourceDialog({ project, edit, close, changed, openOracle }: {
+  project: string; edit?: Row; close: () => void; changed: () => void; openOracle: () => void
 }) {
   const [form] = Form.useForm<SourceValues>()
   const [connectionOpen, setConnectionOpen] = useState(false)
@@ -184,7 +193,10 @@ function SourceDialog({ project, edit, close, changed }: {
       {kind === 'ddl_export' && <>
         <Form.Item label="Veritabanı Motoru"><Input value="Oracle" readOnly /></Form.Item>
         {!edit && <Form.Item name="acquisition" label="DDL Kaynağı">
-          <Radio.Group options={[{ value: 'file', label: 'Dosya veya arşiv' }, { value: 'git', label: 'Bitbucket deposu' }]} />
+          <Radio.Group onChange={event => { if (event.target.value === 'oracle') openOracle() }} options={[
+            { value: 'file', label: 'Dosya veya arşiv' }, { value: 'git', label: 'Bitbucket deposu' },
+            { value: 'oracle', label: 'Canlı Metadata Bağlantısı' },
+          ]} />
         </Form.Item>}
       </>}
       {kind === 'git' && <Form.Item name="source_category" label="Depo İçeriği">
@@ -254,7 +266,7 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(false)
-  const [dialog, setDialog] = useState<'add' | Row>()
+  const [dialog, setDialog] = useState<'add' | 'oracle' | Row>()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
   const pending = useRef<{ fingerprint: string; key: string } | undefined>(undefined)
@@ -264,7 +276,7 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
   const list = useList(queryPath('/sources', { project_id: project, limit: '100' }), reload)
   const rows = (list.data?.items ?? []).map(row => ({
     ...row, source_detail: sourceLocation(row),
-    acquisition: row.kind === 'git' ? 'bitbucket' : row.kind === 'local_folder' ? 'local_folder' : 'Dosya veya Arşiv',
+    acquisition: row.kind === 'oracle_metadata' ? 'oracle_metadata' : row.kind === 'git' ? 'bitbucket' : row.kind === 'local_folder' ? 'local_folder' : 'Dosya veya Arşiv',
     freshness_status: (row.freshness as { status?: string } | null)?.status ?? 'UNKNOWN',
     checked_at: (row.freshness as { checked_at?: string } | null)?.checked_at,
     next_check_at: (row.freshness as { next_check_at?: string } | null)?.next_check_at,
@@ -349,7 +361,10 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
           onConfirm={() => sourceAction(row, close)}><Button danger>Kaldır</Button></Popconfirm>
       </Space>} />
     {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
-    {dialog && <SourceDialog project={project} edit={dialog === 'add' ? undefined : dialog} changed={refresh}
-      close={() => setDialog(undefined)} />}
+    {dialog === 'oracle' || typeof dialog === 'object' && dialog.kind === 'oracle_metadata'
+      ? <OracleSourceDialog project={project} edit={dialog === 'oracle' ? undefined : dialog} changed={() => { refresh(); setDialog(undefined) }}
+        close={() => setDialog(dialog === 'oracle' ? 'add' : undefined)} />
+      : dialog && <SourceDialog project={project} edit={dialog === 'add' ? undefined : dialog} changed={refresh}
+        openOracle={() => setDialog('oracle')} close={() => setDialog(undefined)} />}
   </>
 }

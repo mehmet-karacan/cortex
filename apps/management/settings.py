@@ -16,6 +16,7 @@ SECRET_NAMES = frozenset({
     "BITBUCKET_BASE_URL", "BITBUCKET_USERNAME", "BITBUCKET_TOKEN", "BITBUCKET_PASSWORD",
     "LITELLM_BASE_URL", "LITELLM_API_KEY", "LITELLM_QUERY_API_KEY",
     "PI_LITELLM_ALLOWED_ORIGIN", "PI_GIT_ALLOWED_ORIGIN", "PI_CA_BUNDLE",
+    "PI_ORACLE_TARGETS_FILE", "PI_ORACLE_CA_BUNDLE",
 })
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUILD_FIELDS = {
@@ -35,11 +36,13 @@ MANAGED_NAMES = frozenset({
 })
 FILE_LIMIT = 1024 ** 2
 BITBUCKET_PROFILE_SETTING = re.compile(r"CORTEX_BB_[0-9A-F]{32}_(?:URL|SECRET|USERNAME)")
+ORACLE_PROFILE_SETTING = re.compile(r"CORTEX_ORACLE_[A-Z0-9_]{1,72}_PASSWORD")
 
 
 def secret_name(reference):
     prefix, separator, name = reference.partition(":")
-    if prefix != "env" or not separator or (name not in SECRET_NAMES and not BITBUCKET_PROFILE_SETTING.fullmatch(name)):
+    if prefix != "env" or not separator or (name not in SECRET_NAMES and not BITBUCKET_PROFILE_SETTING.fullmatch(name)
+            and not ORACLE_PROFILE_SETTING.fullmatch(name)):
         raise ValueError("SECRET_REF_INVALID")
     return name
 
@@ -70,6 +73,8 @@ def settings_values(names):
 
 def resolve(reference):
     name = secret_name(reference)
+    if ORACLE_PROFILE_SETTING.fullmatch(name) and name not in os.environ:
+        verify_settings_location()
     value = settings_values([name])[name]
     if not value or re.search(r"[\x00-\x1f\x7f]", value):
         raise ValueError("SECRET_UNAVAILABLE")
@@ -115,7 +120,8 @@ def verify_settings_location(*, create=False):
 
 
 def update_local_settings(changes, validate=None):
-    if not changes or any(name not in MANAGED_NAMES and not BITBUCKET_PROFILE_SETTING.fullmatch(name) for name in changes):
+    if not changes or any(name not in MANAGED_NAMES and not BITBUCKET_PROFILE_SETTING.fullmatch(name)
+                          and not ORACLE_PROFILE_SETTING.fullmatch(name) for name in changes):
         raise ValueError("LOCAL_SETTINGS_FIELDS")
     if any(not isinstance(value, str) or len(value) > 4096 or re.search(r"[\x00-\x1f\x7f]", value)
            for value in changes.values()):

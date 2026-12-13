@@ -12,7 +12,7 @@ from packages.compiler.model import Analysis, Entity, Proof, Reference, identity
 from packages.contracts import parse_json
 
 
-KINDS = {"TABLE": "table", "VIEW": "view", "SEQUENCE": "sequence"}
+KINDS = {"TABLE": "table", "VIEW": "view", "SEQUENCE": "sequence", "INDEX": "index", "SYNONYM": "synonym"}
 PLSQL_EXPORT_KINDS = {"PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER"}
 STATIC_SQL = (exp.Select, exp.Union, exp.Insert, exp.Update, exp.Delete, exp.Merge)
 SAFE_IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_$#]*")
@@ -825,14 +825,109 @@ def _structural_oracle_ddl(text):
     return text, sorted(gaps)
 
 
-def analyze_ddl(text, *, detect_plsql=True):
-    result = Analysis("oracle-ddl-v1")
+def definition_excerpt(lines, proof):
+    start = proof.locator.get("line_start", 1)
+    if not 1 <= start <= len(lines):
+        return None
+    selected = lines[start - 1:start + 10]
+    excerpt = "\n".join(selected)[:2000].strip()
+    return Proof({"line_start": start, "line_end": start + excerpt.count("\n"), "ddl_excerpt": True}, excerpt) if excerpt else None
+
+
+def _named_oracle_object(text):
+    tokens = Dialect.get_or_raise("oracle").tokenize(text)
+    if not tokens or tokens[0].token_type != TokenType.CREATE:
+        return None
+    start = 1
+    while start < len(tokens) and _word(tokens[start]) in {
+        "OR", "REPLACE", "EDITIONABLE", "NONEDITIONABLE", "UNIQUE", "BITMAP",
+    }:
+        start += 1
+    if start >= len(tokens) or _word(tokens[start]) not in {"INDEX", "SYNONYM"}:
+        return None
+    kind = _word(tokens[start])
+    result = Analysis("oracle-ddl-v2")
+    name, end = _native_name(tokens, start + 1)
+    separator = "ON" if kind == "INDEX" else "FOR"
+    if not name or end - start - 1 not in {1, 3} or end >= len(tokens) or _word(tokens[end]) != separator:
+        result.gaps.append("ORACLE_IDENTIFIER_UNSUPPORTED")
+        return result
+    target, stop = _native_name(tokens, end + 1)
+    remainder = [token for token in tokens[stop:] if token.token_type != TokenType.SEMICOLON]
+    supported = (
+        bool(remainder) and remainder[0].token_type == TokenType.L_PAREN
+        and all(token.token_type != TokenType.CREATE for token in remainder)
+        if kind == "INDEX" else not remainder
+    )
+    if not target or stop - end - 1 not in {1, 3} or not supported:
+        result.gaps.append("ORACLE_OBJECT_TARGET_UNSUPPORTED")
+        return result
+    proof = Proof({"line_start": tokens[start].line, "line_end": tokens[stop - 1].line},
+                  f"{kind} {name} {separator} {target}")
+    entity = Entity(KINDS[kind], name, tokens[end - 1].text, proof)
+    result.entities.append(entity)
+    if kind == "INDEX":
+        if stop - end - 1 == 1 and end - start - 1 == 3:
+            target = f"{normalized(tokens[start + 1].text, tokens[start + 1].token_type == TokenType.IDENTIFIER)}.{target}"
+        result.relations.append(Reference(entity.key, ("table", target), "depends_on", proof, "REFERENCE"))
+    # Sinonimin hedef türü sözdiziminde yer almadığından ilişki sözlük kanıtıyla çözülür.
+    return result
+
+
+def _table_constraints(result, table, key, elements):
+    for parent in elements:
+        if isinstance(parent, exp.ColumnDef):
+            entries = [(entry.kind, entry.this or parent.this, (parent.this,), parent.name) for entry in parent.constraints]
+        elif isinstance(parent, exp.Constraint):
+            entries = [(entry, parent.this, (), parent.name) for entry in parent.expressions]
+        else:
+            entries = [(parent, None, (), "")]
+        for entry, locator, inline, label in entries:
+            if isinstance(entry, (exp.PrimaryKey, exp.PrimaryKeyColumnConstraint)):
+                kind, reference = "PRIMARY KEY", None
+            elif isinstance(entry, (exp.ForeignKey, exp.Reference)):
+                kind = "FOREIGN KEY"
+                reference = entry if isinstance(entry, exp.Reference) else entry.args.get("reference")
+            elif isinstance(entry, (exp.UniqueColumnConstraint, exp.CheckColumnConstraint)):
+                kind = "UNIQUE" if isinstance(entry, exp.UniqueColumnConstraint) else "CHECK"
+                reference = None
+            else:
+                continue
+            columns = inline or tuple(node for node in entry.expressions if isinstance(node, exp.Identifier))
+            anchor = locator or next(iter(columns), None)
+            if anchor is None:
+                result.gaps.append("ORACLE_CONSTRAINT_LOCATOR_UNSUPPORTED")
+                continue
+            names = [identifier(node) for node in columns]
+            label = identifier(locator) if label else kind.replace(" ", "_")
+            name = f"{key[1]}.{label}#{identity(kind, names, entry.sql(dialect='oracle'))[:12]}"
+            proof = _proof(anchor, f"{kind} {key[1]} ({', '.join(names)})")
+            entity = Entity("constraint", name, label, proof, properties={"constraint_type": kind, "columns": names})
+            result.entities.append(entity)
+            result.relations.append(Reference(key, entity.key, "contains", proof))
+            schema = reference.this if isinstance(reference, exp.Reference) else None
+            if isinstance(schema, exp.Schema):
+                target = table_key(schema.this)
+                if not schema.this.db and table.db:
+                    target = f"{identifier(table.args['db'])}.{target}"
+                link = _proof(schema.this.this, f"{key[1]} ({', '.join(names)}) REFERENCES {target}")
+                result.relations.append(Reference(entity.key, ("table", target), "depends_on", link, "REFERENCE"))
+            elif kind == "FOREIGN KEY":
+                result.gaps.append("ORACLE_CONSTRAINT_TARGET_UNRESOLVED")
+
+
+def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
+    result = Analysis("oracle-ddl-v2" if structural_metadata else "oracle-ddl-v1")
     if len(text) > 2_000_000:
         result.gaps.append("SQL_RESOURCE_LIMIT")
         return result
     if detect_plsql and (plsql := _plsql(text)):
         return plsql
     try:
+        if structural_metadata and re.match(r"(?is)\s*CREATE\b[^;]{0,180}\b(?:INDEX|SYNONYM)\b", text):
+            named = _named_oracle_object(text)
+            if named is not None:
+                return named
         try:
             units = parse(text, read="oracle")
         except ParseError as error:
@@ -859,6 +954,8 @@ def analyze_ddl(text, *, detect_plsql=True):
             key = (kind, name)
             result.entities.append(Entity(kind, name, table.name, _proof(table.this, f"{unit.args['kind']} {name}")))
             if schema and kind == "table":
+                if structural_metadata:
+                    _table_constraints(result, table, key, schema.expressions)
                 for parent in schema.expressions:
                     if isinstance(parent, exp.ColumnDef):
                         column = f"{name}.{identifier(parent.this)}"

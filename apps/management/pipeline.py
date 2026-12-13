@@ -15,7 +15,7 @@ from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.local_sources import import_folder
-from apps.management import build_progress, instructions, specialist_profiles
+from apps.management import build_progress, instructions, oracle_sources, specialist_profiles
 from apps.management.model_catalog import job_configuration
 from apps.management.models import ModelFault, from_environment
 from apps.management.queue import _event, job_key
@@ -85,6 +85,8 @@ def _acquire(root, row, profile, project_code, stopped=None):
                 raise ValueError("BITBUCKET_PATH_NOT_FOUND")
         return revision, files
     config = parse_json(row["config_json"])
+    if config.get("acquisition") == oracle_sources.KIND:
+        return oracle_sources.acquire(row, profile, project_code, stopped)
     if folder := config.get("folder_path"):
         files = import_folder(folder, root, project_code, limits, stopped=stopped)
         return inventory_hash(files), files
@@ -115,11 +117,11 @@ def new_policy(db):
     return replace(policy, specialist_profiles=[profile | {"alias": policy.specialist, "effort": None} for profile in active])
 
 
-def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes):
+def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes, structural_only=False):
     with transaction(queue.path) as db:
         verify_project(db, project, project_codes)
         requested = None if source_ids is None else sorted(source_ids)
-        request_fingerprint = identity(mode, requested)
+        request_fingerprint = identity(mode, requested, True) if structural_only else identity(mode, requested)
         idempotency = identity("build-request", project, actor, request_key) if request_key else None
         if idempotency:
             prior = db.execute(
@@ -130,11 +132,6 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
                 if prior[1] != request_fingerprint:
                     raise ValueError("BUILD_IDEMPOTENCY_CONFLICT")
                 return prior[0]
-        policy = new_policy(db)
-        if policy:
-            policy = replace(policy, instruction_versions=instructions.freeze(db, project))
-        settings = policy.as_settings() if policy else None
-        policy_fingerprint = identity(settings) if settings else None
         active = db.execute(
             f"SELECT s.id,s.source_key,s.resource_version,s.component_id,{SOURCE_KIND} AS kind,"
             f"{SOURCE_NAME} AS name FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE} ORDER BY s.id",
@@ -149,14 +146,28 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         if len(set(selected)) != len(selected):
             raise ValueError("BUILD_SOURCE_SELECTION_INVALID")
         sources = [dict(by_id[identifier]) for identifier in selected]
+        for source in sources:
+            if source["kind"] == oracle_sources.KIND:
+                current = db.execute("SELECT * FROM source_config WHERE project_id=? AND id=?",
+                                     (project, source["id"])).fetchone()
+                profile = oracle_sources.profile_for_source(db, current)
+                source["oracle_profile_version"] = profile["resource_version"]
+                structural_only = True
+        policy = None if structural_only else new_policy(db)
+        if policy:
+            policy = replace(policy, instruction_versions=instructions.freeze(db, project))
+        settings = policy.as_settings() if policy else None
+        policy_fingerprint = identity(settings) if settings else None
         selection = dict(sources=sources, mode=mode, expected=sorted(row["source_key"] for row in active),
                          source_scope="full" if len(selected) == len(active) else "partial")
+        if structural_only:
+            selection["structural_only"] = True
         if policy_fingerprint is not None:
             selection["model_policy"] = policy_fingerprint
         fingerprint = identity(project, selection, request_key)
         if idempotency:
             selection["request_fingerprint"] = request_fingerprint
-        fixed_inputs = all(row["kind"] not in {"git", "local_folder"} for row in sources)
+        fixed_inputs = all(row["kind"] not in {"git", "local_folder", oracle_sources.KIND} for row in sources)
         existing = db.execute(
             "SELECT j.id FROM job j JOIN task t ON t.job_id=j.id WHERE j.project_id=? AND t.task_key='acquire' "
             "AND t.input_fingerprint=? AND (j.status IN ('QUEUED','RUNNING','CANCELLING') OR ?) "
@@ -213,6 +224,11 @@ def _acquire_snapshot(queue, root, lease, stopped):
                 if profile is None:
                     raise ValueError("CONNECTION_PROJECT_MISMATCH")
                 profiles[source_id] = profile
+            elif row["effective_kind"] == oracle_sources.KIND:
+                profile = oracle_sources.profile_for_source(db, row)
+                if profile["resource_version"] != selected.get("oracle_profile_version"):
+                    raise ValueError("ORACLE_PROFILE_CHANGED")
+                profiles[source_id] = profile
             records.append(row)
         db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
                    (now(), intake["id"]))
@@ -224,9 +240,14 @@ def _acquire_snapshot(queue, root, lease, stopped):
         queue.progress(lease, "snapshot", "SOURCE_STARTED", task=intake["id"], details=details)
         try:
             revision, files = _acquire(root, row, profiles.get(row["id"]), project_code, stopped)
-        except ValueError:
+        except ValueError as error:
             if stopped.is_set():
                 return
+            if row["effective_kind"] == oracle_sources.KIND:
+                code = str(error) if str(error) in oracle_sources.ERRORS else "ORACLE_METADATA_UNAVAILABLE"
+                with transaction(queue.path) as db:
+                    queue._owned(db, lease, queue._time())
+                    db.execute("UPDATE job SET error_code=? WHERE id=?", (code, lease.job))
             raise
         payload = canonical([asdict(item) for item in files]).encode()
         if len(payload) > 400 * 1024 ** 2:
@@ -241,9 +262,13 @@ def _acquire_snapshot(queue, root, lease, stopped):
         if queue._owned(db, lease, queue._time())["status"] != "RUNNING":
             return
         for row in records:
-            version = db.execute("SELECT resource_version FROM source_config WHERE id=?", (row["id"],)).fetchone()
-            if not version or version[0] != row["resource_version"]:
+            current = db.execute("SELECT * FROM source_config WHERE id=?", (row["id"],)).fetchone()
+            if not current or current["resource_version"] != row["resource_version"]:
                 raise ValueError("SOURCE_CHANGED")
+            if row["effective_kind"] == oracle_sources.KIND and (
+                oracle_sources.profile_for_source(db, current)["resource_version"] != profiles[row["id"]]["resource_version"]
+            ):
+                raise ValueError("ORACLE_PROFILE_CHANGED")
         if selection.get("source_scope") == "full":
             current = {row[0] for row in db.execute(
                 f"SELECT s.id FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE}", (project,),
@@ -258,6 +283,14 @@ def _acquire_snapshot(queue, root, lease, stopped):
                       if (namespace := parse_json(row["config_json"]).get("binding_namespace"))}
         if namespaces:
             plan["namespaces"] = namespaces
+        oracle_inputs = {}
+        for row in records:
+            if row["effective_kind"] == oracle_sources.KIND:
+                target = oracle_sources.target_for_profile(profiles[row["id"]], project_code)
+                oracle_inputs[row["id"]] = {"adapter": oracle_sources.oracle.ADAPTER, "environment": target.environment,
+                                            "source_name": parse_json(row["config_json"])["display_name"]}
+        if oracle_inputs:
+            plan["oracle_inputs"] = oracle_inputs
         config = identity(plan)
         existing = db.execute("SELECT id FROM source_snapshot WHERE project_id=? AND config_sha256=?",
                               (project, config)).fetchone()
@@ -265,7 +298,7 @@ def _acquire_snapshot(queue, root, lease, stopped):
                                                        acquisitions, config)
         _save_object(root / "snapshot-policies", config, canonical(plan).encode())
         stamp = now()
-        db.execute("UPDATE job SET source_snapshot_id=?,updated_by=?,updated_at=? WHERE id=?",
+        db.execute("UPDATE job SET source_snapshot_id=?,error_code=NULL,updated_by=?,updated_at=? WHERE id=?",
                    (snapshot, lease.owner, stamp, lease.job))
         db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,finished_at=? WHERE id=?",
                    (snapshot, stamp, intake["id"]))
@@ -282,11 +315,22 @@ def source_revision(row, profile, workspace, project_code):
             if row["subpath"] != ".":
                 source.check_directory(row["repository_ref"], revision, row["subpath"])
             return revision
-    if folder := parse_json(row["config_json"]).get("folder_path"):
+    config = parse_json(row["config_json"])
+    if config.get("acquisition") == oracle_sources.KIND:
+        return oracle_sources.read_revision(row, profile, project_code)
+    if folder := config.get("folder_path"):
         return inventory_hash(import_folder(folder, workspace, project_code))
     if row["upload_checksum"] is None:
         raise ValueError("SOURCE_IMPORT_UNAVAILABLE")
     return row["upload_checksum"]
+
+
+def revision_status(row, revision, baseline):
+    if baseline is None:
+        return "NOT_BUILT"
+    if parse_json(row["config_json"]).get("acquisition") == oracle_sources.KIND:
+        return "UNKNOWN" if baseline[0] == revision else "POSSIBLY_CHANGED"
+    return "UNCHANGED" if baseline[0] == revision else "CHANGED"
 
 
 def _continuation_policy(saved):
@@ -484,8 +528,8 @@ def worker_build(queue, root, lease, cancelled):
         if state["status"] != "RUNNING":
             return
         project = db.execute("SELECT code FROM project WHERE id=?", (state["project_id"],)).fetchone()[0]
-        config = db.execute("SELECT config_sha256 FROM source_snapshot WHERE id=? AND project_id=?",
-                            (state["source_snapshot_id"], state["project_id"])).fetchone()[0]
+        config, frozen_at = db.execute("SELECT config_sha256,created_at FROM source_snapshot WHERE id=? AND project_id=?",
+                            (state["source_snapshot_id"], state["project_id"])).fetchone()
         prior = db.execute("SELECT package_id,manifest_sha256 FROM build_artifact WHERE job_id=?", (lease.job,)).fetchone()
         continuation = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-continuation' "
                                   "AND status IN ('PENDING','FAILED')", (lease.job,)).fetchone()
@@ -524,14 +568,18 @@ def worker_build(queue, root, lease, cancelled):
         files = tuple(SourceFile(**entry) for entry in parse_json(file.read_bytes()))
         if inventory_hash(files) != checksum:
             raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
+        oracle_input = plan.get("oracle_inputs", {}).get(item["source_config_id"])
         sources.append(Source(item["source_key"], item["kind"], item["component_id"], item["revision"], files,
                               ("catalog:read", "catalog:source.read"), plan["required"][item["source_config_id"]],
-                              plan.get("namespaces", {}).get(item["source_config_id"])))
+                              plan.get("namespaces", {}).get(item["source_config_id"]),
+                              oracle_input | {"frozen_at": frozen_at} if oracle_input else None))
     cache = None
+    oracle_build = False
     if config_record:
         saved_selection = parse_json(config_record[0])
         reuse_cache = saved_selection["mode"] == "reuse_validated_cache"
         partial_scope = saved_selection.get("source_scope") == "partial"
+        oracle_build = any(item["kind"] == oracle_sources.KIND for item in saved_selection["sources"])
     else:
         reuse_cache = state["idempotency_key"] == job_key(state["project_id"], state["source_snapshot_id"], config, "normal")
         partial_scope = False
@@ -551,7 +599,7 @@ def worker_build(queue, root, lease, cancelled):
             saved = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'",
                                (lease.job,)).fetchone()
             if saved is None:
-                policy = BuildPolicy.environment()
+                policy = None if config_record and saved_selection.get("structural_only") else BuildPolicy.environment()
                 settings = policy.as_settings() if policy else None
                 if config_record:
                     expected_policy = saved_selection.get("model_policy")
@@ -625,6 +673,10 @@ def worker_build(queue, root, lease, cancelled):
         if fresh["status"] != "RUNNING":
             return
         _record_indexing(db, lease.job, manifest, models)
+        if oracle_build and manifest["coverage"]["blocking_issue_count"]:
+            partial_scope = True
+            db.execute("UPDATE task SET checkpoint_json=json_set(checkpoint_json,'$.source_scope','partial') "
+                       "WHERE job_id=? AND task_key='acquire'", (lease.job,))
         if continuation:
             changed = db.execute("UPDATE build_artifact SET package_id=?,manifest_sha256=?,relative_path=?,created_at=? "
                                  "WHERE job_id=? AND status='VALIDATED'", (package, manifest_hash, f"packages/{package}",

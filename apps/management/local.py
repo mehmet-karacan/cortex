@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from apps.management.api import create_app, session_identity
 from apps.management.deployment import Deployment
 from apps.management.pipeline import worker_build
+from apps.management.oracle_sources import migrate as migrate_oracle_sources
 from apps.management.source_checks import migrate_source_checks, poll_sources
 from apps.management.queue import Queue
 from apps.management.worker import run_once
@@ -50,6 +51,7 @@ def serve(database, workspace, port):
 
 def work(database, workspace, owner, single):
     migrate_source_checks(database)
+    migrate_oracle_sources(database)
     queue = Queue(database)
     interval = int(os.getenv("CORTEX_SOURCE_POLL_SECONDS", "30"))
     if not 0 <= interval <= 86400 or 0 < interval < 15:

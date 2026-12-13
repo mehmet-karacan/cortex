@@ -6,9 +6,13 @@
 
 ## 1. Korunan Sınır
 
-Cortex kodu, şema metadata'sını, ODI akışlarını ve belgeleri inceleyerek derlenmiş bilgi sunar. V1 iş verisi okumaz ve uygulama DB'sine sorgu göndermez. Runtime container'ında Oracle/PostgreSQL sürücüsü veya bağlantı bilgisi bulunmaz. SQL yürütme, genel ağ vekili, shell, serbest dosya yolu, yayın ve kaynak yazma aracı yoktur. İstemci LLM'nin ürettiği SQL veya test verisi yalnız metin taslağıdır; runtime tarafından çalıştırılabilecek bir kanala dönüştürülmez.
+Cortex kodu, şema metadata'sını, ODI akışlarını ve belgeleri inceleyerek derlenmiş bilgi sunar. V1 iş verisi okumaz. Runtime Oracle/PostgreSQL bağlantısı açmaz ve bu sürücüleri veya bağlantı bilgilerini taşımaz. 04A yönetim ve worker sürecinde yalnız onaylı Oracle hedefi için sabit, bind parametreli sözlük SELECT'leri ve DBMS_METADATA.GET_DDL kullanılabilir. SQL yürütme, genel ağ vekili, shell, serbest dosya yolu, yayın ve kaynak yazma aracı yoktur. İstemci LLM'nin ürettiği SQL veya test verisi yalnız metin taslağıdır; runtime tarafından çalıştırılabilecek bir kanala dönüştürülmez.
 
 Bu sınır, ürünün kendi SQLite sorgularını güvenli yapma ihtiyacını ortadan kaldırmaz. Aynı şekilde modelin yalnız taslak üretmesi, taslağın doğru veya daha sonra elle çalıştırılmasının güvenli olduğunu kanıtlamaz. Kaynak doğruluğu, yetki, parser kapsamı ve uygulama sürümü ayrı denetlenir.
+
+Oracle bağlantısı `DEFAULT` oturum rolünde ve TCPS olarak açılır. Profil hedefi, proje, şema, DNS/IP, sertifika DN'si ve servis yönetim yapılandırmasıyla sınırlandırılır. Güvenli parola alanı yazmaya özeldir. SQLite yalnız profil referansını tutar. Oturumun nesne tanımına ve ilgili `ALL_*` görünümlerine erişimi yeterli olmalıdır. Başkasına ait nesnenin DDL'i için kurumca onaylanmış dar erişim sağlanamıyorsa ilgili kapsam açık kalır. `SYSDBA`, `SYSOPER` veya geniş katalog rolü ile kabul yapılmaz. [Oracle DBMS_METADATA izin modeli](https://docs.oracle.com/en/database/oracle/oracle-database/19/arpls/DBMS_METADATA.html)
+
+Bağlantı ve çağrı süreleri sekiz saniye ile sınırlanır. Metadata işlemi ayrıca 75 saniyelik süre, 512 nesne, nesne başına 2 MB DDL ve 48 MB snapshot sınırlarını uygular. Worker iptalini sorgular arasında ve LOB sonrasında kontrol eder. Okuma sırasında Oracle erişimi kaybolursa nesneler silinmiş kabul edilmez. Canlı veritabanının aynı saniyedeki değişiklikleri ve envanter dışında kalan yorum/bağımlılık değişiklikleri yalnız hafif kontrolden kesinleştirilemez.
 
 ## 2. Güven Bölgeleri Ve Veri Akışı
 

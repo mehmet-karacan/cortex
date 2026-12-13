@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 from starlette.concurrency import run_in_threadpool
 
-from apps.management import build_progress
+from apps.management import build_progress, oracle_sources
 from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, package_difference, read_catalog
 from apps.management.bitbucket import branch_ref
 from apps.management.bitbucket_profiles import PRIVATE_PROFILE, create_profile
@@ -29,7 +29,7 @@ from apps.management.models import (
     DEEPSEEK, EMBEDDING, MAX_TECHNICAL_NANO_USD, MAX_TECHNICAL_REQUESTS, PRICE, QWEN, Budget, ModelFault,
     budget_usage_details, environment_configured, model_price, model_registry,
 )
-from apps.management.pipeline import continuation_state, continue_analysis, load_bitbucket, queue_build, source_revision
+from apps.management.pipeline import continuation_state, continue_analysis, load_bitbucket, queue_build, revision_status, source_revision
 from apps.management.publication import PACKAGE_ENRICHMENT_BLOCKERS, approve
 from apps.management.queue import Queue
 from apps.management.registry import (
@@ -58,6 +58,10 @@ RECORDS = {
                f"{SOURCE_NAME} AS source_name,{SOURCE_CATEGORY} AS source_category,{OBSERVATION},"
                "json_extract(s.config_json,'$.display_name') AS display_name,"
                "json_extract(s.config_json,'$.folder_path') AS folder_path,"
+               "json_extract(s.config_json,'$.oracle_profile_id') AS oracle_profile_id,"
+               "json_extract(s.config_json,'$.schemas') AS schemas,"
+               "json_extract(s.config_json,'$.object_types') AS object_types,"
+               "json_extract(s.config_json,'$.object_name') AS object_name,"
                "(SELECT json_object('last_scan_status',j.status,'last_scan_at',j.updated_at) "
                "FROM job j LEFT JOIN task t ON t.job_id=j.id AND t.task_key='acquire' "
                "WHERE j.project_id=s.project_id AND (EXISTS(SELECT 1 FROM json_each(t.checkpoint_json,'$.sources') x "
@@ -125,6 +129,9 @@ def as_row(row):
     for field in ("configured", "auto_build", "required_for_publish"):
         if field in value:
             value[field] = bool(value[field])
+    for field in ("schemas", "object_types"):
+        if value.get(field):
+            value[field] = json.loads(value[field])
     if "last_scan" in value:
         scan = value.pop("last_scan")
         value.update(json.loads(scan) if scan else {"last_scan_status": "IDLE", "last_scan_at": None})
@@ -158,6 +165,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     instructions.migrate_instructions(path)
     model_catalog.specialist_profiles.migrate(path)
     instructions.migrate_defaults(path)
+    oracle_sources.migrate(path)
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -559,12 +567,12 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                                   "WHERE i.source_config_id=? AND s.project_id=? ORDER BY s.created_at DESC LIMIT 1",
                                   (source_id, project_id)).fetchone()
             profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
-                                 (row["connection_profile_id"], project_id)).fetchone() if row["kind"] == "git" else None
+                                 (row["connection_profile_id"], project_id)).fetchone() if row["kind"] == "git" else oracle_sources.profile_for_source(db, row)
         try:
             revision = source_revision(row, profile, workspace, project_code)
         except (ValueError, OSError):
             return {"status": "UNAVAILABLE"}
-        return {"status": "NOT_BUILT" if previous is None else "UNCHANGED" if previous[0] == revision else "CHANGED"}
+        return {"status": revision_status(row, revision, previous)}
 
     @app.post("/api/v1/connections/{connection_id}/test")
     def test_connection(request: Request, connection_id: str):
@@ -640,7 +648,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(422, "INPUT_INVALID")
         try:
             key = queue_build(queue, body["project_id"], body.get("source_ids"), body["build_mode"], request_key,
-                              actor=user.subject, project_codes=user.projects)
+                              actor=user.subject, project_codes=user.projects, structural_only=body.get("structural_only", False))
         except ModelFault as error:
             raise HTTPException(422, str(error)) from None
         except ValueError as error:
@@ -1081,6 +1089,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(409, "DEPLOYMENT_RECEIPT_REQUIRED")
         return await run_in_threadpool(deployment.publish, user, body)
 
+    def oracle_source_result(identifier):
+        with read_db() as db:
+            return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (identifier,)).fetchone())
+
+    oracle_sources.register(app, path, authorized, payload, origin, oracle_source_result)
     register_connection_settings(app, authorized, origin, on_litellm_changed=lambda: model_catalog.invalidate(path))
     if isinstance(assets, Path) and assets.is_dir():
         app.mount("/", StaticFiles(directory=assets, html=True), name="management-ui")

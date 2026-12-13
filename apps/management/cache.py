@@ -54,6 +54,8 @@ class ParserCache:
             compiler = f"{compiler}/{JAVA_IMPORT_CACHE_REVISION}"
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
+        if source.oracle_metadata:
+            dependency = identity(dependency, source.oracle_metadata["adapter"], file.status)
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))
         self.used.add(key)
         with transaction(self.database) as database:

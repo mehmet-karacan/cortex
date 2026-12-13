@@ -1,5 +1,21 @@
 # Kaynak Ve Yapılandırma
 
+## Oracle metadata edinimi
+
+Veritabanı kaynakları canlı Oracle metadata bağlantısı, mevcut DDL Snapshot deposu veya DDL dosyası/arşivi ile edinilir. Canlı kaynak Oracle hedef profili, izinli şemalar, isteğe bağlı nesne türü ve tam nesne adı alır. Bağlantı testi Oracle sürümünü ve sözlük görünürlüğünü döndürür. Menüde yalnız Oracle motoru sunulur. Farklı veri motorları ileride kendi edinim sözleşmesini uygulayabilir. API profili, bağlantı testi ve kaynak işlemleri [yönetim API sözleşmesinde](../sozlesmeler/yonetim-api.openapi.json) tanımlıdır.
+
+| Metadata | Edinim ve kanıt sınırı |
+| --- | --- |
+| Tablo ve kolon | `ALL_OBJECTS` ve `DBMS_METADATA.GET_DDL` üzerinden yapısal tanım. |
+| PK, FK, UNIQUE ve CHECK | DDL ayrıştırıcısı desteklediği bildirimi kaynak satırıyla kaydeder. FK hedefi aynı edinim kapsamında tekil çözüldüğünde ilişki kurulur. Karmaşık kısıt durumları açık kapsam sınırı olarak görünür. |
+| İndeks, synonym, view ve sequence | İndeksin tablo hedefi açık DDL'den, synonym'in hedef türü uygun sözlük kanıtından çözülür. View için görünür nesne bağı doğrulanabilir. Tam kolon kökeni ve uzak/public synonym kapsam dışındadır. |
+| Paket spec/body, procedure, function ve trigger | Ayrı nesne dosyaları. Ayrıştırılan başlıklar ve çözülen bağlar kanıtlıdır. Wrapped, görünmeyen body ve dinamik SQL kapsamı açık kalır. Invalid nesne kaydı adaydır. |
+| Yorum ve bağımlılık | Seçili nesneler için `ALL_TAB_COMMENTS`, `ALL_COL_COMMENTS`, `ALL_DEPENDENCIES`. Kaynak dışı veya uzak hedef doğrulanmış ilişki üretmez. Grant ve kullanıcı/rol envanteri alınmaz. |
+
+Satır konumu normalize edilmiş kaynak metnine aittir. Paket içi DDL örneği 2.000 karakterle sınırlıdır ve yalnız uygun, görünür kanıta eklenir. İş verisi içerebilecek yorum veya string literal bulunan DDL satırları için yapısal ayrıştırıcı kanıtı sunulur. Sözlük bağımlılığı aynı tür ve uçlara sahip ayrıştırıcı ilişkisinin ayrı ikinci kaydını üretmez.
+
+Envanter başta ve sonda karşılaştırılır. Tek SCN tutarlılığı sağlanmaz. Görünen değişiklik alımı başarısız kılar. Eksik DDL veya parser kapsamı kısmi aday üretir ve önceki tam adayın yerini almaz. Bir yoklamada `ALL_OBJECTS` işareti değişmemişse `UNKNOWN`, fark görülmüşse `POSSIBLY_CHANGED` görünür. Kapsam boşsa veya erişim kesildiyse neden gösterilir. Yoklama tam DDL istemez ve model işi açmaz.
+
 ## Proje Haritası
 
 Bu harita kullanıcı beyanıyla repo arşivi incelemesini birlikte gösterir. Repo slug'ı uzaktaki URL değildir; gerçek kurum Git sunucusu connection profile'da tanımlanır. Paket içine erişim şifresi, iç DB adresi veya kullanıcıya ait mutlak çalışma dizini yazılmaz.
