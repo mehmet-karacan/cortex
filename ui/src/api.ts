@@ -10,6 +10,11 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const codes: Record<string, string> = {
+      MODEL_PROBE_UNAVAILABLE: 'Küçük model denemesi doğrulanamadı.',
+      MODEL_CATALOG_UNAVAILABLE: 'Geçit model listesi alınamadı. Bağlantıyı ve model listeleme yetkisini kontrol edin.',
+      MODEL_ASSIGNMENT_UNAVAILABLE: 'Bu görev için erişilebilir ve yeteneği doğrulanmış bir model seçin.',
+      MODEL_EFFORT_UNSUPPORTED: 'Seçili model bu efor düzeyini desteklemiyor.',
+      BUILD_MODEL_ROLES_INVALID: 'Sentez ve bağımsız doğrulama için farklı modeller seçin.',
       BUILD_SOURCE_LIMIT: 'Tarama için projede 1 ile 512 etkin kaynak olmalı.',
       BUILD_IDEMPOTENCY_CONFLICT: 'Bu tarama isteği farklı bir kaynak seçimiyle zaten kaydedildi.',
       IMPORT_RESOURCE_LIMIT: 'Dosya izin verilen yükleme boyutunu aşıyor.',

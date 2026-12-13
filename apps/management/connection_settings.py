@@ -393,7 +393,7 @@ def _loopback(host):
         return False
 
 
-def register_connection_settings(app, authorized, origin):
+def register_connection_settings(app, authorized, origin, *, on_litellm_changed=None):
     trusted = urlsplit(origin)
 
     def verify_request(request):
@@ -451,7 +451,12 @@ def register_connection_settings(app, authorized, origin):
 
     @app.put("/api/v1/settings/litellm")
     async def save_litellm(request: Request):
-        return await save(request, _save_litellm)
+        def update(body):
+            result = _save_litellm(body)
+            if on_litellm_changed and result["status"] == "SAVED" and body.keys() & {"base_url", "secret"}:
+                on_litellm_changed()
+            return result
+        return await save(request, update)
 
     @app.post("/api/v1/settings/bitbucket/test")
     def test_bitbucket(request: Request):

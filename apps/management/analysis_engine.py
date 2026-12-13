@@ -374,10 +374,16 @@ class AnalysisEngine:
         output = self.output_limit(role, items)
         if self.prompt_version in ADAPTIVE_VERSIONS:
             output = calibrated_output(role, output, len(canonical(payload).encode()))
+        profile = self.policy.profile(alias)
+        if profile and profile["output_limit"]:
+            output = min(output, profile["output_limit"])
         data = envelope(instruction, payload, output)
-        if self.prompt_version in ADAPTIVE_VERSIONS and role == "verification" and alias == QWEN:
+        task_role = "specialist" if role == "analysis" else role
+        if self.policy.efforts and (effort := self.policy.efforts.get(task_role)):
+            data["reasoning_effort"] = effort
+        if self.prompt_version in ADAPTIVE_VERSIONS and role == "verification" and alias == QWEN and profile is None:
             data["response_format"] = review_format(payload)
-        limits = request_limits(alias, "completion", data, max_output=max(2048, output))
+        limits = request_limits(alias, "completion", data, max_output=max(2048, output), profile=profile)
         return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits)
 
     def run(self, spec):
@@ -393,7 +399,7 @@ class AnalysisEngine:
         return state and state["status"] in {"SUCCEEDED", "FAILED", "SKIPPED"} and state["reason"] != "BUDGET_EXCEEDED"
 
     def admissible(self, spec, *, reserve_attempts=0, reserve_cost=0):
-        if self.settled(self.models.task_state(spec)):
+        if self.policy.budget.unlimited or self.settled(self.models.task_state(spec)):
             return True
         available, nano_usd = self.models.budget_remaining()
         return available > reserve_attempts and nano_usd >= spec.limits.reservation(spec.alias) + reserve_cost
@@ -546,7 +552,8 @@ class AnalysisEngine:
         existing = self.models.existing_tasks("analysis")
         source_hints = {row["key"]: {"ddl_export": "data", "odi_export": "processing"}.get(row["kind"], "unknown")
                         for row in plan["sources"]}
-        review = RequestLimits(1350, self.output_limit("verification", 2)).reservation(self.policy.verification)
+        review = 0 if self.policy.budget.unlimited else RequestLimits(
+            1350, self.output_limit("verification", 2)).reservation(self.policy.verification)
         for batches in _windows(fair_batches(plan["batches"]), self.policy.analysis_workers):
             available, money = self.models.budget_remaining()
             ready = []
@@ -568,7 +575,7 @@ class AnalysisEngine:
                     outcomes[batch["id"]] = ("OPEN", str(error), {}, {})
                     continue
                 state = self.models.task_state(spec) if key in existing else None
-                cost = spec.limits.reservation(spec.alias)
+                cost = 0 if self.policy.budget.unlimited else spec.limits.reservation(spec.alias)
                 if not self.settled(state):
                     if available <= 1 or money < cost + review:
                         continue
@@ -662,7 +669,8 @@ class AnalysisEngine:
                         self.synthesis_node(records[half:], scope, group, reserve))
             result, issue = None, str(error)
         else:
-            verification = RequestLimits(1500, self.output_limit("verification", 2)).reservation(self.policy.verification)
+            verification = 0 if self.policy.budget.unlimited else RequestLimits(
+                1500, self.output_limit("verification", 2)).reservation(self.policy.verification)
             result, issue = self.run_if_admitted(spec, reserve_attempts=reserve, reserve_cost=verification)
         output = result["claims"] if result else []
         clean = bool(output) and not result["unresolved"]
@@ -878,12 +886,13 @@ class AnalysisEngine:
             self.prompt_version = previous[0]
         plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources)
         outcomes = default_outcomes(plan, "PLANNED", None)
-        budget_plan, costs = self.forecast(database, plan)
+        budget_plan, costs = (None, {}) if self.policy.budget.unlimited else self.forecast(database, plan)
 
         def persist(complete):
             return checkpoint(self.models.queue, self.models.lease, plan, outcomes, costs, self.policy.specialist,
                               self.counts, directory=self.models.directory, save=self.models.save, complete=complete,
-                              budget_plan=budget_plan | {"rejections": dict(self.rejections)}, synthesis=self.nodes,
+                              budget_plan=budget_plan | {"rejections": dict(self.rejections)} if budget_plan else None,
+                              synthesis=self.nodes,
                               version=self.prompt_version, deferred_roles=self.deferred)
         persist(False)
         discovery = self.discovery(plan) if plan["batches"] else {}

@@ -217,7 +217,7 @@ class ConnectionSettingsTests(unittest.TestCase):
         with transaction(self.db) as db:
             self.assertEqual(db.execute("SELECT status FROM job WHERE id=?", (job,)).fetchone()[0], "SUCCEEDED")
             checkpoint = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'", (job,)).fetchone()[0]
-            self.assertEqual(json.loads(checkpoint), policy.as_settings())
+            self.assertEqual(json.loads(checkpoint), BuildPolicy.new_environment().as_settings())
         self.assertEqual(models[:2], [("discovery", QWEN), ("analysis", DEEPSEEK)])
         self.assertEqual(set(models), {("discovery", QWEN), ("analysis", DEEPSEEK), ("synthesis", QWEN),
                                        ("verification", DEEPSEEK), ("vectorize", EMBEDDING)})

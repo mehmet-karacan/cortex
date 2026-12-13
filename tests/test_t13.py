@@ -236,12 +236,15 @@ class ManagementTests(unittest.TestCase):
                 deployment.publish(principal, body)
             activate.assert_not_called()
 
-    def test_normal_derle_uses_one_profile_and_persists_budgeted_work(self):
+    def test_normal_derle_freezes_one_profile_and_ignores_legacy_budgets(self):
+        policy = {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "1", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "1",
+                  "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}
         columns = ",".join(f"C{index} NUMBER" for index in range(60))
         source = upload_source(self.client, self.gpu, f"CREATE TABLE GPU.DEMO({columns});".encode())
-        build = self.client.post("/api/v1/jobs", headers=self.headers, json={
-            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "full",
-        })
+        with patch.dict("os.environ", policy):
+            build = self.client.post("/api/v1/jobs", headers=self.headers, json={
+                "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "full",
+            })
         self.assertEqual(build.status_code, 202, build.text)
         job = build.json()["id"]
         calls = []
@@ -251,10 +254,7 @@ class ManagementTests(unittest.TestCase):
 
         profile = LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
                           transport=httpx.MockTransport(respond))
-        policy = {"CORTEX_BUILD_MODEL_MAX_NANO_USD": "100000000", "CORTEX_BUILD_MODEL_MAX_ATTEMPTS": "120",
-                  "CORTEX_BUILD_MODEL_REVISION": "fixture-v1"}
-        with patch.dict("os.environ", policy), \
-                patch("apps.management.pipeline.from_environment", return_value=profile) as connect:
+        with patch("apps.management.pipeline.from_environment", return_value=profile) as connect:
             self.assertTrue(run_once(Queue(self.db), "fixture-worker", lambda lease, stop: worker_build(Queue(self.db), self.root, lease, stop)))
         connect.assert_called_once_with("management")
         self.assertGreater(len(calls), 12)
@@ -277,9 +277,10 @@ class ManagementTests(unittest.TestCase):
                                    params={"project_id": self.gpu, "job_id": job}).json()
         self.assertEqual(overview["readiness"]["vector_chunks"], vectors)
         self.assertEqual(overview["readiness"]["visible_chunks"], vectors)
-        cached = self.client.post("/api/v1/jobs", headers=self.headers, json={
-            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
-        }).json()["id"]
+        with patch.dict("os.environ", policy):
+            cached = self.client.post("/api/v1/jobs", headers=self.headers, json={
+                "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
+            }).json()["id"]
         profile = LiteLLM(base="https://example.test", origin="https://example.test", key="synthetic",
                           transport=httpx.MockTransport(respond))
         with patch.dict("os.environ", policy), \

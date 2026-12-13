@@ -496,7 +496,7 @@ function Cortex() {
               <SettingsPage key={String(availableProject ?? '')} />
             </> : availableProject ? (page === 'sources'
               ? <SourcesPage key={String(availableProject)} project={String(availableProject)}
-                openJob={row => navigate('jobs', '', '', String(row.id))} settings={() => navigate('settings')} />
+                openJob={row => navigate('jobs', '', '', String(row.id))} />
               : <Screen key={JSON.stringify([availableProject, page, component, kind, jobId])} page={page}
                 project={String(availableProject)} navigate={navigate} component={component} kind={kind} jobId={jobId} />) :
               <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı."

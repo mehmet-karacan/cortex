@@ -14,6 +14,7 @@ from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.local_sources import import_folder
+from apps.management.model_catalog import job_configuration
 from apps.management.models import ModelFault, from_environment
 from apps.management.queue import _event, job_key
 from apps.management.registry import ACTIVE_SOURCE, SOURCE_KIND, SOURCE_NAME, now, source_scope, transaction, verify_project
@@ -96,6 +97,11 @@ def _acquire(root, row, profile, project_code, stopped=None):
     return row["upload_checksum"], files
 
 
+def new_policy(db):
+    configuration = job_configuration(db)
+    return BuildPolicy.from_settings(configuration | {"unlimited": True}) if configuration else BuildPolicy.new_environment()
+
+
 def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes):
     with transaction(queue.path) as db:
         verify_project(db, project, project_codes)
@@ -111,7 +117,9 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
                 if prior[1] != request_fingerprint:
                     raise ValueError("BUILD_IDEMPOTENCY_CONFLICT")
                 return prior[0]
-        policy_fingerprint = BuildPolicy.configuration_fingerprint()
+        policy = new_policy(db)
+        settings = policy.as_settings() if policy else None
+        policy_fingerprint = identity(settings) if settings else None
         active = db.execute(
             f"SELECT s.id,s.source_key,s.resource_version,s.component_id,{SOURCE_KIND} AS kind,"
             f"{SOURCE_NAME} AS name FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE} ORDER BY s.id",
@@ -152,6 +160,11 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
             "INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
             "VALUES (?,?,'acquire','snapshot','PENDING',?,?)",
             (str(uuid4()), job, fingerprint, canonical(selection)),
+        )
+        db.execute(
+            "INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json,started_at,finished_at) "
+            "VALUES (?,?,'build-policy','settings','SUCCEEDED',?,?,?,?)",
+            (str(uuid4()), job, identity(settings), canonical(settings), stamp, stamp),
         )
         _event(db, job, "queued", stamp)
         return job
@@ -521,6 +534,10 @@ def worker_build(queue, root, lease, cancelled):
             if saved is None:
                 policy = BuildPolicy.environment()
                 settings = policy.as_settings() if policy else None
+                if config_record:
+                    expected_policy = saved_selection.get("model_policy")
+                    if expected_policy != (identity(settings) if settings else None):
+                        raise ModelFault("BUILD_MODEL_POLICY_CHANGED")
                 stamp = queue._time()
                 db.execute(
                     "INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json,started_at,finished_at) "
@@ -533,6 +550,9 @@ def worker_build(queue, root, lease, cancelled):
         if policy:
             try:
                 gateway = from_environment("management")
+                if policy.gateway and policy.gateway != gateway.gateway_id:
+                    with gateway:
+                        raise ModelFault("MODEL_GATEWAY_CHANGED")
             except (OSError, ValueError):
                 raise ModelFault("BUILD_MANAGEMENT_CONNECTION_UNAVAILABLE") from None
         else:

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type Key } from 'react'
 import { api, queryPath } from './api'
 import { audit, DataGrid, type Row } from './grid'
+import { BitbucketConnection } from './settings-page'
 import { Semantic, sourceKinds } from './semantic'
 import { useList } from './use-list'
 
@@ -16,8 +17,8 @@ const sourceCategories = ['application', 'database', 'odi', 'document']
 const intervals = [10, 15, 30, 60].map(value => ({ value, label: value + ' Dakika' }))
 const checks: Record<string, string> = {
   PASS: 'Kaynağa erişildi.', AVAILABLE: 'Kaynağa erişildi.', VALIDATED: 'Kaynağa erişildi.',
-  MISSING_CREDENTIAL: 'Bitbucket kimlik bilgisi eksik. Bağlantıyı Ayarlar ekranından tamamlayabilirsiniz.',
-  MISSING_CREDENTIALS: 'Bitbucket kimlik bilgisi eksik. Bağlantıyı Ayarlar ekranından tamamlayabilirsiniz.',
+  MISSING_CREDENTIAL: 'Bitbucket kimlik bilgisi eksik. Kaynak bağlantısı tanımlayabilirsiniz.',
+  MISSING_CREDENTIALS: 'Bitbucket kimlik bilgisi eksik. Kaynak bağlantısı tanımlayabilirsiniz.',
   NOT_TESTED: 'Bağlantı test edilmedi.',
   AUTH_ERROR: 'Bitbucket kimlik doğrulaması başarısız.', PERMISSION_DENIED: 'Kaynağa erişim reddedildi.',
   AUTH_REJECTED: 'Bitbucket kimlik bilgisi veya depo erişimi reddedildi.',
@@ -49,10 +50,11 @@ function sourceLocation(row: Row) {
   return [row.default_branch || 'Deponun varsayılan dalı', row.subpath !== '.' && row.subpath].filter(Boolean).join(' / ')
 }
 
-function SourceDialog({ project, edit, close, changed, settings }: {
-  project: string; edit?: Row; close: () => void; changed: () => void; settings: () => void
+function SourceDialog({ project, edit, close, changed }: {
+  project: string; edit?: Row; close: () => void; changed: () => void
 }) {
   const [form] = Form.useForm<SourceValues>()
+  const [connectionOpen, setConnectionOpen] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -132,7 +134,7 @@ function SourceDialog({ project, edit, close, changed, settings }: {
     finally { submitLock.current = false; setBusy(false) }
   }
   const savedSubpath = typeof edit?.subpath === 'string' && edit.subpath !== '.' ? edit.subpath : ''
-  return <Modal open centered styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
+  return <><Modal open centered styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
     title={edit ? 'Kaynağı Düzenle' : 'Kaynak Ekle'} okText="Kaydet" cancelText="Vazgeç"
     onOk={() => form.submit()} onCancel={busy ? undefined : close} confirmLoading={busy} closable={!busy}
     mask={{ closable: false }} destroyOnHidden cancelButtonProps={{ disabled: busy }}>
@@ -192,7 +194,7 @@ function SourceDialog({ project, edit, close, changed, settings }: {
       </>}
       {git && <Space wrap className="source-controls">
         <Button loading={checking} onClick={() => check()}>Depo ve Dalları Kontrol Et</Button>
-        {git && <Button type="link" onClick={() => { close(); settings() }}>Bağlantı Ayarları</Button>}
+        {git && <Button type="link" onClick={() => setConnectionOpen(true)}>Bağlantı Ayarları</Button>}
         {git && preview?.next_cursor && <Button onClick={() => check(true)} loading={checking}>Daha Fazla Dal</Button>}
       </Space>}
       {preview ? <Alert type={successful.has(preview.status) ? 'success' : 'warning'}
@@ -205,9 +207,11 @@ function SourceDialog({ project, edit, close, changed, settings }: {
       </Form.Item>
     </Form>
   </Modal>
+  {connectionOpen && <BitbucketConnection close={() => setConnectionOpen(false)} />}
+  </>
 }
 
-export function SourcesPage({ project, openJob, settings }: { project: string; openJob: (row: Row) => void; settings: () => void }) {
+export function SourcesPage({ project, openJob }: { project: string; openJob: (row: Row) => void }) {
   const [reload, setReload] = useState(0)
   const [selected, setSelected] = useState<Key[]>([])
   const [draft, setDraft] = useState('')
@@ -309,6 +313,6 @@ export function SourcesPage({ project, openJob, settings }: { project: string; o
       </Space>} />
     {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
     {dialog && <SourceDialog project={project} edit={dialog === 'add' ? undefined : dialog} changed={refresh}
-      close={() => setDialog(undefined)} settings={settings} />}
+      close={() => setDialog(undefined)} />}
   </>
 }

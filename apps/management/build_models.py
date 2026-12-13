@@ -51,39 +51,57 @@ class BuildPolicy:
     synthesis: str
     verification: str
     analysis_workers: int = DEFAULT_ANALYSIS_WORKERS
+    embedding_alias: str = EMBEDDING
+    model_profiles: dict | None = None
+    efforts: dict | None = None
+    gateway: str | None = None
 
     @property
     def assignments(self):
         return {"Keşif": self.discovery, "Uzman": self.specialist, "Sentez": self.synthesis,
-                "Bağımsız Doğrulama": self.verification, "Embedding": EMBEDDING}
+                "Bağımsız Doğrulama": self.verification, "Embedding": self.embedding_alias}
 
     @classmethod
     def from_settings(cls, settings):
         total, attempts, revision = (settings.get(key) for key in ("maximum_nano_usd", "maximum_requests", "revision"))
+        unlimited = settings.get("unlimited") is True
         if not any(value is not None for value in (total, attempts, revision)):
             return None
-        ceilings = build_budget_ceilings()
         total, attempts = str(total or ""), str(attempts or "")
         encoding = settings.get("encoding") or "float"
         workers = settings.get("analysis_workers")
         workers = str(DEFAULT_ANALYSIS_WORKERS if workers is None else workers)
-        if (not total or not attempts or not revision or encoding not in {"float", "base64"}
+        if (not revision or encoding not in {"float", "base64"}
             or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", revision)
-            or not re.fullmatch(r"[0-9]{1,13}", total) or not re.fullmatch(r"[0-9]{1,6}", attempts)
             or not re.fullmatch(r"[0-9]{1,2}", workers) or not 1 <= int(workers) <= MAX_ANALYSIS_WORKERS):
             raise ModelFault("BUILD_MODEL_POLICY_INVALID")
-        if not 1 <= int(total) <= ceilings.maximum_nano_usd or not 5 <= int(attempts) <= ceilings.maximum_requests:
-            raise ModelFault("BUILD_BUDGET_CEILING_EXCEEDED")
+        if unlimited:
+            budget = Budget(8192, 1536, None, None)
+        else:
+            if not re.fullmatch(r"[0-9]{1,13}", total) or not re.fullmatch(r"[0-9]{1,6}", attempts):
+                raise ModelFault("BUILD_MODEL_POLICY_INVALID")
+            ceilings = build_budget_ceilings()
+            if not 1 <= int(total) <= ceilings.maximum_nano_usd or not 5 <= int(attempts) <= ceilings.maximum_requests:
+                raise ModelFault("BUILD_BUDGET_CEILING_EXCEEDED")
+            budget = Budget(8192, 1536, int(total), int(attempts))
         discovery = settings["discovery"] if settings.get("discovery") is not None else DEEPSEEK
         specialist = settings["specialist"] if settings.get("specialist") is not None else QWEN
         synthesis = settings["synthesis"] if settings.get("synthesis") is not None else DEEPSEEK
         verification = settings["verification"] if settings.get("verification") is not None else QWEN
-        if synthesis == verification or EMBEDDING in {discovery, specialist, synthesis, verification}:
+        completion_roles = {discovery, specialist, synthesis, verification}
+        embedding = settings.get("embedding") or EMBEDDING
+        profiles = settings.get("model_profiles")
+        if synthesis == verification or embedding in completion_roles:
             raise ModelFault("BUILD_MODEL_ROLES_INVALID")
-        for alias in {discovery, specialist, synthesis, verification}:
-            model_price(alias)
-        return cls(Budget(8192, 1536, int(total), int(attempts)), revision, encoding,
-                   discovery, specialist, synthesis, verification, int(workers))
+        for alias in completion_roles:
+            if profiles is None:
+                model_price(alias)
+            elif alias not in profiles or profiles[alias]["operation"] != "completion":
+                raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
+        if profiles is not None and (embedding not in profiles or profiles[embedding]["operation"] != "embedding"):
+            raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
+        return cls(budget, revision, encoding, discovery, specialist, synthesis, verification, int(workers),
+                   embedding, profiles, settings.get("efforts"), settings.get("gateway"))
 
     @classmethod
     def environment(cls):
@@ -94,22 +112,37 @@ class BuildPolicy:
         return cls.from_settings({field: values[name] for field, name in BUILD_FIELDS.items()})
 
     def as_settings(self):
-        return {"maximum_nano_usd": self.budget.nano_usd, "maximum_requests": self.budget.attempts,
+        settings = {"maximum_nano_usd": self.budget.nano_usd, "maximum_requests": self.budget.attempts,
                 "revision": self.revision, "encoding": self.encoding, "discovery": self.discovery,
                 "specialist": self.specialist, "synthesis": self.synthesis, "verification": self.verification,
                 "analysis_workers": self.analysis_workers}
+        if self.budget.unlimited:
+            settings["unlimited"] = True
+        if self.model_profiles is not None:
+            settings.update(embedding=self.embedding_alias, model_profiles=self.model_profiles,
+                            efforts=self.efforts, gateway=self.gateway)
+        return settings
+
+    def profile(self, alias):
+        return self.model_profiles.get(alias) if self.model_profiles is not None else None
 
     def model_settings(self):
         return {field: value for field, value in self.as_settings().items()
                 if field not in {"maximum_nano_usd", "maximum_requests"}}
 
     @classmethod
-    def configuration_fingerprint(cls):
+    def new_environment(cls):
+        fields = {field: name for field, name in BUILD_FIELDS.items()
+                  if field not in {"maximum_nano_usd", "maximum_requests"}}
         try:
-            policy = cls.environment()
-        except (ModelFault, ValueError, OSError):
-            return "invalid-build-model-policy"
-        return identity(policy.as_settings()) if policy else None
+            values = settings_values(fields.values())
+        except (ValueError, OSError):
+            raise ModelFault("BUILD_MODEL_POLICY_INVALID") from None
+        if all(value is None for value in values.values()):
+            return None
+        settings = {field: values[name] for field, name in fields.items()}
+        settings["revision"] = settings["revision"] or "legacy-profile"
+        return cls.from_settings(settings | {"unlimited": True})
 
 
 @dataclass(frozen=True)
@@ -130,7 +163,12 @@ class BuildModels:
         self.queue, self.lease, self.stopped, self.client = queue, lease, stopped, client
         self.policy, self.snapshot, self.save = policy, snapshot, save
         self.directory = root / "model-checkpoints"
-        self.embedding = EmbeddingProfile(self.fingerprint(EMBEDDING), 1024, "proof-title-body-utf8-v1", "gateway", 1024)
+        embedding = policy.profile(policy.embedding_alias)
+        dimensions = embedding["dimensions"] if embedding else 1024
+        self.embedding = EmbeddingProfile(self.fingerprint(policy.embedding_alias), dimensions,
+                                          "proof-title-body-utf8-v1", "gateway", dimensions)
+        if policy.model_profiles is not None:
+            client.profiles = policy.model_profiles
         self.batch = 0
         self.batch_total = 0
         self._legacy_vectors = None
@@ -140,7 +178,8 @@ class BuildModels:
         self._rate_lock = Lock()
         self._next_request_at = 0
         self.batch_size = 32 if policy.encoding == "base64" else BUILD_BATCH_SIZE
-        self.embedding_options = {"batch_size": self.batch_size, "byte_limit": self.policy.budget.input_tokens - 512,
+        self.embed_input_limit = min(policy.budget.input_tokens, embedding["input_limit"] or 8192) if embedding else policy.budget.input_tokens
+        self.embedding_options = {"batch_size": self.batch_size, "byte_limit": self.embed_input_limit - 512,
                                   "on_plan": self.plan_vectors}
 
     def fingerprint(self, alias):
@@ -148,7 +187,7 @@ class BuildModels:
 
     def plan_vectors(self, total):
         self.batch_total = total
-        if total:
+        if total and not self.policy.budget.unlimited:
             attempts, remaining = self.budget_remaining()
             input_price, _, _ = model_price(EMBEDDING)
             reservation = self.policy.budget.input_tokens * input_price
@@ -202,7 +241,8 @@ class BuildModels:
             # Önceki embedding ve örneklem işleri aynı iş içinde güvenle sürdürülebilir.
             return identity(self.snapshot, PROMPT, spec.key, deployment, spec.data, vars(self.policy.budget))
         return identity(self.snapshot, spec.prompt_version, spec.key, spec.role, deployment, spec.operation,
-                        spec.input_identity, spec.data, self.policy.model_settings(), model_price(spec.alias),
+                        spec.input_identity, spec.data, self.policy.model_settings(),
+                        self.policy.profile(spec.alias) or model_price(spec.alias),
                         vars(spec.limits) if spec.limits else None)
 
     def _find_task(self, db, key, fingerprint):
@@ -241,6 +281,8 @@ class BuildModels:
                        details={"planned_tasks": len(plan), "model_role": plan[0][0].role})
 
     def budget_remaining(self):
+        if self.policy.budget.unlimited:
+            return float("inf"), float("inf")
         with transaction(self.queue.path) as db:
             self._running(db)
             usage = budget_usage_details(db, self.lease.job, self.policy.budget)
@@ -453,7 +495,8 @@ class BuildModels:
             try:
                 return measured_call(self.queue, self.lease, identifier, self.client, spec.alias, spec.operation,
                                      data, deployment, self.policy.budget, spec.check,
-                                     prepare=self._save_output, accept=accept, cancelled=self.stopped, limits=spec.limits)
+                                     prepare=self._save_output, accept=accept, cancelled=self.stopped, limits=spec.limits,
+                                     profile=self.policy.profile(spec.alias))
             except ModelFault as error:
                 if str(error) == "BUDGET_RESERVED":
                     if self.stopped.wait(0.2):
@@ -534,9 +577,10 @@ class BuildModels:
                     for vector in vectors_from_response(body, len(inputs))]
 
         cache_key = identity(VECTOR_CACHE, self.project, self.embedding.fingerprint, self.embedding.preprocessing, inputs)
-        limits = (request_limits(EMBEDDING, "embedding", request, max_input=self.policy.budget.input_tokens)
+        alias = self.policy.embedding_alias
+        limits = (request_limits(alias, "embedding", request, max_input=self.embed_input_limit, profile=self.policy.profile(alias))
                   if version != PROMPT else None)
-        task = ModelTask(legacy_key or f"embed-content-{cache_key}", "vectorize", EMBEDDING, "embedding", request,
+        task = ModelTask(legacy_key or f"embed-content-{cache_key}", "vectorize", alias, "embedding", request,
                          checkpoint, version, limits=limits)
         return task, cache_key
 

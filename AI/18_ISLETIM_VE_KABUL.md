@@ -10,6 +10,12 @@ Aşama 03 kabul ölçütleri [aktif görevde](AKTIF_GOREV.md#4-kabul-planı-baş
 
 b273d50 tabanında `python -m pytest -q tests/test_sources_ui.py tests/test_t13.py -k "source or poll"` ile yedi kontrol, `npx playwright test management.spec.ts --grep 'beş kaynak|dosya, anahtar|taşmaz' --workers=1` ile dört Edge kontrolü geçti. Fixture kaynaklarında planlı kontrol yeniden başlatmadan sonra aynı takvimi izledi. Bir kaynağın hatası diğer kontrolü durdurmadı. Testte yeni derleme işi ve model çağrısı sıfırdı. Dosya güncellemesi önceki paketi korudu. Ayrı Bitbucket kimlik bilgileri ve canlı kaynak erişimi bu kontrolün kapsamında doğrulanmadı.
 
+### Dinamik LiteLLM kataloğu ve model politikası
+
+1fb1eb3 tabanında `python -m pytest -q tests/test_model_catalog.py tests/test_connection_settings.py tests/test_analysis_integration.py tests/test_t13.py` ile 26 kontrol ve üç alt kontrol geçti. Normal API ve worker, tam alias ve desteklenen eforu kullandı. Kayıp atama ve engelli alias reddedildi. Bilinmeyen fiyatla çağrı yapıldı ve tutar bilinmiyor olarak kaydedildi. Yeni işlerin yapay parasal sınırı ve toplam istek kotası yok. Tarihsel sınırlı politikalar kendi kayıtlarıyla çalıştı. Bağlantı formunun Edge kontrolü ve TS/Vite derlemesi geçti.
+
+Kurum LiteLLM geçidinde `refresh` ve iki `probe` çağrısından oluşan dar senaryo üç bağımsız geçici Cortex yönetim deposunda geçti. Listede üç alias, metadata ile iki metin modeli ve bir embedding modeli vardı. Qwen3.8-27B-IT metin denemeleri 298, 392 ve 366 ms. Embedding-IT 1024 boyut döndürdü ve 131, 147 ve 170 ms sürdü. Toplam altı gerçek küçük çıkarım isteği yapıldı. Bu kontrol bir proje derlemesi veya gerçek veri analizi içermedi.
+
 ## Sonuç
 
 T01–T16 için yerel çalışma ve doğrulama tamamlandı. Yönetim uygulaması ile MCP ayrı Python ortamlarında çalıştı. Uçtan uca pilot, yetkili DDL yüklemesi, asenkron snapshot, worker, paket onayı, sentetik imzalı makbuzla yerel etkinleştirme ve beş MCP aracından kanıt okumayı doğruladı. Pilot geçici bir dizinde çalıştı. Kurum erişimi ve uzman kalite ölçümü açık kapılar olarak kaydedildi.

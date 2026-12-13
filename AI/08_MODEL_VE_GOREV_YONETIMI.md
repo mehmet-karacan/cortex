@@ -1,5 +1,9 @@
 # Model Ve Görev Yönetimi
 
+## Aşama 03 model yapılandırması
+
+LiteLLM kataloğu, operatör isteğiyle geçidin liste ve izinli model bilgi uçlarından yenilenir. Model ayrıntıları güvenli alanlarla sınırlıdır. Sağlayıcı alias'ı korunur. Listeleme, metadata ve küçük sentetik çağrı ayrı durumlardır. Fiyat bilgisi yoksa çağrı yapılabilir ve tutar bilinmiyor olarak saklanır. Rol ayarı ve model profili kuyruğa girişte sabitlenir. Yeni işler bağlam, çıktı, aktarım, süre, eşzamanlılık ve sonlu yeniden deneme sınırlarıyla çalışır. Eski işlerin onaylı parasal sınırı ve istek sayısı tarihsel politika kaydında uygulanmaya devam eder.
+
 ## 1. V1 Çalıştırma Kararı
 
 Yönetim API'si kısa HTTP işlemleriyle kaynak config'i, snapshot, iş oluşturma, durum, iptal ve paket inceleme sunar. Uzun derleme işi SQLite'ta kalıcı `job`/`task` kayıtları ve ayrı **tek worker süreci** üzerinden yürür. UI React/TypeScript'tir; ilerleme SSE ile, gerekli durumda durum endpoint'iyle takip edilir. Redis/Celery/dağıtık kuyruk eklenmez.

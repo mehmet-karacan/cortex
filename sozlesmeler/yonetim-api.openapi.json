@@ -1622,6 +1622,37 @@
         }
       }
     },
+    "/api/v1/settings/models": {
+      "get": {
+        "operationId": "listManagedModels",
+        "x-required-permission": "settings:manage",
+        "responses": {"200": {"description": "Ayıklanmış model kataloğu, gözlem zamanı ve görev atamaları"}}
+      }
+    },
+    "/api/v1/settings/models/refresh": {
+      "post": {
+        "operationId": "refreshManagedModels",
+        "x-required-permission": "settings:manage",
+        "responses": {"200": {"description": "Güncel model kataloğu"}, "503": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/api/v1/settings/models/probe": {
+      "post": {
+        "operationId": "probeManagedModel",
+        "x-required-permission": "settings:manage",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ManagedModelProbeInput"}}}},
+        "responses": {"200": {"description": "Küçük sentetik çağrıyla doğrulanmış model bilgisi"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/api/v1/settings/models/roles/{role}": {
+      "put": {
+        "operationId": "assignManagedModel",
+        "x-required-permission": "settings:manage",
+        "parameters": [{"in": "path", "name": "role", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ManagedModelRoleInput"}}}},
+        "responses": {"200": {"description": "Güncel görev atamaları"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
     "/api/v1/model-profiles": {
       "get": {
         "operationId": "listModelProfiles",
@@ -1940,6 +1971,24 @@
               "is_default": { "type": "boolean" }
             }
           } }
+        }
+      },
+      "ManagedModelProbeInput": {
+        "type": "object",
+        "required": ["alias", "operation"],
+        "additionalProperties": false,
+        "properties": {
+          "alias": {"type": "string", "maxLength": 126},
+          "operation": {"enum": ["completion", "embedding"]}
+        }
+      },
+      "ManagedModelRoleInput": {
+        "type": "object",
+        "required": ["alias"],
+        "additionalProperties": false,
+        "properties": {
+          "alias": {"type": "string", "maxLength": 126},
+          "effort": {"enum": [null, "minimal", "low", "medium", "high", "xhigh"]}
         }
       },
       "SourceInput": {

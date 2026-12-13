@@ -79,8 +79,14 @@ class AnalysisIntegrationTests(unittest.TestCase):
         }
         gateway = LiteLLM(base="https://fixture.invalid/v1", origin="https://fixture.invalid", key="synthetic",
                           transport=httpx.MockTransport(provider))
-        with (patch("apps.management.pipeline.BuildPolicy.environment", return_value=BuildPolicy.from_settings(settings)),
-              patch("apps.management.pipeline.from_environment", return_value=gateway) as connect):
+        # Bu test grubu, Aşama 03 öncesinde sınırla kaydedilmiş işleri çalıştırır.
+        from packages.compiler.model import canonical, identity
+        with transaction(self.database) as db:
+            policy = BuildPolicy.from_settings(settings).as_settings()
+            db.execute("UPDATE task SET checkpoint_json=?,input_fingerprint=? WHERE task_key='build-policy' "
+                       "AND job_id IN (SELECT id FROM job WHERE status='QUEUED')",
+                       (canonical(policy), identity(policy)))
+        with patch("apps.management.pipeline.from_environment", return_value=gateway) as connect:
             self.assertTrue(run_once(self.queue, "analysis-fixture",
                                      lambda lease, stop: worker_build(self.queue, self.root, lease, stop)))
         connect.assert_called_once_with("management")

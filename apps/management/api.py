@@ -20,6 +20,7 @@ from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
 from apps.management.local_sources import check_folder
+from apps.management import model_catalog
 from apps.management.models import (
     DEEPSEEK, EMBEDDING, MAX_TECHNICAL_NANO_USD, MAX_TECHNICAL_REQUESTS, PRICE, QWEN, Budget, ModelFault,
     budget_usage_details, environment_configured, model_price, model_registry,
@@ -141,6 +142,7 @@ def _saved_budget(settings):
 
 def create_app(path, workspace, authenticate, *, origin, assets=None, current_catalog=None, deployment=None):
     migrate_source_checks(path)
+    model_catalog.migrate_model_catalog(path)
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -553,6 +555,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         try:
             key = queue_build(queue, body["project_id"], body.get("source_ids"), body["build_mode"], request_key,
                               actor=user.subject, project_codes=user.projects)
+        except ModelFault as error:
+            raise HTTPException(422, str(error)) from None
         except ValueError as error:
             if str(error) == "BUILD_SOURCE_LIMIT":
                 raise HTTPException(422, "BUILD_SOURCE_LIMIT") from None
@@ -694,6 +698,44 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 "GROUP BY r.id,r.created_at ORDER BY r.created_at,r.id", (project_id, can_read_cost),
             ).fetchall()
             return {"items": [as_row(row) for row in rows], "next_cursor": None}
+
+    @app.get("/api/v1/settings/models")
+    def managed_models(request: Request):
+        authorized(request, "settings:manage")
+        with read_db() as db:
+            return model_catalog.configuration(db)
+
+    @app.post("/api/v1/settings/models/refresh")
+    def refresh_managed_models(request: Request):
+        authorized(request, "settings:manage")
+        try:
+            model_catalog.refresh(path)
+        except (ModelFault, ValueError, OSError):
+            raise HTTPException(503, "MODEL_CATALOG_UNAVAILABLE") from None
+        with read_db() as db:
+            return model_catalog.configuration(db)
+
+    @app.post("/api/v1/settings/models/probe")
+    async def probe_managed_model(request: Request):
+        authorized(request, "settings:manage")
+        body = await payload(request, "ManagedModelProbeInput")
+        try:
+            await run_in_threadpool(model_catalog.probe, path, body["alias"], body["operation"])
+        except (ModelFault, ValueError, OSError):
+            raise HTTPException(422, "MODEL_PROBE_UNAVAILABLE") from None
+        with read_db() as db:
+            return model_catalog.configuration(db)
+
+    @app.put("/api/v1/settings/models/roles/{role}")
+    async def set_managed_model_role(request: Request, role: str):
+        user = authorized(request, "settings:manage")
+        body = await payload(request, "ManagedModelRoleInput")
+        try:
+            model_catalog.assign(path, role, body["alias"], body.get("effort"), user.subject)
+        except ModelFault as error:
+            raise HTTPException(422, str(error)) from None
+        with read_db() as db:
+            return model_catalog.configuration(db)
 
     @app.get("/api/v1/model-profiles")
     def model_profiles(request: Request, project_id: str | None = None):
@@ -881,7 +923,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(409, "DEPLOYMENT_RECEIPT_REQUIRED")
         return await run_in_threadpool(deployment.publish, user, body)
 
-    register_connection_settings(app, authorized, origin)
+    register_connection_settings(app, authorized, origin, on_litellm_changed=lambda: model_catalog.invalidate(path))
     if isinstance(assets, Path) and assets.is_dir():
         app.mount("/", StaticFiles(directory=assets, html=True), name="management-ui")
     return app
