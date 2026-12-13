@@ -99,6 +99,6 @@ Gerçek GPU/SKY yerel projeleri gerçek kabul girdisidir; remote erişimin olmam
 
 ## Yürütme kaydı
 
-**Durum: BLOCKED.** Ürün revizyonu b793c22. UI04 gerçek Bitbucket kontrolü MISSING_CREDENTIAL. Erişilebilir ham kurum ODI export'u bulunamadı. Uygulanabilir yerel, sentetik ve dar LiteLLM kontrolleri tamamlandı. [Kabul matrisi ve kanıtlar](16_DOGRULAMA_SONUCLARI.md#aşama-03-kabul-matrisi)
+**Durum: BLOCKED.** Ürün revizyonu b793c22. UI04 canlı Bitbucket bağlantısı ve beş GPU/SKY deposunda varsayılan dal ve commit erişimi PASS. Gerçek kurum ODI export'u erişilebilir olmadığı için o alt kontrol NOT_RUN ve UI04 açık. Uygulanabilir yerel, sentetik ve dar LiteLLM kontrolleri tamamlandı. [Kabul matrisi ve kanıtlar](16_DOGRULAMA_SONUCLARI.md#aşama-03-kabul-matrisi)
 
 Başlangıç b3e1cc9. Proje seçici b273d50, kaynak güncelliği 1fb1eb3, model kataloğu 880bd9d, talimat ve bağlantı profilleri 37bf2c6, grafik ve ekran kabulü b793c22 ile Cortex origin/main dalına gönderildi. Aşama 02C kullanıcı kararıyla durduruldu. Yeni aşama açılmadı.

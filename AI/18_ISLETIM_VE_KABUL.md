@@ -20,13 +20,13 @@ Kurum LiteLLM geçidinde `refresh` ve iki `probe` çağrısından oluşan dar se
 
 880bd9d tabanında talimat oluşturma, sürüm karşılaştırma ve eski metni yeni sürüm olarak etkinleştirme Edge'de geçti. Python denemesinde kuyruktaki iş ilk talimatla çalıştı, sonradan kaydedilen talimatı ve başka projenin metnini kullanmadı. Yetkisiz proje erişimi, çakışan güncelleme ve iç bağlantı içeren talimat reddedildi. Sahte onay üreten tek sentetik model cevabı FAIL döndü. Aynı anlık görüntü ve politika ile önbellekten yeniden derleme sıfır model çağrısıyla tamamlandı.
 
-Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. Kurum Bitbucket bağlantısının gerçek denemesi MISSING_CREDENTIAL nedeniyle BLOCKED. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
+Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. İlk canlı Bitbucket denemesi MISSING_CREDENTIAL nedeniyle BLOCKED kaldı. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
 
 ### İşletim durumu
 
 b793c22 ürün revizyonu Cortex origin/main dalında. Kaynak güncelliği ve model/ajan konfigürasyonu için yönetim migration kayıtları 1–3 kullanılır. Yönetim başlangıcı kaynak gözlemi, model kataloğu ve talimat revizyonu tablolarını ekler. Önceki yönetim işi, kaynak, paket ve model kullanım kayıtları korunur. Runtime SQLite şema sürümü ve beş araç sözleşmesi korunur.
 
-UI01, UI02, UI03 ve UI06 belirtilen koşullarda PASS. UI05 gerçek yerel GPU/SKY ve dar GPU kesitinde PASS. UI04 gerçek Bitbucket kimlik bilgisi ve erişilebilir kurum ODI export'u bulunmadığı için açık. Kaynak profili, repo/dal ve revizyon zamanlayıcısı test kaynaklarında doğrulandı. Altı küçük gerçek LiteLLM isteği dışında kurum model taraması yapılmadı. [Aşama 03 kabul matrisi ve komutları](16_DOGRULAMA_SONUCLARI.md#aşama-03-kabul-matrisi)
+UI01, UI02, UI03 ve UI06 belirtilen koşullarda PASS. UI05 gerçek yerel GPU/SKY ve dar GPU kesitinde PASS. UI04 canlı Bitbucket bağlantısı ve beş GPU/SKY deposunun varsayılan dal ve commit erişimi PASS. Kaynak profili ve revizyon zamanlayıcısı test kaynaklarında doğrulandı. Gerçek kurum ODI export'u erişilebilir olmadığı için bu alt kontrol NOT_RUN ve UI04 açık. Altı küçük gerçek LiteLLM isteği dışında kurum model taraması yapılmadı. [Canlı Bitbucket doğrulaması](16_DOGRULAMA_SONUCLARI.md#ui04-canlı-bitbucket-doğrulaması) · [Aşama 03 kabul matrisi ve komutları](16_DOGRULAMA_SONUCLARI.md#aşama-03-kabul-matrisi)
 
 ## Sonuç
 

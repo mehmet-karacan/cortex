@@ -18,7 +18,13 @@ Kurum LiteLLM geçidinde `refresh` ve iki `probe` çağrısından oluşan dar se
 
 880bd9d tabanında talimat oluşturma, sürüm karşılaştırma ve eski metni yeni sürüm olarak etkinleştirme Edge'de geçti. Python denemesinde kuyruktaki iş ilk talimatla çalıştı, sonradan kaydedilen talimatı ve başka projenin metnini kullanmadı. Yetkisiz proje erişimi, çakışan güncelleme ve iç bağlantı içeren talimat reddedildi. Sahte onay üreten tek sentetik model cevabı FAIL döndü. Aynı anlık görüntü ve politika ile önbellekten yeniden derleme sıfır model çağrısıyla tamamlandı.
 
-Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. Kurum Bitbucket bağlantısının gerçek denemesi MISSING_CREDENTIAL nedeniyle BLOCKED. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
+Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. İlk canlı Bitbucket denemesi MISSING_CREDENTIAL nedeniyle BLOCKED kaldı. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
+
+### UI04 canlı Bitbucket doğrulaması
+
+13.12.2026 tarihinde b793c22 ürün revizyonunun Cortex Bitbucket istemcisiyle kurum bağlantısı PASS verdi. GPU'da gpu-fusion ve gpu-db, SKY'da sky-microservis, sky-spring-ui ve sky-db depolarında varsayılan dal ve o dalın commit'i salt okunur olarak doğrulandı. Sonuç 5/5 PASS. İlk denemedeki MISSING_CREDENTIAL engeli kapandı.
+
+Kontrol, kullanıcının belirttiği yerel kimlik bilgisi dosyası ve kurumsal depo kaydıyla eşleştirilen güvenilir sunucu adresiyle ayrı bir test sürecinde çalıştı. İstemci bağlantıyı `_check_bitbucket` ile sınadı. Beş depoda varsayılan dalı okuyup ilgili commit'i doğruladı. Güvenilir adres yalnız test sürecine verildi. Normal yönetim servisinin kalıcı yapılandırması bu koşumda sınanmadı.
 
 ### Aşama 03 kabul matrisi
 
@@ -29,7 +35,7 @@ Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik
 | UI01 | PASS | Sabit Edge senaryosu üç bağımsız süreçte geçti. Beş ekran açık/koyu 1440, 1920 ve 320 px boyutlarında taşma ve ham kimlik kontrolünden geçti. Proje seçici klavye ile açılıp kapandı. Yetkisiz proje aksiyonu ve API çağrısı reddedildi. Son sürüm için 36 sentetik ekran görüntüsü, b3e1cc9 başlangıcı için iki ekran görüntüsü yerel kanıt klasöründe. |
 | UI02 | PASS | Kurum geçidi Edge'den model listesini verdi. Yönetim anahtarı yazmaya özel kaldı. Üç ardışık gerçek küçük denemede metin ve 1024 boyutlu embedding geçti. Dinamik alias, efor, kayıp/engelli model ve bilinmeyen fiyat, sentetik taşıma ile normal worker isteği üzerinden sınandı. Testte geçmiş işin politikası korundu, yeni iş yapay bütçe olmadan çalıştı. |
 | UI03 | PASS | Yetkili proje talimatı oluşturma, geçmiş metni inceleme ve yeni sürüm olarak geri yükleme Edge'de geçti. Worker kuyrukta sabitlenen sürümü kullandı. Yabancı kanıt ve uygunsuz onay reddedildi. Kontrollü sentetik talimat denemesi bir çağrı üretti. |
-| UI04 | BLOCKED | Kaynak türleri, ODI 11g/12c test girdileri, DDL/Belge yükleme, profil ve proje izolasyonu, depoda sayfalama, salt okunur dal ve commit sabitleme yerel/test geçidinde geçti. 10/15/30/60 dk seçenekleri, tek yazan kontrol lease'i, yeniden başlatma ve değişiklikte sıfır analiz işi doğrulandı. Gerçek Bitbucket kimliği MISSING_CREDENTIAL. Bu oturumda ham kurum ODI export'u erişilebilir değildi. Canlı Oracle ve ODI repository kapsam dışı. |
+| UI04 | BLOCKED | Kaynak türleri, ODI 11g/12c test girdileri, DDL/Belge yükleme, profil ve proje izolasyonu, depoda sayfalama, salt okunur dal ve commit sabitleme yerel/test geçidinde geçti. 10/15/30/60 dk seçenekleri, tek yazan kontrol lease'i, yeniden başlatma ve değişiklikte sıfır analiz işi doğrulandı. Kurum Bitbucket bağlantısı ve beş deponun varsayılan dal/commit erişimi PASS. Gerçek kurum ODI export'u erişilebilir olmadığı için o alt kontrol NOT_RUN. Canlı Oracle ve ODI repository kapsam dışı. |
 | UI05 | PASS · yerel | Normal UI → API → worker → SSE → aday paket → Bilgi Keşfi zinciri geçti. Canlı ve geçmiş durum aynı işe yansıdı. Kısmi paket önceki tam paketi korudu. GPU ve SKY gerçek yerel kaynak paketlerinde sayaçlar ve grafik kanıtı Edge'de API ile eşleşti. Tek dosyalık gerçek GPU kesiti ayrıca kısmi derlendi. Kurum ODI girdisinin yokluğu ayrı UI04 kaydında. |
 | UI06 | PASS | Yönetimde 160 test ve 68 alt kontrol geçti. Yönetim ortamında atlanan beş runtime testi ayrı runtime koşumunda geçti. Runtime toplamı 12 test. Yerel HTTP pilotu mevcut beş MCP aracını ayrı süreçte çağırdı. TypeScript/Vite, yerel migration, kapsam ve lease sınırları, iptal/tekrar, bilinmeyen sonuç, exact/FTS/graph ve embedding uyumu doğrulandı. |
 
@@ -43,7 +49,7 @@ Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik
 
 #### Açık durum
 
-Aşama 03, UI04 kurum girdileri nedeniyle BLOCKED. Kurum Bitbucket bağlantısı, yerel/sentetik başarıyla kapatılmadı. 11g ve 12c ile gerçek kurum ODI kaynağı aynı kanıt türü sayılmaz. Aşama 02C PAUSED_BY_USER. Bütün proje model taraması ve 29 vaka tekrar koşumu yapılmadı.
+Aşama 03, gerçek kurum ODI export'u erişilebilir olmadığı için BLOCKED. UI04 canlı Bitbucket alt kontrolü PASS. Aşama 02C PAUSED_BY_USER. Bütün proje model taraması ve 29 vaka tekrar koşumu yapılmadı.
 
 ## Aşama 02C ilk doğrulama — 13.12.2026
 
