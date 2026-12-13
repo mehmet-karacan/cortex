@@ -4,7 +4,28 @@
 
 13.12.2026 tarihinde `4848119` üzerinden devam edildi. Kullanıcı model sürümü değiştiğinde LiteLLM dağıtım kimliğinin yenilendiğini teyit etti. Yönetim ve sorgu profillerinin `/model/info` yanıtları aynı `model_info.id` değerini verdi. İki gerçek embedding çağrısının her biri `x-litellm-model-id` başlığında aynı değeri döndürdü. Yönetim bir çağrıda 32 ve sorgu bir çağrıda bir geçerli 1.024 boyutlu Base64 embedding üretti. İki istekte toplam 330 giriş tokenı ölçüldü. Yanıt kimliği eksik veya değişmişken yönetim ve runtime vektör kabul etmiyor. Testler yönetimde 217 koşumda 210 başarılı ve 7 koşul dışı, ayrı runtime'da 14/14. Repo dışı bağlantı kanıtı `onayli-dagitim-smoke.local.json`.
 
-GPU Git ve SKY adaylarının gerçek vektörleme işleri aynı doğrulanmış dağıtıma sabitlendi. Normal iş kuyruğu GPU ve SKY'ı sırayla işler. İlk GPU denemesinde 59 grup kaydedildi. Gateway 60. isteği `429` ile sınırladı. İş aynı kimlik ve kayıtlı gruplarla daha düşük istek hızında sürdürüldü. Bu aşamada tam indeks ve geniş adayda hibrit kabulü açık.
+14.12.2026 tarihinde normal yönetim API ve worker ile iki ayrı gerçek adayın tam indeksi doğrulandı. GPU için sabit Git DDL, uygulama ve ODI adayına, SKY için sabit Git DDL ve uygulama adayına bağlı snapshot kullanıldı. GPU'nun ayrı Oracle DEV karma snapshot'ı önceki yapısal kanıtı olarak korundu.
+
+| Aday | Uygun parça / vektör | Eşsiz girdi | Başarılı çağrı | Giriş tokenı | Yayın engeli |
+|---|---:|---:|---:|---:|---:|
+| GPU Git | 61.482 / 61.482 | 61.473 | 2.023 | 5.403.734 | 6 |
+| SKY Git | 46.833 / 46.833 | 46.802 | 1.534 | 3.985.860 | 3 |
+
+İlk GPU denemesinde 59 grup kaydedildi. Gateway 60. istekte `429` döndürdü. Normal devam API'si işi aynı ayarlar ve checkpoint'lerle yeniden kuyruğa aldı. Devam koşumunda istekler tek worker'da en az 1,12 saniye arayla işlendi. GPU 9 ve SKY 31 aynı kapsamlı özdeş girdiyi yeniden kullandı. Başarılı hiçbir grup ikinci kez çağrılmadı. Toplam 3.558 indeks isteğinin 3.557'si başarılıydı. İndeks kullanımına göre yerel fiyat hesabı 0,093895940 USD. Sağlayıcı faturası uzlaştırılmadı.
+
+Her iki adayda 1.024 boyut, L2 normu, dağıtım kimliği, tam kapsam, SQLite ve FTS denetimi geçti. Kaynak, görünürlük, nesne, ilişki, kanıt ve arama girdileri önceki yapısal adaylarla satır düzeyinde eşleşti. Bağımsız yayın kapsamı denetimi iki adayı mevcut yapısal engelleri nedeniyle `PACKAGE_COVERAGE_BLOCKED` ile reddetti.
+
+GPU manifest özeti `214d44816d37972441a1647a880d27a9752bad2d05552725b87417ff45f341d6`. SKY manifest özeti `861125f629c97d8af0d02579c48959e0e3a19ed0adcb549fb5160ea35df7970b`.
+
+| MCP kontrolü | Sonuç |
+|---|---|
+| Dondurulmuş 12 olumlu ve 4 olumsuz vaka | Her üç ardışık koşumda 12/12 olumlu ve 4/4 olumsuz. İki ayrı yerel aday servisinde beş araç ve gerçek hibrit arama kullanıldı. Kanıt kimliği, kaynak konumu ve özet denetlendi. Üç Oracle referansı `CANDIDATE` derecesiyle kaldı. Yanlış proje ve kaynak kanıtı yetkisi reddedildi. |
+| 05 gerçek hibrit arama | Güncel adaylara uygulanabilir 21/21 ilk beş, exact 8/8, önceki kanıt 21/21 ve olumsuzlar 4/4. Üç ODI vakası aynı XML özeti, yerel XML anahtarı, ilişki yönü, erişim kapsamı ve kanıt özetiyle eşlendi. Üç ayrı tarihsel Oracle DEV vakasının konum ve içerikleri seçili GPU Git adayında eşleşmedi. Bu üç vaka gerçek hibritte `NOT_RUN`; 23/24 tam eşik doğrulanmadı. |
+| Sorgu modeli kesintisi | İki gerçek aday üzerinde kontrollü zaman aşımında `auto` doğru sözcüksel sonuca indi ve açık `hybrid` isteği `DEPENDENCY_UNAVAILABLE` döndürdü. |
+
+37 farklı sorgu metni gerçek sorgu profili ile birer kez vektörlendi ve toplam 488 giriş tokenı ölçüldü. Tekrarlar aynı sabit dağıtımın doğrulanmış sorgu vektörlerini kullandı. Yerel HTTP arama p95 değerleri sırasıyla 1.004,34, 933,15 ve 931,00 ms. Bu kabul, aday MCP'nin döndürdüğü sonuçları ve kaynak dayanağını kapsar. Geniş paket etkinleştirmesi ve ayrı üretken yanıt puanlaması bu koşumda yapılmadı.
+
+Repo dışı kanıtlar `sabit-vektor-kabul.local.json`, `sabit-vektor-bagimsiz-dogrula.local.json`, `stage05-odi-esdegerlik.local.json` ve `mcp-hibrit-kabul-12-4.local.json`. Son MCP raporunun SHA-256 özeti `39fce75e56100cb8d41e0ab1273f9c46d56795de7960b68139dd0c5ea0d42f1d`.
 
 ### Önceki devam kontrolü
 
@@ -33,9 +54,9 @@ Dondurulmuş 12 olumlu ve 4 olumsuz vakanın SHA-256 değeri `b5063c612c7f182464
 
 | Kapı | Sonuç | Gözlem ve açık koşul |
 |---|---|---|
-| F01 | BLOCKED | GPU Oracle DEV snapshot'ı, uygulama kodu ve gerçek ODI XML ile normal API/worker akışında yeniden kullanıldı. Yapısal aday üç gerçek kaynak grubunu içeriyor. Oracle edinimi ve model çağrısı 0. Aynı akıştaki embedding-only ve uzman analizi kontrollü fixture ile geçti. Gerçek karma kaynak model koşumu, sabit model revizyonu ve uygun analiz kapsamı gerektiriyor. |
-| F02 | BLOCKED | Artımlı uzman adayı temiz tam referansın uzman iddialarıyla eşleşti ve iki aday aynı normal onay kapısından geçti. Değişikliksiz uzman işinde önceki paket kullanıldı, yeni paket ve çağrı 0. Tam gerçek vektör ve tam anlamsal kapsam açık. |
-| F03 | BLOCKED | Gerçek kaynak kesitlerinde iki ayrı CLI runtime ve beş araçla üç ardışık yerel HTTP koşumu geçti. Güncel 05 exact 8/8, ilk beş 23/24, negatif 4/4. 24 vakanın eski kanıtları korunuyor. Bir vakada ek parser kanıtı nedeniyle kanıt listesi birebir 23/24. Kontrollü vektör 24/24. Gerçek Codex istemcisi her proje için beş çağrıyı tamamladı. Geniş adayların gerçek hibriti ve 12/4 cevap kabulü açık. |
+| F01 | BLOCKED | GPU Oracle DEV snapshot'ı, uygulama kodu ve gerçek ODI XML ile normal API/worker akışında yapısal modda yeniden kullanıldı. Bu karma kaynak akışındaki embedding-only ve uzman analizi kontrollü fixture ile geçti. Seçili GPU Git ve SKY Git adaylarında gerçek embedding-only koşumu tamamlandı. Oracle DEV karma adayının gerçek model koşumu ve SKY ODI girdisi açık. |
+| F02 | BLOCKED | Seçili GPU Git ve SKY Git adaylarının gerçek indeksleri 61.482/61.482 ve 46.833/46.833 tam. Artımlı uzman adayı temiz referansla eşleşti. Değişikliksiz uzman işinde önceki paket kullanıldı, yeni paket ve çağrı 0. Tam anlamsal kapsam açık. |
+| F03 | BLOCKED | Geniş yerel adaylarda gerçek hibrit ve 12/4 kaynak kanıtı üç ardışık koşumda geçti. Önceki gerçek Codex istemcisi, ayrı etkin yerel yapısal pilotlarda aynı beş aracı çağırdı. 05'in uygun 21 vakası gerçek hibritte ilk beşte ve kanıtıyla geçti. Üç ayrı tarihsel Oracle vakasında gerçek hibrit `NOT_RUN`. Geniş etkin paket ve tam 23/24 eşiğinin kabulü açık. |
 | F04 | BLOCKED | Ayrı GPU ve SKY yapısal kesitleri, yerel test imzası ve normal aktivasyon kapısıyla pilot edildi. Kapsam engelli geniş adaylar aday kaldı. Kurumun izinli non-PROD sürüm makbuzu ve kurum güvenlik kararı mevcut koşumda doğrulanmadı. |
 | F05 | BLOCKED | Yönetim ve ayrı runtime testleri, Vite/TypeScript, Edge ve bağımlılık kontrolleri kaydedildi. Tam kabul üçlemesi için F02–F04 bekleniyor. |
 
@@ -67,7 +88,7 @@ Yönetim `python -m unittest discover` 211 koşum, 205 başarılı ve 6 koşul d
 | K05, K06, K07, K08 | Yerel PASS | İmzalı yerel makbuz, paket hash/SQLite/FTS doğrulaması ve runtime import denetimi. Yeni canlı Oracle edinimi veya iş verisi erişimi yapılmadı. |
 | K09 | Yerel PASS / kurum NOT_RUN | Ayrı FastMCP HTTP kimlik, Host, Origin ve araç şema testleri. Kurum taşıma/kimlik altyapısı sınanmadı. |
 | K10, K11, K12, K13, K14 | Yerel PASS | Edge, hash'e sabitlenmiş checkout, tekrar eden iş, lease/ilerleme ve model çağrı muhasebesi testleri. Gerçek fatura uzlaştırması açık. |
-| K15 | KISMİ | Yönetim ve sorgu LiteLLM smoke PASS. Bağlı modelin değişmez revizyonu açık. |
+| K15 | Yerel PASS | Kullanıcı teyidi, iki profilin katalog ve gerçek yanıt kimliği eşleşmesi ve her yanıtta dağıtım özeti denetimi. |
 | K16 | KISMİ | DDL ve ODI yapı/kanıt sayaçları, 05 kaynak kanıtı. 751 kısmi DDL ve 274 ODI açık kayıt korunuyor. |
 | K17, K18 | Yerel PASS / kurum NOT_RUN | Yetki ve kapsam, SQLite/FTS, ZIP/XML/path, geçit, kaynak girişi ve sır sızıntısı negatifleri. Kurum ağ ve işletim politikası doğrulaması açık. |
 | K19, K20 | Yerel PASS | Türkçe kabul kaydı, normal girişlerin kullanım ve duruş koşulları. |
@@ -77,8 +98,8 @@ Yönetim `python -m unittest discover` 211 koşum, 205 başarılı ve 6 koşul d
 | G04 | KISMİ | Yerel güvenlik negatifleri geçti. [Güvenlik vakalarının](../sozlesmeler/guvenlik-kabul.csv) bütününün tek aynı koşumda çalıştığı kanıtlanmadı. |
 | G05 | KISMİ | Gerçek kaynak envanteri ve yapısal adaylar işlendi. Kaynak kapsamı ve çıkarım boşlukları var. |
 | G06 | Yerel PASS | 05 exact 8/8, 24/24 beklenen kanıt korundu. |
-| G07 | KISMİ | FTS+graph 23/24, kontrollü vektör 24/24. Gerçek tam model indeksi ve canlı hibrit açık. |
-| G08 | NOT_RUN | 08 nihai cevap koşumu açık. 02C `PAUSED_BY_USER`. |
+| G07 | KISMİ | FTS+graph 23/24, kontrollü vektör 24/24. Seçili iki adayda tam gerçek indeks ve uygulanabilir 21/21 vaka gerçek hibrit. Üç ayrı tarihsel Oracle vakası, tam eşik ve kurum kullanımı açık. |
+| G08 | KISMİ | 08'in 12 olumlu ve 4 olumsuz kaynak kanıtı gerçek aday MCP'de üç kez geçti. Geniş etkin paket ve ayrı üretken yanıt değerlendirmesi açık. 02C `PAUSED_BY_USER`. |
 | G09, G10, G11 | Yerel PASS | Kullanım/eksik sayaç, lease/fencing ve Edge kontrolleri. Kurum fatura ve tarayıcı matrisi açık. |
 | G12 | KISMİ | Yetkili LiteLLM smoke ve sabit gerçek yerel kaynaklar. Yeni Bitbucket canlı smoke ve kurum ağ denetimi `NOT_RUN`. LDAP/SSO kapsam dışı. |
 | G13 | Yerel PASS / kurum NOT_RUN | Ayrı test imzası, önceki paket koruması, yanlış paket ve eksik kanıt retleri. Kurum makbuzu ve PROD kapsam dışı. |
