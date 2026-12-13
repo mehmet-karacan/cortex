@@ -2,7 +2,7 @@
 
 ## Aşama 03B · Uzman, derleme ve katalog kabulü
 
-13.12.2026 tarihinde 1e3a533 başlangıcından Cortex origin/main hedefiyle çalışıldı. İlk görsel ve katalog düzeltmesi 9bacbc0 revizyonunda yayınlandı. Geliştirme ayrı çalışma ağacında yürütüldü. Bu koşumda gerçek LiteLLM çağrısı sıfırdır.
+13.12.2026 tarihinde 1e3a533 başlangıcından Cortex origin/main hedefiyle çalışıldı. İlk görsel ve katalog düzeltmesi 9bacbc0 revizyonunda yayınlandı. Geliştirme ayrı çalışma ağacında yürütüldü. Bu koşumda gerçek LiteLLM çağrısı sıfırdır. B01 uzman profili, B02 derleme akışı, B03 seçili kenar, B04 yerel restart ve B05 yerel kabul kanıtları 2bec8ee ürün revizyonuna bağlıdır. Cortex origin/main uzak ucu normal push sonrasında 2bec8ee olarak doğrulandı.
 
 | Kapı | Sonuç | Gözlenen davranış ve sınır |
 |---|---|---|
