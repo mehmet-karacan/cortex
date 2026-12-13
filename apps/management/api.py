@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 from starlette.concurrency import run_in_threadpool
 
-from apps.management import build_progress, oracle_sources
+from apps.management import build_progress, incremental, oracle_sources
 from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, package_difference, read_catalog
 from apps.management.bitbucket import branch_ref
 from apps.management.bitbucket_profiles import PRIVATE_PROFILE, create_profile
@@ -631,8 +631,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             if project_id is not None and job["project_id"] != project_id:
                 raise PermissionError("JOB_PROJECT_MISMATCH")
             value = as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (job_id,)).fetchone())
-            return value | {"pipeline": build_progress.snapshot(db, job),
-                            "can_view_diagnostics": "usage:read" in user.scopes}
+            result = value | {"pipeline": build_progress.snapshot(db, job),
+                              "can_view_diagnostics": "usage:read" in user.scopes}
+            if report := incremental.report_state(db, job_id):
+                result["incremental"] = report
+            return result
 
     @app.get("/api/v1/jobs/{job_id}")
     def job(request: Request, job_id: str, project_id: str | None = None):

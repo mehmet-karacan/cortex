@@ -1,8 +1,9 @@
 import json
 from contextlib import closing
 
+from packages.compiler.ingest import digest
 from packages.compiler.model import identity
-from packages.knowledge.vectors import CONTEXT_PREPROCESSING, pack_vector
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING, pack_vector, unpack_vector
 
 
 BUILD_BATCH_SIZE = 5
@@ -32,25 +33,67 @@ def _batches(chunks, batch_size, byte_limit, item_limit, *, truncate=True):
         yield batch
 
 
-def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None):
+class PreviousVectors:
+    def __init__(self, database, profile):
+        self.database, self.profile = database, profile
+        model = database.execute(
+            "SELECT id FROM vector_model WHERE deployment_fingerprint=? AND dimensions=?",
+            (profile.fingerprint, profile.dimensions),
+        ).fetchone()
+        self.model = model[0] if model else None
+        self.keys = {}
+        if self.model:
+            for key, title, body, prefix, scope in database.execute(
+                "SELECT c.id,c.title,c.body,c.context_prefix,c.visibility_scope FROM chunk c JOIN chunk_vector v ON v.chunk_id=c.id "
+                "WHERE v.vector_model_id=? ORDER BY c.id", (self.model,),
+            ):
+                self.keys.setdefault(identity(scope, digest(f"{prefix}\n{title}\n{body}".encode())), key)
+        self.reused = 0
+
+    def get(self, entry, scope):
+        key = self.keys.get(identity(scope, digest(entry.encode())))
+        if key is None:
+            return None
+        row = self.database.execute("SELECT vector FROM chunk_vector WHERE chunk_id=? AND vector_model_id=?",
+                                    (key, self.model)).fetchone()
+        if row:
+            unpack_vector(row[0], self.profile.dimensions)
+            return row[0]
+        return None
+
+
+def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None, previous=None):
     identifier = identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
     database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
                      (identifier, "Embedding-IT", profile.fingerprint, profile.dimensions,
                       profile.tokenizer, profile.max_tokens))
     contextual = profile.preprocessing == CONTEXT_PREPROCESSING
     if contextual:
-        select_chunks = """SELECT json_group_array(id), context_prefix || char(10) || title, body
+        select_chunks = """SELECT json_group_array(id), context_prefix || char(10) || title, body,visibility_scope
                            FROM chunk
                            WHERE length(CAST(context_prefix || char(10) || title || char(10) || body AS BLOB)) <= 1024
-                           GROUP BY context_prefix,title,body ORDER BY min(id)"""
+                           GROUP BY context_prefix,title,body,visibility_scope ORDER BY min(id)"""
     else:
         select_chunks = "SELECT id,title,body FROM chunk ORDER BY id"
+
+    def remaining(chunks, *, reuse):
+        for keys, title, body, *scope in chunks:
+            vector = previous.get(f"{title}\n{body}", scope[0]) if contextual and previous else None
+            if vector is None:
+                yield keys, title, body
+            elif reuse:
+                chunk_ids = json.loads(keys)
+                previous.reused += len(chunk_ids)
+                database.executemany("INSERT INTO chunk_vector VALUES (?,?,?,?)",
+                                     ((key, identifier, profile.dimensions, vector) for key in chunk_ids))
+
     if on_plan is not None:
         with closing(database.execute(select_chunks)) as chunks:
-            scheduled = sum(1 for _ in _batches(chunks, batch_size, byte_limit, profile.max_tokens, truncate=not contextual))
+            scheduled = sum(1 for _ in _batches(remaining(chunks, reuse=False), batch_size, byte_limit,
+                                                profile.max_tokens, truncate=not contextual))
         on_plan(scheduled)
     with closing(database.execute(select_chunks)) as chunks:
-        for rows in _batches(chunks, batch_size, byte_limit, profile.max_tokens, truncate=not contextual):
+        for rows in _batches(remaining(chunks, reuse=True), batch_size, byte_limit, profile.max_tokens, truncate=not contextual):
             inputs = [entry for _, entry in rows]
             observed_fingerprint, embeddings = encode_batch(inputs)
             if observed_fingerprint != profile.fingerprint or len(embeddings) != len(rows):

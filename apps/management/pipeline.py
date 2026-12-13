@@ -3,7 +3,7 @@ import os
 import re
 import sqlite3
 import tempfile
-from contextlib import closing, nullcontext
+from contextlib import ExitStack, closing, nullcontext
 from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
@@ -16,7 +16,7 @@ from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.local_sources import import_folder
-from apps.management import build_progress, instructions, oracle_sources, specialist_profiles
+from apps.management import build_progress, incremental, instructions, oracle_sources, specialist_profiles
 from apps.management.model_catalog import job_configuration
 from apps.management.models import EMBEDDING, ModelFault, from_environment
 from apps.management.queue import _event, job_key
@@ -25,7 +25,7 @@ from apps.management.sbom import installed_sbom
 from apps.management.settings import resolve
 from apps.management.snapshots import freeze
 from packages.compiler.build import Source, analyze, build_package
-from packages.compiler.embedding import _batches
+from packages.compiler.embedding import PreviousVectors, _batches
 from packages.compiler.ingest import Limits, SourceFile, digest, import_archive, import_file, inventory_hash
 from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json, read_manifest
@@ -105,6 +105,27 @@ def _read_snapshot(root, checksum):
     if inventory_hash(files) != checksum:
         raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
     return files
+
+
+def _previous_git_records(db, root, state, lease, pinned):
+    previous = incremental.baseline(db, state["project_id"], lease.job, state["created_at"], package_id=pinned)
+    if previous is None:
+        return {}
+    frozen = db.execute("SELECT config_sha256 FROM source_snapshot WHERE id=? AND project_id=?",
+                        (previous["source_snapshot_id"], state["project_id"])).fetchone()
+    if not frozen or not re.fullmatch(r"[a-f0-9]{64}", frozen[0]):
+        return {}
+    try:
+        plan = parse_json((root / "snapshot-policies" / f"{frozen[0]}.json").read_bytes())
+    except (OSError, ValueError):
+        return {}
+    if identity(plan) != frozen[0]:
+        return {}
+    return {source: (revision, checksum, plan.get("versions", {}).get(source), plan.get("git_profiles", {}).get(source))
+            for source, revision, checksum in db.execute(
+                "SELECT source_config_id,revision,content_sha256 FROM source_snapshot_item WHERE source_snapshot_id=?",
+                (previous["source_snapshot_id"],),
+            )}
 
 
 class OracleCheckpoint:
@@ -190,11 +211,13 @@ class OracleCheckpoint:
             self._update(db, {"coverage_sha256": checksum})
 
 
-def _acquire(root, row, profile, project_code, stopped=None, *, checkpoint=None):
+def _acquire(root, row, profile, project_code, stopped=None, *, checkpoint=None, previous=None):
     limits = Limits()
     if row["kind"] == "git":
         with load_bitbucket(profile) as source, tempfile.TemporaryFile() as archive:
             revision = source.pin(row["repository_ref"], branch_ref(row["default_branch"]))
+            if previous and revision == previous[0]:
+                return revision, _read_snapshot(root / "snapshots", previous[1])
             source.archive(row["repository_ref"], revision, archive, limits.archive)
             files = import_archive(archive, limits)
         subpath = row["subpath"]
@@ -297,6 +320,9 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
             selection["embedding_preprocessing"] = CONTEXT_PREPROCESSING
         if embedding_only:
             selection["embedding_only"] = True
+        if mode == "incremental":
+            baseline = incremental.baseline(db, project, "", now())
+            selection["baseline_package"] = baseline["package_id"] if baseline else None
         fingerprint = identity(project, selection, request_key)
         if idempotency:
             selection["request_fingerprint"] = request_fingerprint
@@ -337,6 +363,8 @@ def _acquire_snapshot(queue, root, lease, stopped):
         intake = db.execute("SELECT id,checkpoint_json FROM task WHERE job_id=? AND task_key='acquire'",
                             (lease.job,)).fetchone()
         selection = parse_json(intake["checkpoint_json"])
+        pinned = selection.get("baseline_package")
+        previous_git = _previous_git_records(db, root, state, lease, pinned) if pinned else {}
         records, profiles = [], {}
         for selected in selection["sources"]:
             source_id = selected["id"]
@@ -365,7 +393,9 @@ def _acquire_snapshot(queue, root, lease, stopped):
             records.append(row)
         db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
                    (now(), intake["id"]))
-    acquisitions, oracle_coverage = {}, {}
+    acquisitions, oracle_coverage, unavailable = {}, {}, set()
+    incremental_mode = selection["mode"] == "incremental"
+    saved_sources = selection.get("source_checkpoints", {}) if incremental_mode else {}
     for position, row in enumerate(records, 1):
         if stopped.is_set():
             return
@@ -373,15 +403,27 @@ def _acquire_snapshot(queue, root, lease, stopped):
         queue.progress(lease, "snapshot", "SOURCE_STARTED", task=intake["id"], details=details)
         try:
             profile = profiles.get(row["id"])
-            if row["effective_kind"] == oracle_sources.KIND:
+            pinned = saved_sources.get(row["id"])
+            if pinned and row["effective_kind"] != oracle_sources.KIND:
+                revision = pinned["revision"]
+                files = _read_snapshot(root / "snapshots", pinned["sha256"])
+            elif row["effective_kind"] == oracle_sources.KIND:
                 checkpoint = OracleCheckpoint(queue, lease, root, intake["id"], row, profile, details)
                 revision, files = _acquire(root, row, profile, project_code, stopped, checkpoint=checkpoint)
                 oracle_coverage[row["id"]] = checkpoint.coverage
             else:
-                revision, files = _acquire(root, row, profile, project_code, stopped)
-        except ValueError as error:
+                previous = previous_git.get(row["id"]) if row["kind"] == "git" else None
+                if previous and previous[2:] == (row["resource_version"], profile["resource_version"]):
+                    revision, files = _acquire(root, row, profile, project_code, stopped, previous=previous[:2])
+                else:
+                    revision, files = _acquire(root, row, profile, project_code, stopped)
+        except (ValueError, PermissionError, OSError) as error:
             if stopped.is_set():
                 return
+            if incremental_mode:
+                unavailable.add(row["id"])
+                queue.progress(lease, "snapshot", "SOURCE_UNAVAILABLE", task=intake["id"], details=details)
+                continue
             if row["effective_kind"] == oracle_sources.KIND:
                 code = str(error) if str(error) in oracle_sources.ERRORS else "ORACLE_METADATA_UNAVAILABLE"
                 with transaction(queue.path) as db:
@@ -397,8 +439,20 @@ def _acquire_snapshot(queue, root, lease, stopped):
                 raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
             _save_object(root / "snapshots", checksum, payload)
         acquisitions[row["id"]] = revision, files
+        if incremental_mode and row["effective_kind"] != oracle_sources.KIND and not pinned:
+            saved_sources[row["id"]] = {"revision": revision, "sha256": checksum}
+            with transaction(queue.path) as db:
+                if queue._owned(db, lease, queue._time())["status"] != "RUNNING":
+                    return
+                db.execute("UPDATE task SET checkpoint_json=json_set(checkpoint_json,'$.source_checkpoints',json(?)) WHERE id=?",
+                           (canonical(saved_sources), intake["id"]))
         queue.progress(lease, "snapshot", "SOURCE_READY", task=intake["id"],
                        details=details | {"file_count": len(files)})
+    if not acquisitions:
+        with transaction(queue.path) as db:
+            queue._owned(db, lease, queue._time())
+            db.execute("UPDATE job SET error_code='SNAPSHOT_NO_AVAILABLE_SOURCE' WHERE id=?", (lease.job,))
+        raise ValueError("SNAPSHOT_NO_AVAILABLE_SOURCE")
     fingerprint = identity([(row["source_key"], row["resource_version"], row["component_id"], row["kind"],
                              bool(row["required_for_publish"])) for row in records])
     with transaction(queue.path) as db:
@@ -408,6 +462,11 @@ def _acquire_snapshot(queue, root, lease, stopped):
             current = db.execute("SELECT * FROM source_config WHERE id=?", (row["id"],)).fetchone()
             if not current or current["resource_version"] != row["resource_version"]:
                 raise ValueError("SOURCE_CHANGED")
+            if row["kind"] == "git":
+                current_profile = db.execute("SELECT resource_version FROM connection_profile WHERE id=? AND project_id=?",
+                                             (row["connection_profile_id"], project)).fetchone()
+                if current_profile is None or current_profile[0] != profiles[row["id"]]["resource_version"]:
+                    raise ValueError("CONNECTION_PROFILE_CHANGED")
             if row["effective_kind"] == oracle_sources.KIND and (
                 oracle_sources.profile_for_source(db, current)["resource_version"] != profiles[row["id"]]["resource_version"]
             ):
@@ -416,25 +475,32 @@ def _acquire_snapshot(queue, root, lease, stopped):
             current = {row[0] for row in db.execute(
                 f"SELECT s.id FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE}", (project,),
             )}
-            if current != set(acquisitions):
+            if current != {row["id"] for row in records}:
                 raise ValueError("SOURCE_CHANGED")
         source_index = identity([(key, rc[0], inventory_hash(rc[1])) for key, rc in sorted(acquisitions.items())])
         plan = {"source_index": source_index, "fingerprint": fingerprint, "expected": selection["expected"],
                 "required": {row["id"]: bool(row["required_for_publish"]) for row in records},
                 "versions": {row["id"]: row["resource_version"] for row in records}}
+        git_profiles = {row["id"]: profiles[row["id"]]["resource_version"] for row in records if row["kind"] == "git"}
+        if git_profiles:
+            plan["git_profiles"] = git_profiles
         namespaces = {row["id"]: namespace for row in records
                       if (namespace := parse_json(row["config_json"]).get("binding_namespace"))}
         if namespaces:
             plan["namespaces"] = namespaces
         oracle_inputs = {}
         for row in records:
-            if row["effective_kind"] == oracle_sources.KIND:
+            if row["effective_kind"] == oracle_sources.KIND and row["id"] in acquisitions:
                 target = oracle_sources.target_for_profile(profiles[row["id"]], project_code)
                 oracle_inputs[row["id"]] = {"adapter": oracle_sources.oracle.ADAPTER, "environment": target.environment,
                                             "source_name": parse_json(row["config_json"])["display_name"],
                                             "coverage": oracle_coverage[row["id"]]}
         if oracle_inputs:
             plan["oracle_inputs"] = oracle_inputs
+        if unavailable:
+            plan["unavailable"] = sorted(unavailable)
+            db.execute("UPDATE task SET checkpoint_json=json_set(checkpoint_json,'$.source_scope','partial') WHERE id=?",
+                       (intake["id"],))
         config = identity(plan)
         existing = db.execute("SELECT id FROM source_snapshot WHERE project_id=? AND config_sha256=?",
                               (project, config)).fetchone()
@@ -714,9 +780,11 @@ def worker_build(queue, root, lease, cancelled):
                               oracle_input | {"frozen_at": frozen_at} if oracle_input else None))
     cache = None
     oracle_build = False
+    incremental_mode = False
     if config_record:
         saved_selection = parse_json(config_record[0])
-        reuse_cache = saved_selection["mode"] == "reuse_validated_cache"
+        incremental_mode = saved_selection["mode"] == "incremental"
+        reuse_cache = saved_selection["mode"] in {"reuse_validated_cache", "incremental"}
         partial_scope = saved_selection.get("source_scope") == "partial"
         oracle_build = any(item["kind"] == oracle_sources.KIND for item in saved_selection["sources"])
     else:
@@ -732,6 +800,17 @@ def worker_build(queue, root, lease, cancelled):
     destination = root / "packages" / package
     progress_codes = {"parse": "PARSE_STARTED", "resolve": "RESOLUTION_STARTED", "index": "INDEX_STARTED",
                       "validate": "VALIDATION_STARTED"}
+    baseline_db, impact_report = None, None
+    if incremental_mode:
+        baseline_db, impact_report = incremental.prepare(queue, lease, root, state, project, items, saved_selection, plan,
+                                                        _read_snapshot)
+        incremental.save_report(queue, lease, impact_report)
+        if impact_report["status"] == "NO_CHANGE":
+            with closing(baseline_db):
+                for phase in build_progress.PHASES[1:]:
+                    build_progress.transition(queue, lease, phase, "SKIPPED")
+                queue.progress(lease, "snapshot", "INCREMENTAL_NO_CHANGE")
+            return
     try:
         with transaction(queue.path) as db:
             queue._owned(db, lease, queue._time())
@@ -753,6 +832,8 @@ def worker_build(queue, root, lease, cancelled):
             else:
                 settings = parse_json(saved[0])
                 policy = BuildPolicy.from_settings(settings) if settings is not None else None
+            if incremental_mode and baseline_db is None:
+                policy = None
             pinned = instructions.load(db, state["project_id"], policy.instruction_versions or {}) if policy else {}
         if policy:
             try:
@@ -768,7 +849,10 @@ def worker_build(queue, root, lease, cancelled):
                 if db.execute("SELECT 1 FROM model_call c JOIN task t ON t.id=c.task_id WHERE t.job_id=? LIMIT 1",
                               (lease.job,)).fetchone():
                     raise ModelFault("BUILD_MODEL_POLICY_CHANGED")
-        with gateway as client:
+        with ExitStack() as stack:
+            client = stack.enter_context(gateway)
+            if baseline_db is not None:
+                stack.enter_context(closing(baseline_db))
             preprocessing = saved_selection.get("embedding_preprocessing", LEGACY_PREPROCESSING) if config_record else LEGACY_PREPROCESSING
             models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
                                  _save_object, reuse_cache=reuse_cache, instructions=pinned,
@@ -780,15 +864,31 @@ def worker_build(queue, root, lease, cancelled):
                 _load_legacy_vectors(models, root, origin, project, snapshot)
             embedding_only = config_record and saved_selection.get("embedding_only")
             engine = AnalysisEngine(models, expected, sources) if models and not embedding_only else None
+            vectors = None
+            if models and baseline_db is not None and preprocessing == CONTEXT_PREPROCESSING:
+                vectors = PreviousVectors(baseline_db, models.embedding)
+                models.embedding_options["previous"] = vectors
 
             def enrich(database):
-                if engine is None:
+                impact = incremental.describe_impact(baseline_db, database, impact_report) if baseline_db is not None else None
+                if impact_report is not None:
+                    impact_report.update(parsed_files=cache.misses, reused_parses=cache.hits)
+                    incremental.save_report(queue, lease, impact_report)
+                if engine is None or impact is not None and not impact.bounded:
                     for phase in ("discovery", "analysis", "synthesis", "verification"):
                         build_progress.transition(queue, lease, phase, "SKIPPED")
                     result = structural_plan(database, queue, lease, snapshot, expected, sources,
                                              root / "analysis-plans", _save_object)
+                    if impact is not None and not impact.bounded:
+                        result.update(analysis_incomplete=True, embedding_scope_rejected=True)
+                    elif incremental_mode and baseline_db is None and settings:
+                        result["analysis_incomplete"] = True
                 else:
-                    result = engine.enrich(database)
+                    if impact is not None:
+                        impact_report["reused_claims"] = incremental.reuse_reviewed_claims(
+                            baseline_db, database, impact, snapshot, prompt=engine.prompt_version,
+                        )
+                    result = engine.enrich(database, affected=impact.affected if impact is not None else None)
                 if models is None:
                     return result
                 visibility = database.execute("SELECT DISTINCT p.required_scopes_json FROM chunk c "
@@ -805,11 +905,18 @@ def worker_build(queue, root, lease, cancelled):
                                      embedding=(models.embedding, models.encode) if models else None,
                                      embedding_options=models.embedding_options if models else None, sbom=installed_sbom(),
                                      on_phase=lambda phase, status: build_progress.transition(queue, lease, phase, status))
+            if impact_report is not None:
+                impact_report.update(reused_vectors=vectors.reused if vectors else 0,
+                                     embedding_batches=models.batch if models else 0)
+                incremental.save_report(queue, lease, impact_report)
     except ModelFault as error:
         with transaction(queue.path) as db:
             queue._owned(db, lease, queue._time())
             db.execute("UPDATE job SET error_code=? WHERE id=?", (str(error), lease.job))
         raise ValueError("BUILD_MODEL_STEP_FAILED") from None
+    finally:
+        if baseline_db is not None:
+            baseline_db.close()
     if cancelled.is_set():
         return
     manifest_hash = file_digest(destination / "manifest.json")
@@ -843,9 +950,9 @@ def worker_build(queue, root, lease, cancelled):
                     canonical({"sha256": manifest_hash}), timestamp, timestamp)).fetchone()[0]
         db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL,updated_by=?,updated_at=? WHERE id=?",
                    (lease.owner, timestamp, lease.job))
-        if models and not partial_scope and manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
+        if models and not partial_scope and not incremental_mode and manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
             models.drop_old_vector_keys(db)
         _event(db, lease.job, "progress", timestamp, task, code="PACKAGE_READY")
         build_progress.record(db, lease.job, timestamp, "package", "SUCCEEDED")
-    if cache and not partial_scope and manifest["coverage"]["blocking_issue_count"] == 0:
+    if cache and not partial_scope and not incremental_mode and manifest["coverage"]["blocking_issue_count"] == 0:
         cache.invalidate_missing()

@@ -2850,7 +2850,8 @@
           "build_mode": {
             "enum": [
               "full",
-              "reuse_validated_cache"
+              "reuse_validated_cache",
+              "incremental"
             ]
           },
           "requested_release_id": {
@@ -2888,6 +2889,9 @@
           },
           "source_scope": { "enum": ["full", "partial", null] },
           "source_names": { "type": "array", "items": { "type": "string" } },
+          "incremental": {
+            "$ref": "#/components/schemas/IncrementalResult"
+          },
           "can_view_diagnostics": {"type": "boolean"},
           "pipeline": {
             "type": "array",
@@ -2979,6 +2983,30 @@
           "updated_by",
           "updated_at"
         ]
+      },
+      "IncrementalResult": {
+        "type": "object",
+        "properties": {
+          "status": { "enum": ["BASELINE_REQUIRED", "BASELINE_UNAVAILABLE", "CHANGED", "NO_CHANGE", "PARTIAL_INPUT", "COMPILER_CHANGED", "MODEL_POLICY_CHANGED", "IMPACT_LIMIT"] },
+          "partial": { "type": "boolean" },
+          "previous_job": { "type": ["string", "null"] },
+          "same_model_policy": { "type": "boolean" },
+          "source_changes": { "type": "array", "items": { "type": "object" } },
+          "removed_sources": { "type": "integer", "minimum": 0 },
+          "unavailable_sources": { "type": "integer", "minimum": 0 },
+          "unobserved_sources": { "type": "integer", "minimum": 0 },
+          "added": { "type": "integer", "minimum": 0 },
+          "updated": { "type": "integer", "minimum": 0 },
+          "removed": { "type": "integer", "minimum": 0 },
+          "affected": { "type": "integer", "minimum": 0 },
+          "unchanged": { "type": "integer", "minimum": 0 },
+          "parsed_files": { "type": "integer", "minimum": 0 },
+          "reused_parses": { "type": "integer", "minimum": 0 },
+          "reused_claims": { "type": "integer", "minimum": 0 },
+          "reused_vectors": { "type": "integer", "minimum": 0 },
+          "embedding_batches": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["status", "partial", "previous_job", "source_changes"]
       },
       "JobEvent": {
         "type": "object",

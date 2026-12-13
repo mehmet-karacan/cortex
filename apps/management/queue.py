@@ -23,6 +23,8 @@ MESSAGES = {
 }
 PROGRESS_MESSAGES = {
     "SOURCE_STARTED": "Kaynak alınıyor ve dosyalar kontrol ediliyor.",
+    "SOURCE_UNAVAILABLE": "Kaynak alınamadı. Diğer kaynaklar kontrol ediliyor.",
+    "INCREMENTAL_NO_CHANGE": "Kaynak değişikliği yok. Yeni paket oluşturulmadı.",
     "ORACLE_OBJECTS_ACQUIRED": "Oracle nesneleri ve edinim sonuçları kaydedildi.",
     "SOURCE_READY": "Kaynak dosyaları envantere alındı.",
     "MODEL_CACHE_REUSED": "Doğrulanmış model görevi yeniden kullanıldı.",

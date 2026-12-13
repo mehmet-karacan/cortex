@@ -917,7 +917,7 @@ class AnalysisEngine:
                 "additional_attempts_on_estimate": max(0, attempts - self.policy.budget.attempts),
                 "additional_nano_usd_on_estimate": max(0, estimate - self.policy.budget.nano_usd)}
 
-    def enrich(self, database):
+    def enrich(self, database, *, affected=None):
         from apps.management.analysis_claims import RelationCandidates
 
         with transaction(self.models.queue.path) as db:
@@ -928,7 +928,14 @@ class AnalysisEngine:
         specialist_kinds = {profile["object_kind"] for profile in self.policy.specialist_profiles or ()
                             if profile["object_kind"] is not None}
         plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources,
-                          specialist_kinds=specialist_kinds)
+                          specialist_kinds=specialist_kinds, included=affected)
+        if affected is not None and len(plan["batches"]) > 16:
+            for stage in ("discovery", "analysis", "synthesis", "verification"):
+                build_progress.transition(self.models.queue, self.models.lease, stage, "SKIPPED")
+            checkpoint(self.models.queue, self.models.lease, plan,
+                       default_outcomes(plan, "BLOCKED", "INCREMENTAL_IMPACT_TOO_LARGE"), {}, None, {},
+                       directory=self.models.directory, save=self.models.save, complete=True, mode="structural")
+            return {"analysis_incomplete": True, "embedding_scope_rejected": True}
         outcomes = default_outcomes(plan, "PLANNED", None)
         budget_plan, costs = (None, {}) if self.policy.budget.unlimited else self.forecast(database, plan)
 
@@ -960,7 +967,7 @@ class AnalysisEngine:
             phase("discovery", "SKIPPED")
             phase("analysis", "SKIPPED")
             successes = []
-        full_scope = all(row["selected"] for row in plan["sources"]) and len(successes) == len(plan["batches"])
+        full_scope = affected is None and all(row["selected"] for row in plan["sources"]) and len(successes) == len(plan["batches"])
         has_claims = any(result["claims"] for _, result in successes)
         if has_claims:
             phase("synthesis", "RUNNING")
@@ -978,7 +985,7 @@ class AnalysisEngine:
                 outcomes[key] = ("DEFERRED", "MODEL_BUDGET_DEFERRED", {}, {})
         self.deferred.update({"analysis": sum(row[0] == "DEFERRED" for row in outcomes.values())})
         report = persist(True)
-        incomplete = (any(self.deferred.values()) or self.counts["discovery_open"] > 0
+        incomplete = (affected is not None or any(self.deferred.values()) or self.counts["discovery_open"] > 0
                       or any(state != "COMPLETE" and size for state, size in report["unit_states"].items())
                       or any(node["state"] != "COMPLETE" for node in self.nodes))
         return {"prompt_version": self.prompt_version, "model_id": self.policy.synthesis,

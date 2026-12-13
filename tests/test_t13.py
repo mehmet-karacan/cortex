@@ -138,6 +138,52 @@ class ManagementTests(unittest.TestCase):
         self.client = TestClient(self.app)
         self.headers = {"origin": ORIGIN, "authorization": "Bearer local-test-gpu"}
 
+    def test_incremental_noop_and_updated_package_match_clean_reference(self):
+        one = upload_source(self.client, self.gpu, b"CREATE TABLE GPU.DELTA (OLD_KEY NUMBER);")
+        upload_source(self.client, self.gpu, b"CREATE TABLE GPU.STABLE (ID NUMBER);", filename="stable.sql", component="stable")
+        queue = Queue(self.db)
+
+        def run(mode):
+            request = self.client.post("/api/v1/jobs", headers=self.headers, json={
+                "project_id": self.gpu, "selection": "all", "build_mode": mode, "structural_only": True,
+            })
+            self.assertEqual(request.status_code, 202, request.text)
+            job = request.json()["id"]
+            self.assertTrue(run_once(queue, "incremental-fixture", lambda lease, stop: worker_build(queue, self.root, lease, stop)))
+            row = self.client.get(f"/api/v1/jobs/{job}", headers=self.headers).json()
+            self.assertEqual(row["status"], "SUCCEEDED")
+            self.assertEqual(self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=self.headers).json()["items"], [])
+            return row
+
+        first = run("reuse_validated_cache")
+        noop = run("incremental")
+        self.assertEqual(noop["incremental"]["status"], "NO_CHANGE")
+        self.assertEqual(noop["incremental"]["previous_job"], first["id"])
+        self.assertIsNone(noop["package_id"])
+        receipt = self.client.post("/api/v1/imports", headers=self.headers,
+                                   data={"project_id": self.gpu, "kind": "ddl_export"},
+                                   files={"file": ("ddl.sql", b"CREATE TABLE GPU.DELTA (NEW_KEY NUMBER);", "text/plain")})
+        self.assertEqual(receipt.status_code, 202)
+        edit = self.client.put(f"/api/v1/sources/{one['id']}", headers=self.headers | {"If-Match": "1"}, json={
+            "project_id": self.gpu, "kind": "ddl_export", "subpath": ".", "auto_build": False,
+            "required_for_publish": True, "input_handle": receipt.json()["input_handle"],
+        })
+        self.assertEqual(edit.status_code, 200, edit.text)
+        update, clean = run("incremental"), run("full")
+        compare = update["incremental"]
+        self.assertEqual((compare["status"], compare["added"], compare["removed"]), ("CHANGED", 1, 1))
+        self.assertEqual((compare["parsed_files"], compare["reused_parses"]), (1, 1))
+
+        def content(row):
+            _, db = open_package(self.root / "packages" / row["package_id"], "gpu")
+            with closing(db):
+                return {table: db.execute(f"SELECT * FROM {table} ORDER BY 1,2").fetchall()
+                        for table in ("entity", "relation", "evidence", "visibility_policy", "chunk_context", "chunk_fts")}
+
+        self.assertEqual(content(update), content(clean))
+        self.assertNotIn("OLD_KEY", repr(content(update)["entity"]))
+        self.assertIn("OLD_KEY", repr(content(first)["entity"]))
+
     def test_authorized_local_import_to_build_and_sse(self):
         source = upload_source(self.client, self.gpu)
         body = {"project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "full"}

@@ -1,5 +1,11 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 06 · Artımlı güncelleme işletimi
+
+Derlemeler ekranındaki Artımlı Güncelle seçeneği, elle seçilen veya tüm etkin kaynakları normal worker ile kontrol eder. Kaynak sürümü, önceki tam aday ve iş politikası sabitlenir. Değişiklik yoksa operatör önceki adayın Bilgi Keşfi ekranını açabilir. Değişiklikte kaynak, etki ve yeniden kullanılan ayrıştırma/vektör sayıları iş kaydında görünür.
+
+İlk derleme, uyumsuz profil, eksik kaynak ve geniş etki durumunda yapısal kapsam güvenli şekilde görünür. Kısmi aday ayrı kalır. Geçerli önceki aday ve etkin runtime paketi korunur. Periyodik kaynak kontrolü derleme veya model çağrısı başlatmaz. İptal ve lease değişiminden sonra yalnız doğrulanmış checkpoint sürdürülür. [Son kabul ve ölçümler](16_DOGRULAMA_SONUCLARI.md#aşama-06--artımlı-güncelleme-kabulü)
+
 ## Aşama 05 · Bağlamsal bilgi erişimi
 
 Yeni adaylar kaynak kanıtını korur ve aynı görünürlükteki bağlamı ayrı arama alanında indeksler. Mevcut iş oluşturma API'si seçili kaynaklarda `embedding_only` kabul eder. Worker yapısal derleme ve embedding yürütür. Profil sabitlenir. Model bulunmazsa sözcüksel ve kanıtlı graph erişimi kullanılabilir. Önceki paket ve vektör profili okunabilir. Kısmi vektör dizini yayın kapısında reddedilir.

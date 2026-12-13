@@ -11,7 +11,7 @@ Kullanıcı, 06 dahil kalan geliştirme aşamalarının tek aktif görev dosyas�
 | 1 | 04A.1 | GPU DEV tam yetkili uygulama metadata edinimi ve ölçeklenebilirlik | COMPLETED · S01–S04 PASS |
 | 2 | 04B | ODI Smart Export XML ayrıştırma ve lineage kalitesi | COMPLETED · D01–D04 PASS |
 | 3 | 05 | Contextual Embedding ve akıllı bilgi erişimi | COMPLETED · E01–E04 PASS |
-| 4 | 06 | Artımlı analiz, invalidation ve doğrulanabilir bilgi güncelleme | PENDING |
+| 4 | 06 | Artımlı analiz, invalidation ve doğrulanabilir bilgi güncelleme | COMPLETED · I01–I04 PASS |
 | Sonraki | 08 | Nihai MCP ve kurumsal kullanım kabulü | Bu dosyanın dışında; yeni kullanıcı talimatı gerekir |
 
 **07 iptal/ertelendi: bu yol haritasından çıkar.** Sürekli çalışan kurumsal sunucu, otomatik AI derleme döngüsü, daemon/service deployment, webhook, otomatik yayın veya LDAP/SSO geliştirme yok. Mevcut periyodik kaynak kontrolünü bozma; 06 yalnız kullanıcı tarafından başlatılabilen artımlı güncelleme ve gerekli iç mekanizmaları kapsar. ODI için yalnız Smart Export XML (mevcut güvenli XML/ZIP importu dahil); canlı ODI repository, ODI DB bağlantısı, profil, kimlik bilgisi, ODI ajanına bağlanma veya runtime log okuma yok. 11g/12c destek sınırları korunur. Canlı Oracle için mevcut onaylı GPU DEV TCP bağlantısı yeterli; TCPS/Wallet geliştirmesi veya kabulü yok.
@@ -47,6 +47,16 @@ GPU 11g başlangıcındaki 1.092 açık kaydın 818'i giderildi. Nesne ve ilişk
 04B commit'i 1f490cbe9c4f6523609b8596397cffdaef53c2f6 olarak origin/main üzerinde doğrulandı. 05 araştırma ve aynı GPU/SKY korpusuyla başlangıç ölçümünden ilerliyor. [Bağlamsal arama teknik dayanakları](06_SQLITE_VE_ARAMA.md#aşama-05--bağlamsal-arama)
 
 24 pozitif sorguda exact 8/8 ve kanıt 24/24 korundu. Bağlamsal FTS ve graph Recall@5 0,3333'ten 0,9583'e çıktı. Gerçek GPU/SKY worker akışında iki embedding isteği, sekiz vektör ve önbellek tekrarında sıfır çağrı ölçüldü. [05 kabul kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-05--bağlamsal-arama-kabulü)
+
+### 06 başlangıcı
+
+05 commit'i 628c6f78f4fcea6b9bb08a32bc280b2423878d85 olarak origin/main üzerinde doğrulandı. 06 için I01–I04 senaryoları, önceki kaynak ve temiz tam referansla donduruldu. Aynı snapshot karşılaştırmasında nesne, ilişki, kanıt, ACL, FTS ve uyumlu vektör eşliği zorunlu. Değişiklik yokken yeni aday veya model çağrısı sıfır. Dar örnekte yalnız etki alanının ve yeni içeriğin işlenmesi ölçülür. Eksik erişim, belirsiz Oracle sinyali, ACL değişimi, sürüm uyuşmazlığı, döngü, eşzamanlı kaynak değişikliği, yeniden başlatma ve iptalde önceki geçerli aday korunur. Gerçek girdiler 04A.1 ve 04B adayları ile 05 SKY kaynak kesitinden gelir. Kontrol değişiklikleri yerel kopyalara uygulanır.
+
+### Birleşik görev tamamlandı
+
+04A.1, 04B, 05 ve 06'nın zorunlu kapıları geçti. GPU Oracle ve ODI yerel kesitinde aynı snapshot'ın temiz tam derlemesiyle nesne, ilişki, kaynak kanıtı, ACL ve FTS eşliği doğrulandı. Gerçek SKY no-op işi sıfır çağrı ve sıfır yeni paketle tamamlandı. Dar değişiklikte beş vektörün üçü korundu ve kalan ikisi tek embedding isteğinde üretildi. [06 kabul kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-06--artımlı-güncelleme-kabulü)
+
+Yürütme 06 kabulünde tamamlandı. 07 yol haritası dışında ve 02C tarihsel olarak kullanıcı kararıyla duraklatılmış durumda. Nihai MCP/kurum güvenliği, gerçek tam anlamsal kalite, tam vektör kapsamı ve yayın kabulü 08'in açık sınırlarıdır. 08 başlatılmadı.
 
 ### Ortak çalışma ve kabul disiplini
 

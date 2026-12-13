@@ -76,11 +76,43 @@ function BuildDialog({ project, close, onJobStarted }: {
       {sources.data?.next_cursor && <Button onClick={sources.more} loading={sources.loading}>Daha Fazla Kaynak Yükle</Button>}
       <Form.Item name="build_mode" label="Derleme Türü"><Select options={[
         { value: 'full', label: 'Tam Derleme' }, { value: 'reuse_validated_cache', label: 'Doğrulanmış Sonuçları Kullan' },
+        { value: 'incremental', label: 'Artımlı Güncelle' },
       ]} /></Form.Item>
       {withOracle ? <Checkbox checked disabled>Yapısal derleme</Checkbox> :
         <Form.Item name="structural_only" valuePropName="checked"><Checkbox>Yapısal derleme</Checkbox></Form.Item>}
     </Form>
   </Modal>
+}
+
+type IncrementalReport = {
+  status: string; previous_job?: string; added?: number; updated?: number; removed?: number
+  affected?: number; unchanged?: number; parsed_files?: number; reused_parses?: number; reused_vectors?: number
+}
+
+function IncrementalResult({ result, openPrevious }: { result: IncrementalReport; openPrevious: (id: string) => void }) {
+  const status: Record<string, string> = {
+    NO_CHANGE: 'Kaynak ve iş politikası değişmedi. Önceki paket kullanılabilir.',
+    BASELINE_REQUIRED: 'Önceki tam paket bulunamadı. İlk yapısal derleme çalıştı.',
+    BASELINE_UNAVAILABLE: 'Önceki paket doğrulanamadı. Yapısal derleme çalıştı.',
+    PARTIAL_INPUT: 'Eksik kaynak nedeniyle etki kapsamı kısmi.',
+    COMPILER_CHANGED: 'Derleyici sürümü değişti. Yapısal temel yeniden üretildi.',
+    MODEL_POLICY_CHANGED: 'Model veya talimat ayarı değişti. Yapısal temel yeniden üretildi.',
+    IMPACT_LIMIT: 'Etki alanı güvenli sınırı aştı. Yapısal derleme tamamlandı.',
+  }
+  const metrics = [
+    ['added', 'Eklenen', result.added], ['updated', 'Güncellenen', result.updated], ['removed', 'Kaldırılan', result.removed],
+    ['entity', 'Etkilenen nesne', result.affected], ['parser', 'Yeniden kullanılan ayrıştırma', result.reused_parses],
+    ['vectorize', 'Yeniden kullanılan vektör', result.reused_vectors],
+  ] as const
+  return <section className="overview-panel" aria-label="Artımlı Güncelleme">
+    <h2>Artımlı Güncelleme</h2>
+    {status[result.status] && <p role="status">{status[result.status]}</p>}
+    {metrics.some(([, , amount]) => amount !== undefined) &&
+      <ul className="job-source-list">{metrics.map(([field, label, amount]) => amount !== undefined &&
+        <li key={field}><Semantic field={field} label={label} /> <strong>{amount.toLocaleString('tr-TR')}</strong></li>)}</ul>}
+    {result.status === 'NO_CHANGE' && result.previous_job &&
+      <Button onClick={() => openPrevious(result.previous_job!)}>Önceki Paketi İncele</Button>}
+  </section>
 }
 
 function ProjectDialog({ record, close, saved }: { record?: Row; close: () => void; saved: (row: Row) => void }) {
@@ -271,6 +303,7 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
     : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
   const activeJob = trackedJob ?? (page === 'jobs' && !jobId
     ? list.data?.items.find(row => ['QUEUED', 'RUNNING'].includes(String(row.status))) : undefined)
+  const incrementalReport = activeJob?.incremental as IncrementalReport | undefined
   const observedJob = page === 'jobs' && !jobId && activeJob ? String(activeJob.id) : ''
   useEffect(() => {
     if (!observedJob) return
@@ -323,7 +356,12 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
         <ul className="job-source-list">{activeJob.source_names.map((name, index) =>
           <li key={index}><Semantic field="source_name" label={String(name)} /></li>)}</ul>
       </section>}
-    {page === 'jobs' && activeJob?.status === 'SUCCEEDED' && <JobOutcome key={"outcome:" + String(activeJob.id)} row={activeJob} project={project}
+    {page === 'jobs' && incrementalReport && <IncrementalResult
+      result={incrementalReport}
+      openPrevious={id => navigate('catalog', '', '', id)} />}
+    {page === 'jobs' && activeJob?.status === 'SUCCEEDED' &&
+      incrementalReport?.status !== 'NO_CHANGE' &&
+      <JobOutcome key={"outcome:" + String(activeJob.id)} row={activeJob} project={project}
       openKnowledge={() => navigate('catalog', '', '', String(activeJob.id))}
       openUsage={() => navigate('usage', '', '', String(activeJob.id))} />}
     {page === 'jobs' && activeJob &&

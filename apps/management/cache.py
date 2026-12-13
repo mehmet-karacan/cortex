@@ -31,6 +31,7 @@ class ParserCache:
         self.java_import_evidence = java_import_evidence
         self.used = set()
         self.hits = 0
+        self.misses = 0
 
     @staticmethod
     def _load(data):
@@ -80,6 +81,7 @@ class ParserCache:
                     return result
             except (TypeError, KeyError, ValueError, OSError):
                 pass
+        self.misses += 1
         result = analyze_file(file, source.kind)
         encoded = canonical(asdict(result)).encode()
         if len(encoded) > 32*1024*1024 or not (result.entities or result.relations):

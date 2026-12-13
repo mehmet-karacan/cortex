@@ -428,7 +428,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, s
 
 
 def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES,
-               specialist_kinds=()):
+               specialist_kinds=(), included=None):
     """Beklenen kaynaklar küme veya açık eksiklik durumu içeren bir haritadır."""
     project, persisted_snapshot = database.execute(
         "SELECT project_id,snapshot_id FROM package_metadata WHERE singleton=1"
@@ -441,6 +441,13 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     reports, files, policies = _inventory(database, expected_sources, allowed, sources)
     proofs, rejected = _evidence(database, files, policies, allowed)
     entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected)
+    if included is not None:
+        planned = {key: value for key, value in planned.items() if key in included}
+        affected_sources = Counter(entity.file.source for entity, _ in planned.values())
+        for key, report in reports.items():
+            if report["planned_objects"] > 0 and not affected_sources[key]:
+                report.update(status="OUT_OF_SCOPE", reason="INCREMENTAL_UNAFFECTED", model_visible=False)
+            report["planned_objects"] = affected_sources[key]
     edges, parents, deterministic = _relations(database, reports, policies, allowed, proofs, entities, planned)
     groups = _groups(planned, parents, specialist_kinds)
     evidence_limit = context_limit - min(context_limit // 3, MIN_CODE_CONTEXT)
@@ -451,7 +458,7 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     for report in summaries:
         exclusions.update(report["exclusions"])
         ingest_exclusions.update(report["ingest_exclusions"])
-        if report["selected"] and not report["batches"]:
+        if report["selected"] and not report["batches"] and report["reason"] != "INCREMENTAL_UNAFFECTED":
             report["status"] = "BLOCKED"
             report["reason"] = "NO_ELIGIBLE_OBJECTS" if report["files"] else "SOURCE_NOT_PROVIDED"
     totals = {key: sum(report[key] for report in summaries) for key in

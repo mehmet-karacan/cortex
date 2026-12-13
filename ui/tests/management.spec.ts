@@ -2,6 +2,35 @@ import { expect, test } from '@playwright/test'
 
 test.skip(Boolean(process.env.CORTEX_UI_REAL_PROJECTS), 'Sentetik tarayıcı regresyonu')
 
+test('artımlı güncelleme değişiklik yokken önceki aday paketi açar', async ({ page }) => {
+  await page.goto('/#jobs')
+  const projects = (await (await page.request.get('/api/v1/projects')).json()).items
+  const project = projects.find((row: { code: string }) => row.code === 'gpu')
+  const baseline = await page.request.post('/api/v1/jobs', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { project_id: project.id, selection: 'all', build_mode: 'reuse_validated_cache', structural_only: true },
+  })
+  expect(baseline.status()).toBe(202)
+  const job = (await baseline.json()).id
+  await expect.poll(async () => (await (await page.request.get('/api/v1/jobs/' + job)).json()).status).toBe('SUCCEEDED')
+
+  await page.getByRole('button', { name: 'Derle', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Taramayı Başlat' })
+  await dialog.getByRole('combobox', { name: 'Kaynaklar' }).click()
+  await page.getByText('ddl.sql · DDL Export', { exact: true }).click()
+  const mode = dialog.getByRole('combobox', { name: 'Derleme Türü' })
+  await mode.click()
+  await page.getByText('Artımlı Güncelle', { exact: true }).click()
+  await dialog.getByRole('checkbox', { name: 'Yapısal derleme' }).check()
+  const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/jobs')
+  await dialog.getByRole('button', { name: 'Taramayı Başlat' }).click()
+  expect((await posted).postDataJSON().build_mode).toBe('incremental')
+  const report = page.getByRole('region', { name: 'Artımlı Güncelleme' })
+  await expect(report).toContainText('Kaynak ve iş politikası değişmedi.')
+  await report.getByRole('button', { name: 'Önceki Paketi İncele' }).click()
+  await expect(page).toHaveURL(new RegExp('#catalog\\?job=' + job))
+})
+
 test('dört iş ekranı, sol menüde ayarlar ve ayrıntıda dört audit alanı', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(5)

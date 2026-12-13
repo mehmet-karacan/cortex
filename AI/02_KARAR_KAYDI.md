@@ -1,5 +1,11 @@
 # Karar Kaydı
 
+## Aşama 06 · Artımlı güncelleme ve yürütme sınırı
+
+Manuel Artımlı Güncelle, istek anında sabitlenen önceki tam paket ve yeni kaynak snapshot'ı üzerinden yürür. Aynı girdi ve politika yeni paket veya model isteği üretmez. Tam değişmez aday, değişen kaynakların ayrıştırması ve doğrulanmış önceki çıktıların yeniden kullanımıyla oluşturulur. Model ve talimat değişikliği, erişim kaybı veya geniş etki kapsamı yapısal güvenli durumu ve inceleme ihtiyacını açık tutar. Aktif runtime paketinin değiştirilmesi mevcut operatör yayın kapısına bağlıdır. [06 kabulü](16_DOGRULAMA_SONUCLARI.md#aşama-06--artımlı-güncelleme-kabulü)
+
+04A.1, 04B, 05 ve 06 tamamlandı. ODI için Smart Export XML ve güvenli ZIP geçerlidir. 07 yol haritası dışında, 02C PAUSED_BY_USER. 08 nihai MCP ve kurumsal yayın kabulü henüz başlatılmadı.
+
 ## Aşama 04A.1 · Oracle tam şema edinimi
 
 TLCSKY-11585 kapsamındaki Oracle taraması, onaylı hedefin seçili uygulama şemalarıyla sınırlıdır. Sabit metadata sorguları, kararlı nesne sayfalaması, sınırlı oturumlar ve aynı işe bağlı hash doğrulamalı edinim kaydı kullanılır. Yönetim görev kaydı lease ile korunur. Kaynak kapsamı veya envanter sinyali değişirse önceki edinim sonucu o işaretle yeniden kullanılmaz. İçerik eşliği yalnız kaynak içeriği hash'iyle doğrulanır. [Kaynak ve yapılandırma](04_KAYNAK_VE_YAPILANDIRMA.md#tam-şema-edinimi)
@@ -56,7 +62,7 @@ Kullanıcının kapsam kararı, incelenen kodun mevcut davranışı ve bu hazır
 | D04 | Tek makinede tek kalıcı derleme worker'ı | İş kuyruğu SQLite'ta; ilk sürüm Redis/Celery gerektirmez |
 | D05 | GPU ve SKY ayrı runtime, tek proje/tek etkin paket | Kullanıcı ortamları ayrı istedi; Partner GPU component'i |
 | D06 | Tüm Git geçmişi yerine dağıtılmış güncel durum | Silinen ekran yeniden retrieval'a giremez; sürüm kanıtı manifestte kalır |
-| D07 | Değişiklik otomatik derleme adayı üretebilir; PROD yayını kontrollü | Varsayılan dalın son commit'i PROD'un sürümü sayılmaz |
+| D07 | Kaynak kontrolü değişikliği bildirir. Artımlı derleme ve yayın operatör kararıyla başlar | Varsayılan dalın son commit'i PROD metadata sürümünü belirlemez |
 | D08 | Tam paket üretimi, kontrollü hesaplama önbelleği | Delta paket işletimi ve kırık bağımlılıklar azaltılır; artımlı analiz tam derleme ile karşılaştırılır |
 | D09 | SQLite FTS5 + yönlü ilişki tabloları + isteğe bağlı BLOB vektör | Ayrı vector DB / graph DB kurulmaz; anlamlı minimum ürün |
 | D10 | Önce yapısal çözümleme, sonra sınırlı LLM açıklaması | Model tüm repoyu yeniden yazmaz; kanıtsız bağ VERIFIED olamaz |

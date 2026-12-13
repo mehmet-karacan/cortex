@@ -53,6 +53,21 @@ Paket doğrulanmış 33.862 nesne, 46.305 ilişki ve 30.535 DDL kanıtı taşıy
 
 Son yönetim regresyonunda 196 testin 191'i geçti. İzole runtime'a ait beş test kendi ortamında geçti. Onaylı dışlama ve yorum güvenliği vakaları üç bağımsız süreçte 3/3, Edge Oracle akışı 1/1 ve TS/Vite geçti. Gerçek model çağrısı sıfır. Ürün kodu ve sözleşme farkının SHA-256 değeri e884fa96f9f03d0a2586e0ec5c1d317eb3e7c01b6fca9517aa82dc85a833e8ef. Kanıt ve aday %LOCALAPPDATA%/cortex/kanit/04a1-gpu-dev-20261213 altında s03-onayli-kapsam-kabul.json ve workspace-s03-kabul dizininde.
 
+## Aşama 06 · Artımlı güncelleme kabulü
+
+13.12.2026 · TLCSKY-11585 · Taban 628c6f7. Önceki güvenli aday iş talebi sırasında sabitlenir. Kaynak alımı normal yönetim işinde yapılır ve tamamlanan kaynaklar lease değişiminden sonra hash ile doğrulanıp kullanılır. Tam içerik ve iş politikası aynıysa yeni paket, parser veya model işi oluşmaz. Kısmi kaynak alımı silme kanıtı sayılmaz.
+
+| Kapı | Durum | Kanıt |
+| --- | --- | --- |
+| I01 | PASS | Dosya ve kaynak revizyonu farkı, benzersiz içerikle rename, belge bölüm hash'i, Oracle metadata içerik kontrolü ve ODI native kimlik farkı. GPU denemesinde 23.331 ODI kaydı sabit, bir mapping güncellendi. Erişim hatasında önceki kaynak, silinen kayıt olarak sayılmadı. |
+| I02 | PASS | GPU Oracle ve ODI artımlı aday ile aynı snapshot'ın temiz tam derlemesi 14.764 nesne, 25.718 ilişki, 41.201 kaynak kanıtı, 14.767 FTS parçası ve erişim kayıtlarında eşleşti. Bir nesne eklendi, beş nesne güncellendi ve grafikte 25 nesne etkilendi. Kontrollü uzman fixture'ında etkilenen birimler işlendi, eşleşen eski inceleme kullanıldı ve birim iddiaları temiz referansla eşleşti. Kontrollü vektör fixture'ında aynı dört vektör iki yeni girdiyle üretildi. |
+| I03 | PASS | Gerçek yerel GPU Oracle snapshot kesiti ve GPU ODI XML, normal yönetim işinde işlendi. İki dosya yeniden ayrıştırıldı ve iki geçerli ayrıştırma kullanıldı. Gerçek SKY kesitinin no-op işi 0,168 saniye, sıfır çağrı ve sıfır yeni aday. Değişen SKY işinde beş vektörün üçü yeniden kullanıldı. Eksik kaynak, kesinti, lease recovery ve iptalde önceki tam aday korundu. |
+| I04 | PASS | Yönetim regresyonunda 209 kayıt, 204 PASS ve ayrı çalıştırılan beş runtime testi. TS/Vite ve Edge 3/3. Dokuz küçük kabul testi üç bağımsız süreçte 9/9. Gerçek artımlı SKY adayında beş MCP aracı yerel vektör replay'iyle geçti. İzole etkinleştirme fixture'ında mevcut yayın kapısı ve etkin paket davranışı korundu. |
+
+GPU gerçek kesitinin artımlı koşumu 19,331 saniye, temiz tam koşumu 16,847 saniye sürdü. Ayrıştırma işi yarıya indi. Bu ölçümde toplam süre kazancı görülmedi. SKY değişiklik koşumu 0,665 saniye sürdü. Tek küçük Embedding-IT isteği 228 ms, 180 ölçülen girdi tokenı ve hesaplanan 1.800 nanoUSD kaydetti. İki yeni vektör üretildi. Canlı Oracle ve Bitbucket kaynakları değiştirilmedi. Aktif paket iş tarafından değiştirilmedi.
+
+Geniş etki, değişen model, talimat veya derleyici, eksik kaynak ve kanıt belirsizliği güvenli yapısal adayla sonuçlanır. Kapsamı açık proje sentezi, artımlı birim kabulüyle tamamlanmış sayılmaz. Tam anlamsal kalite, tam gerçek vektör indeksi, kurum güvenliği ve yayın kabulü 08'in sonraki değerlendirme kapsamıdır. Kanıtlar %LOCALAPPDATA%/cortex/kanit/06-incremental-20261213 altında. Yerel GPU ve SKY sonuçları i03-real-gpu-worker.json ve i03-real-sky-worker.json dosyalarında.
+
 ## Aşama 05 · Bağlamsal arama kabulü
 
 13.12.2026 · TLCSKY-11585 · Taban 1f490cb. Dondurulmuş dört yerel GPU/SKY, Oracle ve GPU ODI paketiyle 24 pozitif, dört negatif sorgu. [Araştırma, eşikler ve korpus parmak izi](06_SQLITE_VE_ARAMA.md#aşama-05--bağlamsal-arama)
