@@ -69,4 +69,4 @@ Gerçek Oracle ortamını değiştirme, test amacıyla DDL/DML üretme veya yür
 
 ## 7. Uygulama durumu
 
-04A açık. Yönetim ve worker Oracle adaptörü ve bağımsız yerel doğrulama kanıtları kaydedildi. O04 için onaylı non-PROD Oracle hedefi, dar metadata kapsamı ve güvenli kimlik bilgisi sağlanmadığından canlı kabul BLOCKED. [Kabul matrisi](16_DOGRULAMA_SONUCLARI.md#aşama-04a--oracle-metadata-kabulü) · [İşletim kaydı](18_ISLETIM_VE_KABUL.md#aşama-04a--oracle-metadata-işletimi)
+04A COMPLETED. O01–O05 geçti. O04, ortak GPU DEV profiliyle tek mevcut nesnenin metadata edinimi ve aday paket üretimi üzerinden üç bağımsız turda doğrulandı. Çalışma 04A’da durduruldu. [Kabul matrisi](16_DOGRULAMA_SONUCLARI.md#aşama-04a--oracle-metadata-kabulü) · [İşletim kaydı](18_ISLETIM_VE_KABUL.md#aşama-04a--oracle-metadata-işletimi)
