@@ -47,6 +47,7 @@ export const fields: Record<string, Meaning> = {
   model_alias: meaning('Model', Activity, 'teal'), attempt_no: meaning('Deneme', ArrowDownUp, 'violet', 'right'),
   task_role: meaning('Görev Rolü', ListTree, 'violet'),
   agents: meaning('Ajanlar ve Görevler', ListTree, 'violet'),
+  instructions: meaning('Talimatlar', FileText, 'soft'), instruction: meaning('Talimat', FileText, 'soft'),
   model_capability: meaning('Yetenek', Activity, 'teal'),
   model_dimensions: meaning('Vektör Boyutu', Hash, 'info', 'right'),
   model_revision: meaning('Sürüm', GitBranch, 'violet'),

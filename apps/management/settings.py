@@ -34,11 +34,12 @@ MANAGED_NAMES = frozenset({
     "BITBUCKET_TOKEN", "BITBUCKET_PASSWORD", "CORTEX_BITBUCKET_AUTHENTICATION", *BUILD_FIELDS.values(),
 })
 FILE_LIMIT = 1024 ** 2
+BITBUCKET_PROFILE_SETTING = re.compile(r"CORTEX_BB_[0-9A-F]{32}_(?:URL|SECRET|USERNAME)")
 
 
 def secret_name(reference):
     prefix, separator, name = reference.partition(":")
-    if prefix != "env" or not separator or name not in SECRET_NAMES:
+    if prefix != "env" or not separator or (name not in SECRET_NAMES and not BITBUCKET_PROFILE_SETTING.fullmatch(name)):
         raise ValueError("SECRET_REF_INVALID")
     return name
 
@@ -114,7 +115,7 @@ def verify_settings_location(*, create=False):
 
 
 def update_local_settings(changes, validate=None):
-    if not changes or not changes.keys() <= MANAGED_NAMES:
+    if not changes or any(name not in MANAGED_NAMES and not BITBUCKET_PROFILE_SETTING.fullmatch(name) for name in changes):
         raise ValueError("LOCAL_SETTINGS_FIELDS")
     if any(not isinstance(value, str) or len(value) > 4096 or re.search(r"[\x00-\x1f\x7f]", value)
            for value in changes.values()):

@@ -10,6 +10,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const codes: Record<string, string> = {
+      INSTRUCTION_TEST_UNAVAILABLE: 'Sentetik deneme tamamlanamadı. Model atamasını ve geçit erişimini kontrol edin.',
       MODEL_PROBE_UNAVAILABLE: 'Küçük model denemesi doğrulanamadı.',
       MODEL_CATALOG_UNAVAILABLE: 'Geçit model listesi alınamadı. Bağlantıyı ve model listeleme yetkisini kontrol edin.',
       MODEL_ASSIGNMENT_UNAVAILABLE: 'Bu görev için erişilebilir ve yeteneği doğrulanmış bir model seçin.',

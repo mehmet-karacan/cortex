@@ -1,5 +1,10 @@
 # Son Kararlar Ve Yerel Başlangıç
 
+## Aşama 03 kararı
+
+Aşama 02C kullanıcı kararıyla durduruldu. Aşama 03 yalnız [aktif görevdeki](AKTIF_GOREV.md) kurumsal arayüz ve konfigürasyon kapsamını yürütür. Proje kaynak kontrolü yeni analiz işi açmaz. Program, gerçek LiteLLM model kataloğu ve rol atamalarını yeni işte sabitler. Önceki işlerin politika ve kullanım kayıtları korunur. Ajan talimatlarının her kaydı yeni sürüm oluşturur. Kaydedilen metin, görev yetkisi ve kanıt sözleşmesini değiştiremez. Yeni aşama kullanıcı talimatıyla başlar.
+
+
 2026-12-12. Kullanıcı kararları; eski ürün adı ve çelişen önerilerin yerine geçer. Tasarım ve hazırlık teslimidir; çalışan ürün değildir.
 
 - Ürün Cortex, yerel repo `cortex`; GPU/SKY MCP ayrı, `cortex-gpu` ve `cortex-sky`. Partner GPU alt bileşeni. Repo yolu kullanıcıya göre çözülür; `C:\innova\projeler\cortex` yalnız örnektir.

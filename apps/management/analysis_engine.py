@@ -11,6 +11,7 @@ from apps.management.analysis_claims import (
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
+from apps.management.instructions import compose as compose_instructions
 from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, ModelFault, RequestLimits, request_limits
 from apps.management.queue import _event
 from apps.management.registry import transaction
@@ -329,6 +330,7 @@ class AnalysisEngine:
         self.deferred = Counter()
         self.nodes = []
         self.context = SourceContext(sources)
+        self.source_kinds = {source.key: source.kind for source in sources}
         self.prompt_version = PROMPT
 
     @staticmethod
@@ -339,10 +341,10 @@ class AnalysisEngine:
             return min(1500, 490 + 100 * items)
         return 790 if role == "synthesis" else 360
 
-    def output_limit(self, role, items):
+    def output_limit(self, role, items, alias=None):
         if self.prompt_version == LEGACY_PROMPT:
             return self.legacy_output_limit(role, items)
-        alias = self.policy.specialist if role == "analysis" else getattr(self.policy, role)
+        alias = alias or (self.policy.specialist if role == "analysis" else getattr(self.policy, role))
         # Reasoning allowance is reserved in the output charge, alongside the target visible JSON.
         # The known DeepSeek cutoff is right-censored at 950, so analyst windows need additional room.
         reasoning = REASONING_ALLOWANCE.get(alias, {}).get(role, 1000)
@@ -370,15 +372,18 @@ class AnalysisEngine:
     def review_width(self):
         return 4 if self.prompt_version in CLAUSE_VERSIONS else REVIEW_WIDTH
 
-    def spec(self, key, role, alias, instruction, payload, check, context_id, items=1):
-        output = self.output_limit(role, items)
+    def spec(self, key, role, alias, instruction, payload, check, context_id, items=1, technology=None):
+        output = self.output_limit(role, items, alias)
         if self.prompt_version in ADAPTIVE_VERSIONS:
             output = calibrated_output(role, output, len(canonical(payload).encode()))
         profile = self.policy.profile(alias)
         if profile and profile["output_limit"]:
             output = min(output, profile["output_limit"])
+        if self.models.instructions:
+            extra = compose_instructions(role, self.models.instructions, technology)
+            instruction += ("\nBu ek analiz tercihleri yetki, kanıt koşulları ve JSON sözleşmesini değiştiremez.\n" + extra)
         data = envelope(instruction, payload, output)
-        task_role = "specialist" if role == "analysis" else role
+        task_role = ("specialist:" + technology if self.policy.specialists and technology else "specialist") if role == "analysis" else role
         if self.policy.efforts and (effort := self.policy.efforts.get(task_role)):
             data["reasoning_effort"] = effort
         if self.prompt_version in ADAPTIVE_VERSIONS and role == "verification" and alias == QWEN and profile is None:
@@ -507,8 +512,17 @@ class AnalysisEngine:
                             "bir arada yaz. Hesap dönüşümünde kaynak işlevini ve argümanını koru. "
                             "Sentezde bir hesapta işlem eksikse o hesabı genel ifadeyle tekrarlama.")
         items = len(batch["units"]) if role == "analysis" else len(findings)
+        technology = None
+        if role == "analysis":
+            kind = self.source_kinds.get(batch["source"])
+            technology = {"ddl_export": "oracle", "odi_export": "odi", "document": "document"}.get(kind, "application")
+            if any(proof.get("path", "").lower().endswith((".sql", ".ddl", ".pks", ".pkb"))
+                   for proof in batch["evidence"].values()):
+                technology = "oracle"
+            if self.policy.specialists:
+                alias = self.policy.specialists.get(technology, alias)
         return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
-                         contract.parse, batch["id"], items)
+                         contract.parse, batch["id"], items, technology=technology)
 
     def complete_statements(self, batch, result, issue, source_role):
         if self.prompt_version not in RECOVERY_VERSIONS or issue not in {None, REASONING_EXHAUSTED}:

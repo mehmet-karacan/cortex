@@ -1,9 +1,9 @@
-import { Alert, Button, Form, Input, Modal, Popconfirm, Radio, Select, Space } from 'antd'
+import { Alert, AutoComplete, Button, Form, Input, Modal, Popconfirm, Radio, Select, Space } from 'antd'
 import { ChevronDown, ChevronUp, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type Key } from 'react'
 import { api, queryPath } from './api'
 import { audit, DataGrid, type Row } from './grid'
-import { BitbucketConnection } from './settings-page'
+import { BitbucketConnection } from './bitbucket-profile'
 import { Semantic, sourceKinds } from './semantic'
 import { useList } from './use-list'
 
@@ -55,6 +55,10 @@ function SourceDialog({ project, edit, close, changed }: {
 }) {
   const [form] = Form.useForm<SourceValues>()
   const [connectionOpen, setConnectionOpen] = useState(false)
+  const [connectionVersion, setConnectionVersion] = useState(0)
+  const [createdProfile, setCreatedProfile] = useState<Row>()
+  const [repositories, setRepositories] = useState<{ items: { reference: string }[]; next_cursor?: string }>()
+  const [listingRepos, setListingRepos] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -67,7 +71,25 @@ function SourceDialog({ project, edit, close, changed }: {
   const acquisition = Form.useWatch('acquisition', form)
   const git = kind === 'git' || kind === 'ddl_export' && acquisition === 'git'
   const folder = kind === 'local_folder'
-  const connections = useList(git ? queryPath('/connections', { project_id: project, limit: '100' }) : undefined, 0)
+  const connectionId = Form.useWatch('connection_profile_id', form)
+  const connections = useList(git ? queryPath('/connections', { project_id: project, limit: '100' }) : undefined, connectionVersion)
+  const profileOptions = [...connections.data?.items ?? []]
+  if (createdProfile && !profileOptions.some(row => row.id === createdProfile.id)) profileOptions.push(createdProfile)
+
+  async function listRepos(more = false) {
+    if (!connectionId) return
+    setListingRepos(true)
+    setError('')
+    try {
+      const response = await api<{ items: { reference: string }[]; next_cursor?: string }>(queryPath(
+        '/connections/' + encodeURIComponent(connectionId) + '/repositories',
+        { project_id: project, ...(more && repositories?.next_cursor ? { cursor: repositories.next_cursor } : {}) }))
+      setRepositories(more ? { ...response, items: [...repositories?.items ?? [], ...response.items] } : response)
+    } catch (failure) {
+      setError((failure as Error).message)
+    } finally { setListingRepos(false) }
+  }
+
   const sourceInput = (values: SourceValues) => {
     const useGit = values.kind === 'git' || values.kind === 'ddl_export' && values.acquisition === 'git'
     return {
@@ -139,8 +161,12 @@ function SourceDialog({ project, edit, close, changed }: {
     onOk={() => form.submit()} onCancel={busy ? undefined : close} confirmLoading={busy} closable={!busy}
     mask={{ closable: false }} destroyOnHidden cancelButtonProps={{ disabled: busy }}>
     {error && <Alert type="error" title={error} role="alert" />}
-    <Form form={form} layout="vertical" onFinish={submit} disabled={busy} onValuesChange={() => {
+    <Form form={form} layout="vertical" onFinish={submit} disabled={busy} onValuesChange={fields => {
       previewGeneration.current++; setPreview(undefined); setChecking(false)
+      if (Object.hasOwn(fields, 'connection_profile_id')) {
+        setRepositories(undefined)
+        form.setFieldValue('default_branch', undefined)
+      }
     }} initialValues={{
       kind: edit?.kind ?? 'ddl_export', display_name: edit?.display_name,
       default_branch: edit?.default_branch, repository_ref: edit?.repository_ref,
@@ -166,18 +192,22 @@ function SourceDialog({ project, edit, close, changed }: {
       </Form.Item>}
       {git ? <>
         <Form.Item name="connection_profile_id" label="Bağlantı">
-          <Select placeholder="Varsayılan Bitbucket bağlantısı" allowClear
-            options={connections.data?.items.map(row => ({ value: String(row.id),
-              label: [String(row.label), row.last_test_status === 'PASS' ? 'Doğrulandı' : 'Doğrulanmadı'].join(' · ') }))} />
+          <Select placeholder="Varsayılan Bitbucket bağlantısı" allowClear disabled={listingRepos}
+            options={profileOptions.map(row => ({ value: String(row.id), label: String(row.label) }))} />
         </Form.Item>
+        <Space className="source-controls" wrap>
+          <Button onClick={() => setConnectionOpen(true)}>Bağlantı Profili Ekle</Button>
+          {connectionId && <Button loading={listingRepos} onClick={() => void listRepos()}>Depoları Getir</Button>}
+          {repositories?.next_cursor && <Button loading={listingRepos} onClick={() => void listRepos(true)}>Daha Fazla Depo</Button>}
+        </Space>
         {connections.error && <Alert type="warning" title={connections.error} />}
         <Form.Item name="repository_ref" label="Depo (PROJE/depo veya HTTPS URL)" rules={[{ required: true, whitespace: true, message: 'Depo adresini girin.' }]}>
-          <Input placeholder="PROJE/depo" />
+          <AutoComplete placeholder="PROJE/depo" options={repositories?.items.map(row => ({ value: row.reference }))}
+            filterOption={(input, option) => String(option?.value).toLocaleLowerCase('tr').includes(input.toLocaleLowerCase('tr'))} />
         </Form.Item>
         <Form.Item name="default_branch" label="Dal (isteğe bağlı)">
-          <Input list="source-branches" placeholder="Deponun varsayılan dalı" />
+          <AutoComplete placeholder="Deponun varsayılan dalı" options={preview?.items?.map(row => ({ value: row.name }))} />
         </Form.Item>
-        <datalist id="source-branches">{preview?.items?.map(branch => <option key={branch.name} value={branch.name} />)}</datalist>
         <Form.Item name="directory_mode" label="Tarama Kapsamı">
           <Radio.Group options={[{ value: 'whole', label: 'Tüm depo' }, { value: 'subpath', label: 'Belirli alt klasör' }]} />
         </Form.Item>
@@ -194,7 +224,6 @@ function SourceDialog({ project, edit, close, changed }: {
       </>}
       {git && <Space wrap className="source-controls">
         <Button loading={checking} onClick={() => check()}>Depo ve Dalları Kontrol Et</Button>
-        {git && <Button type="link" onClick={() => setConnectionOpen(true)}>Bağlantı Ayarları</Button>}
         {git && preview?.next_cursor && <Button onClick={() => check(true)} loading={checking}>Daha Fazla Dal</Button>}
       </Space>}
       {preview ? <Alert type={successful.has(preview.status) ? 'success' : 'warning'}
@@ -207,7 +236,14 @@ function SourceDialog({ project, edit, close, changed }: {
       </Form.Item>
     </Form>
   </Modal>
-  {connectionOpen && <BitbucketConnection close={() => setConnectionOpen(false)} />}
+  {connectionOpen && <BitbucketConnection project={project} close={() => setConnectionOpen(false)} saved={profile => {
+    setCreatedProfile(profile)
+    form.setFieldValue('connection_profile_id', String(profile.id))
+    setConnectionVersion(value => value + 1)
+    setRepositories(undefined)
+    setPreview(undefined)
+    setConnectionOpen(false)
+  }} />}
   </>
 }
 
@@ -244,7 +280,7 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() }
     try {
       const row = await api<Row>('/jobs', { method: 'POST', headers: { 'Idempotency-Key': pending.current.key },
-        body: JSON.stringify({ project_id: project, build_mode: 'full', ...scope }),
+        body: JSON.stringify({ project_id: project, build_mode: 'reuse_validated_cache', ...scope }),
       })
       pending.current = undefined
       if (mounted.current && row.project_id === project) openJob(row)

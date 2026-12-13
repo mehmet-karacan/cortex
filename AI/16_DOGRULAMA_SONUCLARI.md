@@ -14,6 +14,12 @@ b273d50 tabanında `python -m pytest -q tests/test_sources_ui.py tests/test_t13.
 
 Kurum LiteLLM geçidinde `refresh` ve iki `probe` çağrısından oluşan dar senaryo üç bağımsız geçici Cortex yönetim deposunda geçti. Listede üç alias, metadata ile iki metin modeli ve bir embedding modeli vardı. Qwen3.8-27B-IT metin denemeleri 298, 392 ve 366 ms. Embedding-IT 1024 boyut döndürdü ve 131, 147 ve 170 ms sürdü. Toplam altı gerçek küçük çıkarım isteği yapıldı. Bu kontrol bir proje derlemesi veya gerçek veri analizi içermedi.
 
+### Ajan talimatları, çağrı önbelleği ve kaynak profilleri
+
+880bd9d tabanında talimat oluşturma, sürüm karşılaştırma ve eski metni yeni sürüm olarak etkinleştirme Edge'de geçti. Python denemesinde kuyruktaki iş ilk talimatla çalıştı, sonradan kaydedilen talimatı ve başka projenin metnini kullanmadı. Yetkisiz proje erişimi, çakışan güncelleme ve iç bağlantı içeren talimat reddedildi. Sahte onay üreten tek sentetik model cevabı FAIL döndü. Aynı anlık görüntü ve politika ile önbellekten yeniden derleme sıfır model çağrısıyla tamamlandı.
+
+Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. Kurum Bitbucket bağlantısının gerçek denemesi MISSING_CREDENTIAL nedeniyle BLOCKED. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
+
 ## Aşama 02C ilk doğrulama — 13.12.2026
 
 - Oracle, kaynak kodu ve önbellek regresyonlarında 33 test geçti. Dinamik SQL kanıtı ve Java import konumu gerçek proje planında görüldü. Önceki uygun nesne ve ilişki–kanıt çiftlerinin tamamı sabit kaynak karşılaştırmasında korundu.

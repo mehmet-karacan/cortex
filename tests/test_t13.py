@@ -296,7 +296,8 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(len(vector_events), (vectors + BUILD_BATCH_SIZE - 1) // BUILD_BATCH_SIZE)
         cached_usage = self.client.get(f"/api/v1/jobs/{cached}/model-calls", headers=self.headers,
                                        params={"limit": 100}).json()["items"]
-        self.assertEqual({row["task_role"] for row in cached_usage}, {"discovery", "analysis", "synthesis", "verification"})
+        self.assertEqual(cached_usage, [])
+        self.assertTrue(any(row["message_code"] == "MODEL_CACHE_REUSED" for row in events))
 
     def test_source_changes_poll_once_and_keep_old_package_snapshot(self):
         first = upload_source(self.client, self.gpu)

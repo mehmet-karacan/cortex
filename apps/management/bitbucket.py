@@ -157,6 +157,26 @@ class Bitbucket:
         url = self._repository(repository)
         self._read(f"{url}/archive", {"at": revision, "format": "zip"}, maximum_bytes, destination)
 
+    def repositories(self, start=0):
+        if not 0 <= start <= 10000:
+            raise ValueError("REF_CURSOR_INVALID")
+        url = self._prefix.removesuffix("/projects") + "/repos"
+        result = parse_json(self._read(url, {"start": start, "limit": 50}, 512 * 1024))
+        try:
+            if not isinstance(result["values"], list) or len(result["values"]) > 50:
+                raise ValueError("BITBUCKET_RESPONSE_INVALID")
+            repos = []
+            for item in result["values"]:
+                reference = f"{item['project']['key']}/{item['slug']}"
+                if REPO.fullmatch(reference) and reference.split("/")[1] not in {".", ".."}:
+                    repos.append({"reference": reference})
+            cursor = None if result["isLastPage"] else result["nextPageStart"]
+            if cursor is not None and (type(cursor) is not int or not start < cursor <= 10000):
+                raise ValueError("REF_CURSOR_INVALID")
+            return {"items": repos, "next_cursor": str(cursor) if cursor is not None else None}
+        except (KeyError, TypeError):
+            raise ValueError("BITBUCKET_RESPONSE_INVALID") from None
+
     def branches(self, repository, start=0):
         if not 0 <= start <= 10000:
             raise ValueError("REF_CURSOR_INVALID")

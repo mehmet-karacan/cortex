@@ -54,3 +54,16 @@
 .cortex-settings-models summary { cursor: pointer; font-weight: 650; }
 .cortex-settings-models ul { padding: 0; margin: 8px 0 0; list-style: none; }
 .cortex-settings-models li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; overflow-wrap: anywhere; }
+
+.instruction-layout { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr); gap: 14px; align-items: start; }
+.instruction-list { display: grid; gap: 4px; }
+.instruction-list button { justify-content: flex-start; }
+.instruction-detail > * + * { margin-top: 12px; }
+.instruction-detail label { display: block; margin-bottom: 5px; }
+.instruction-history { list-style: none; padding: 0; max-height: 13rem; overflow: auto; }
+.instruction-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
+.instruction-diff pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
+@media (max-width: 620px) {
+  .instruction-layout { grid-template-columns: minmax(0, 1fr); }
+  .instruction-list { max-height: 11rem; overflow: auto; }
+}

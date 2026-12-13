@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 from apps.management.bitbucket import branch_ref, https_origin
+from apps.management.bitbucket_profiles import PRIVATE_PROFILE, profile_base
 from apps.management.local_sources import check_folder
 from apps.management.pipeline import load_bitbucket
 from apps.management.registry import CREDENTIAL, REPO, new_connection
@@ -41,9 +42,9 @@ REMOTE_ERRORS = {
 }
 
 
-def repository_reference(value):
+def repository_reference(value, profile=None):
     if "://" in value:
-        base = resolve("env:BITBUCKET_BASE_URL")
+        base = profile_base(profile) if profile and profile["server_profile"] == PRIVATE_PROFILE else resolve("env:BITBUCKET_BASE_URL")
         origin = resolve("env:PI_GIT_ALLOWED_ORIGIN")
         parsed = urlsplit(value)
         path = parsed.path.rstrip("/")
@@ -97,7 +98,7 @@ def preview(body, workspace, profile, project_code):
         return {"status": "PASS", "folder_path": str(folder), "display_name": folder.name}
 
     try:
-        repository = repository_reference(body["repository_ref"])
+        repository = repository_reference(body["repository_ref"], profile)
         subpath = body.get("subpath", ".")
         subpath = relative_path(subpath) if subpath != "." else subpath
         branch = branch_name(body.get("default_branch"))

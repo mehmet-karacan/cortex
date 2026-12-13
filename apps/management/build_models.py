@@ -55,6 +55,8 @@ class BuildPolicy:
     model_profiles: dict | None = None
     efforts: dict | None = None
     gateway: str | None = None
+    instruction_versions: dict | None = None
+    specialists: dict | None = None
 
     @property
     def assignments(self):
@@ -101,7 +103,8 @@ class BuildPolicy:
         if profiles is not None and (embedding not in profiles or profiles[embedding]["operation"] != "embedding"):
             raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
         return cls(budget, revision, encoding, discovery, specialist, synthesis, verification, int(workers),
-                   embedding, profiles, settings.get("efforts"), settings.get("gateway"))
+                   embedding, profiles, settings.get("efforts"), settings.get("gateway"), settings.get("instruction_versions"),
+                   settings.get("specialists"))
 
     @classmethod
     def environment(cls):
@@ -121,6 +124,10 @@ class BuildPolicy:
         if self.model_profiles is not None:
             settings.update(embedding=self.embedding_alias, model_profiles=self.model_profiles,
                             efforts=self.efforts, gateway=self.gateway)
+        if self.specialists:
+            settings["specialists"] = self.specialists
+        if self.instruction_versions:
+            settings["instruction_versions"] = self.instruction_versions
         return settings
 
     def profile(self, alias):
@@ -159,9 +166,10 @@ class ModelTask:
 
 
 class BuildModels:
-    def __init__(self, queue, root, lease, stopped, client, policy, snapshot, project, save, *, reuse_cache):
+    def __init__(self, queue, root, lease, stopped, client, policy, snapshot, project, save, *, reuse_cache, instructions=None):
         self.queue, self.lease, self.stopped, self.client = queue, lease, stopped, client
         self.policy, self.snapshot, self.save = policy, snapshot, save
+        self.instructions = instructions or {}
         self.directory = root / "model-checkpoints"
         embedding = policy.profile(policy.embedding_alias)
         dimensions = embedding["dimensions"] if embedding else 1024
@@ -415,6 +423,23 @@ class BuildModels:
                 db.execute("DELETE FROM artifact_cache WHERE cache_key=?", (key,))
         return None
 
+    def _prior_completion(self, db, spec, fingerprint):
+        if not self.reuse_cache or not self.policy.budget.unlimited or spec.operation != "completion":
+            return None
+        rows = db.execute(
+            "SELECT t.output_ref FROM task t JOIN job j ON j.id=t.job_id "
+            "WHERE j.project_id=? AND j.status='SUCCEEDED' AND t.status='SUCCEEDED' "
+            "AND t.task_key=? AND t.input_fingerprint=? AND t.output_ref IS NOT NULL "
+            "ORDER BY j.created_at DESC,j.id DESC LIMIT 3", (self.project, spec.key, fingerprint),
+        )
+        for (checksum,) in rows:
+            try:
+                self._load(checksum)
+                return checksum
+            except ModelFault:
+                continue
+        return None
+
     @staticmethod
     def _has_uncertain_call(db, task_id):
         return db.execute("SELECT 1 FROM model_call WHERE task_id=? AND status IN "
@@ -448,10 +473,14 @@ class BuildModels:
             identifier = self._insert_pending(db, spec.key, spec.role, key_fingerprint, metadata)
         self._stage(db, spec.role, stamp)
         cached = self._vector_cache(db, cache_key, deployment, stamp)
+        cache_code = "VECTOR_CACHE_REUSED"
+        if cached is None:
+            cached = self._prior_completion(db, spec, key_fingerprint)
+            cache_code = "MODEL_CACHE_REUSED"
         if cached:
             db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,started_at=?,finished_at=? WHERE id=?",
                        (cached, stamp, stamp, identifier))
-            _event(db, self.lease.job, "progress", stamp, identifier, code="VECTOR_CACHE_REUSED",
+            _event(db, self.lease.job, "progress", stamp, identifier, code=cache_code,
                    details=self._progress_details(spec.alias, spec.role, completed=True) | {"task_status": "SUCCEEDED"})
             return identifier, cached, None
         metadata["running_lease"] = self.lease.token

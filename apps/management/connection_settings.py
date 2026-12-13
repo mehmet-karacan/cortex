@@ -393,15 +393,18 @@ def _loopback(host):
         return False
 
 
-def register_connection_settings(app, authorized, origin, *, on_litellm_changed=None):
+def require_secure_settings_channel(request, origin):
     trusted = urlsplit(origin)
+    if (request.headers.getlist("host") != [trusted.netloc] or request.scope["scheme"] != trusted.scheme
+        or not (trusted.scheme == "https" or trusted.scheme == "http" and request.client
+                and (trusted.hostname == "localhost" or _loopback(trusted.hostname)) and _loopback(request.client.host))):
+        raise HTTPException(403, "SECURE_SETTINGS_CHANNEL_REQUIRED")
 
+
+def register_connection_settings(app, authorized, origin, *, on_litellm_changed=None):
     def verify_request(request):
         authorized(request, "settings:manage")
-        if (request.headers.getlist("host") != [trusted.netloc] or request.scope["scheme"] != trusted.scheme
-            or not (trusted.scheme == "https" or trusted.scheme == "http" and request.client
-                    and (trusted.hostname == "localhost" or _loopback(trusted.hostname)) and _loopback(request.client.host))):
-            raise HTTPException(403, "SECURE_SETTINGS_CHANNEL_REQUIRED")
+        require_secure_settings_channel(request, origin)
 
     def response(body):
         return JSONResponse(body, headers={"Cache-Control": "no-store"})

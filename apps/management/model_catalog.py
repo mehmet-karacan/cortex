@@ -16,6 +16,7 @@ from packages.contracts import parse_json
 ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,125}")
 ROLES = {"discovery": DEEPSEEK, "specialist": QWEN, "synthesis": DEEPSEEK,
          "verification": QWEN, "embedding": EMBEDDING}
+SPECIALISTS = ("oracle", "application", "odi", "document")
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 
 
@@ -177,6 +178,10 @@ def configuration(db):
     stored = {record["role"]: record for record in db.execute("SELECT role,alias,effort FROM managed_model_role")}
     roles = {role: {"alias": stored[role]["alias"], "effort": stored[role]["effort"]} if role in stored
              else {"alias": alias, "effort": None} for role, alias in ROLES.items()}
+    for technology in SPECIALISTS:
+        key = "specialist:" + technology
+        choice = stored.get(key)
+        roles[key] = {"alias": choice["alias"], "effort": choice["effort"]} if choice else roles["specialist"].copy()
     return {"models": parse_json(row["models"]) if row else [], "checked_at": row["checked_at"] if row else None,
             "metadata_status": row["metadata_status"] if row else None, "roles": roles}
 
@@ -193,7 +198,8 @@ def _profile(models, role, alias, effort):
 
 
 def assign(path, role, alias, effort, actor):
-    if role not in ROLES or not isinstance(alias, str) or not ALIAS.fullmatch(alias):
+    if (role not in ROLES and role not in {"specialist:" + item for item in SPECIALISTS}
+        or not isinstance(alias, str) or not ALIAS.fullmatch(alias)):
         raise ModelFault("MODEL_ASSIGNMENT_INVALID")
     with transaction(path) as db:
         config = configuration(db)
@@ -224,4 +230,5 @@ def job_configuration(db):
                                             "prices", "efforts", "revision"}}
     return {"revision": identity(catalog["gateway"], roles, model_profiles), "gateway": catalog["gateway"],
             "model_profiles": model_profiles, "efforts": {role: choice["effort"] for role, choice in roles.items()},
-            **{role: choice["alias"] for role, choice in roles.items()}}
+            "specialists": {technology: roles["specialist:" + technology]["alias"] for technology in SPECIALISTS},
+            **{role: roles[role]["alias"] for role in ROLES}}

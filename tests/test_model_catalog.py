@@ -53,7 +53,7 @@ def test_catalog_assignment_drives_normal_worker_and_preserves_missing_cost():
         headers = {"Authorization": "Bearer local-test-both", "Origin": ORIGIN}
         with TestClient(app) as client, patch("apps.management.model_catalog.from_environment", gateway):
             base = "/api/v1/settings/models"
-            edit = base + "/roles/specialist"
+            edit = base + "/roles/specialist:oracle"
             assert client.get(base, headers={"Authorization": "Bearer local-test-gpu"}).status_code == 403
             source = upload_source(client, gpu)
             jobs = {"project_id": gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache"}

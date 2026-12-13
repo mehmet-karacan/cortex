@@ -10,10 +10,12 @@ from uuid import uuid4
 
 from apps.management.analysis_engine import ANALYSIS_VERSIONS, EXACT_VERSIONS, IMPORT_VERSIONS, MODEL_SCOPES, AnalysisEngine, structural_plan
 from apps.management.bitbucket import Bitbucket, branch_ref
+from apps.management.bitbucket_profiles import PRIVATE_PROFILE, client_for_profile
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.local_sources import import_folder
+from apps.management import instructions
 from apps.management.model_catalog import job_configuration
 from apps.management.models import ModelFault, from_environment
 from apps.management.queue import _event, job_key
@@ -37,6 +39,8 @@ def load_bitbucket(profile):
     if profile is None or profile["server_profile"] == "bitbucket-yerel":
         from apps.management.connection_settings import bitbucket_client
         return bitbucket_client()
+    if profile["server_profile"] == PRIVATE_PROFILE:
+        return client_for_profile(profile)
     if profile["server_profile"] != "kurum-bitbucket":
         raise ValueError("CONNECTION_PROFILE_UNKNOWN")
     try:
@@ -118,6 +122,8 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
                     raise ValueError("BUILD_IDEMPOTENCY_CONFLICT")
                 return prior[0]
         policy = new_policy(db)
+        if policy:
+            policy = replace(policy, instruction_versions=instructions.freeze(db, project))
         settings = policy.as_settings() if policy else None
         policy_fingerprint = identity(settings) if settings else None
         active = db.execute(
@@ -547,6 +553,7 @@ def worker_build(queue, root, lease, cancelled):
             else:
                 settings = parse_json(saved[0])
                 policy = BuildPolicy.from_settings(settings) if settings is not None else None
+            pinned = instructions.load(db, state["project_id"], policy.instruction_versions or {}) if policy else {}
         if policy:
             try:
                 gateway = from_environment("management")
@@ -563,7 +570,7 @@ def worker_build(queue, root, lease, cancelled):
                     raise ModelFault("BUILD_MODEL_POLICY_CHANGED")
         with gateway as client:
             models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
-                                 _save_object, reuse_cache=reuse_cache) if policy else None
+                                 _save_object, reuse_cache=reuse_cache, instructions=pinned) if policy else None
             expected = set(plan["expected"]) | {source.key for source in sources}
             snapshot = state["source_snapshot_id"]
             if models and continuation:

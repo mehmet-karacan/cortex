@@ -156,7 +156,7 @@ class SourceWorkflowTests(TestCase):
         result = client.post("/api/v1/jobs", headers=retry_headers, json=body)
         assert result.status_code == 202 and len(result.json()["source_names"]) == 105
         source_rows(105, 513)
-        with patch("apps.management.pipeline.BuildPolicy.configuration_fingerprint", return_value="policy-changed"):
+        with patch("apps.management.pipeline.new_policy", side_effect=AssertionError("idempotent replay read settings")):
             replay = client.post("/api/v1/jobs", headers=retry_headers, json=body)
         assert replay.status_code == 202 and replay.json()["id"] == result.json()["id"]
         conflict = client.post("/api/v1/jobs", headers=retry_headers, json=body | {"build_mode": "reuse_validated_cache"})
@@ -255,6 +255,72 @@ class SourceWorkflowTests(TestCase):
         assert by_id[failed]["freshness"]["status"] == "UNAVAILABLE"
         assert by_id[watched]["freshness"]["status"] == "NOT_BUILT"
         assert client.get("/api/v1/jobs", headers=headers, params={"project_id": gpu}).json()["items"] == []
+
+    def test_project_connections_keep_credentials_separate_and_verify_remote_branch(self):
+        from apps.management.bitbucket_profiles import client_for_profile
+
+        _, _, root, database, gpu, sky, _ = self.app_state
+        Path(os.environ["LOCALAPPDATA"]).mkdir()
+        os.environ["PI_GIT_ALLOWED_ORIGIN"] = "https://bitbucket.example.test"
+        # Mevcut proje kayıtlarını ve fixture kimlik doğrulamasını koruyan güvenli istemci.
+        client = self.enterContext(TestClient(self.app_state[0].app, base_url=ORIGIN, client=("127.0.0.1", 60000)))
+        headers = {"Origin": ORIGIN, "Authorization": "Bearer local-test-both"}
+        base = "/api/v1/connections"
+        secrets = ("fixture-gpu-token", "fixture-sky-token")
+        profiles = []
+        for project, token in zip((gpu, sky), secrets):
+            response = client.post(base + "/bitbucket", headers=headers, json={
+                "project_id": project, "label": "Sentetik Bağlantı",
+                "base_url": "https://bitbucket.example.test/bitbucket", "secret": token, "authentication": "user_token",
+            })
+            assert response.status_code == 201, response.text
+            assert token not in response.text and "base_url" not in response.json()
+            profiles.append(response.json()["id"])
+        bad = client.post(base + "/bitbucket", headers=headers, json={
+            "project_id": gpu, "label": "Farklı Sunucu", "base_url": "https://untrusted.invalid",
+            "secret": "fixture-rejected", "authentication": "user_token",
+        })
+        assert bad.status_code == 422
+
+        calls = []
+
+        def remote(profile):
+            def respond(request):
+                project = "GPU" if profile["project_id"] == gpu else "SKY"
+                token = secrets[0] if project == "GPU" else secrets[1]
+                assert request.headers["authorization"] == "Bearer " + token
+                assert request.url.host == "bitbucket.example.test"
+                path = request.url.path
+                calls.append((project, path))
+                if path.endswith("/default-branch"):
+                    return httpx.Response(200, json={"id": "refs/heads/main"})
+                if path.endswith("/commits"):
+                    assert request.url.params.get("until") == "refs/heads/main"
+                    return httpx.Response(200, json={"values": [{"id": "a" * 40}]})
+                page = request.url.params.get("start") == "50"
+                return httpx.Response(200, json={"values": [{"project": {"key": project}, "slug": "second" if page else "repo"}],
+                                                 "isLastPage": page, "nextPageStart": 50})
+            return client_for_profile(profile, transport=httpx.MockTransport(respond))
+
+        with patch("apps.management.api.load_bitbucket", side_effect=remote):
+            for project, profile, code in zip((gpu, sky), profiles, ("GPU", "SKY")):
+                url = f"{base}/{profile}/repositories"
+                params = {"project_id": project}
+                first = client.get(url, headers=headers, params=params).json()
+                assert first == {"items": [{"reference": f"{code}/repo"}], "next_cursor": "50"}
+                assert client.get(url, headers=headers, params=params | {"cursor": 50}).json() == {
+                    "items": [{"reference": f"{code}/second"}], "next_cursor": None,
+                }
+                saved = client.post("/api/v1/sources", headers=headers, json={
+                    "project_id": project, "kind": "git", "connection_profile_id": profile,
+                    "repository_ref": f"https://bitbucket.example.test/bitbucket/scm/{code}/repo.git",
+                    "required_for_publish": True, "auto_build": False,
+                })
+                assert saved.status_code == 201 and saved.json()["default_branch"] == "main", saved.text
+            forbidden = client.get(f"{base}/{profiles[0]}/repositories", headers=headers, params={"project_id": sky})
+            assert forbidden.status_code == 403
+        assert len(calls) == 8
+        assert all(token.encode() not in database.read_bytes() for token in secrets)
 
     def test_bitbucket_preview_and_git_build_use_trusted_profile(self):
         client, headers, workspace, database, gpu, _, _ = self.app_state

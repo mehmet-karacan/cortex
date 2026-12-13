@@ -75,7 +75,7 @@ function BuildDialog({ project, close, onJobStarted }: {
     onCancel={busy ? undefined : close} onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden>
     {(error || sources.error) && <Alert type="error" title={error || sources.error} role="alert" />}
     <Form form={form} layout="vertical" onFinish={submit} onValuesChange={() => { requestKey.current = undefined }}
-      initialValues={{ build_mode: 'full' }}>
+      initialValues={{ build_mode: 'reuse_validated_cache' }}>
       <Form.Item name="source_ids" label="Kaynaklar" rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
         <Select mode="multiple" optionFilterProp="label" options={sources.data?.items.map(row => ({
           value: String(row.id), label: `${row.source_name} · ${sourceKinds[String(row.kind)] ?? row.kind}`,
@@ -493,7 +493,7 @@ function Cortex() {
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
             page === 'settings' ? <>
               <header className="page-title"><h1><Semantic field="settings" /></h1></header>
-              <SettingsPage key={String(availableProject ?? '')} />
+              <SettingsPage key={String(availableProject ?? '')} project={availableProject ? String(availableProject) : undefined} />
             </> : availableProject ? (page === 'sources'
               ? <SourcesPage key={String(availableProject)} project={String(availableProject)}
                 openJob={row => navigate('jobs', '', '', String(row.id))} />

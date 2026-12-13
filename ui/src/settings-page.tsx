@@ -1,8 +1,9 @@
 import { Alert, App, Button, Form, Input, Modal, Select, Spin, Tabs } from 'antd'
-import { FlaskConical, RefreshCw, Save } from 'lucide-react'
+import { RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { formatDateTime, DataGrid } from './grid'
+import { InstructionsSettings, instructionRoles } from './instructions-settings'
 import { Semantic } from './semantic'
 import './settings-page.css'
 
@@ -17,18 +18,15 @@ type Connection = Check & {
   credential_configured: boolean
   override_fields?: string[]
 }
-type Auth = 'user_token' | 'user_password' | 'project_token' | 'repository_token'
-type Bitbucket = Connection & {
-  username?: string | null
-  authentication?: Auth | null
-  credential_override_methods?: Auth[]
-}
 const roles = [
   { name: 'discovery', label: 'Keşif' }, { name: 'specialist', label: 'Uzman Analizi' },
   { name: 'synthesis', label: 'Sentez' }, { name: 'verification', label: 'Bağımsız Doğrulama' },
   { name: 'embedding', label: 'Embedding' },
+  { name: 'specialist:oracle', label: 'Oracle Uzmanı' }, { name: 'specialist:application', label: 'Uygulama Uzmanı' },
+  { name: 'specialist:odi', label: 'ODI Uzmanı' }, { name: 'specialist:document', label: 'Belge Uzmanı' },
 ] as const
 type Role = typeof roles[number]['name']
+const instructionKey = (role: Role) => role.startsWith('specialist:') ? role.slice('specialist:'.length) : role
 type LiteForm = { base_url?: string; secret?: string }
 type LiteLLM = Connection & { credential_override?: boolean }
 type Assignment = { alias: string; effort: string | null }
@@ -37,13 +35,8 @@ type Model = { alias: string; operation: 'completion' | 'embedding' | null; stat
   prices: [number | null, number | null, number | null]; efforts: string[]; revision: string | null }
 type ModelSettings = { models: Model[]; checked_at: string | null; metadata_status: string | null;
   roles: Record<Role, Assignment> }
-type BitbucketForm = { base_url?: string; username?: string; authentication?: Auth; secret?: string }
-type Settings = { local_write_available: boolean; litellm: LiteLLM; bitbucket: Bitbucket }
+type Settings = { local_write_available: boolean; litellm: LiteLLM }
 
-const authenticationOptions = [
-  { value: 'user_token', label: 'Kişisel Erişim Tokenı' }, { value: 'user_password', label: 'Kullanıcı Adı ve Parola' },
-  { value: 'project_token', label: 'Proje Tokenı' }, { value: 'repository_token', label: 'Depo Tokenı' },
-]
 const messages: Record<string, string> = {
   NOT_RUN: 'Kaydedilen bağlantıyı sınayın.',
   MISSING_ADDRESS: 'Bağlantı için sunucu adresini girin.',
@@ -82,37 +75,16 @@ function ConnectionStatus({ result, label }: { result: Check; label: string }) {
   </div>
 }
 
-function FormActions({ busy, dirty, writable, onTest }: {
-  busy: 'save' | 'test' | undefined; dirty: boolean; writable: boolean; onTest: () => void
-}) {
-  return <div className="cortex-settings-actions">
-    <Button htmlType="submit" type="primary" icon={<Save size={16} />} loading={busy === 'save'}
-      disabled={!dirty || busy === 'test' || !writable}>Kaydet</Button>
-    <Button htmlType="button" icon={<FlaskConical size={16} />} loading={busy === 'test'}
-      disabled={dirty || busy === 'save'} onClick={onTest}>Bağlantıyı Test Et</Button>
-    {dirty && <small>Test için değişiklikleri kaydedin.</small>}
-  </div>
-}
-
-function useConnectionAction(kind: 'litellm' | 'bitbucket', refresh: () => Promise<void>) {
+function useConnectionAction(refresh: () => Promise<void>) {
   const { message } = App.useApp()
-  const [busy, setBusy] = useState<'save' | 'test'>()
+  const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string>()
-  const [result, setResult] = useState<Check>()
-  async function run(action: 'save' | 'test', body?: Record<string, unknown>) {
-    setBusy(action)
+  async function run(body: Record<string, unknown>) {
+    setBusy(true)
     setNotice(undefined)
     try {
-      const result = await api<Check>(`/settings/${kind}${action === 'test' ? '/test' : ''}`, {
-        method: action === 'test' ? 'POST' : 'PUT', body: body ? JSON.stringify(body) : undefined,
-      })
-      if (action === 'test') {
-        setResult(result)
-        await refresh()
-        return true
-      }
+      const result = await api<Check>('/settings/litellm', { method: 'PUT', body: JSON.stringify(body) })
       if (result.status === 'SAVED' || result.status === 'NO_CHANGES') {
-        setResult(undefined)
         void message.success(result.status === 'SAVED' ? 'Ayarlar kaydedildi.' : 'Değişiklik yok.', 7)
         await refresh()
         return true
@@ -121,11 +93,11 @@ function useConnectionAction(kind: 'litellm' | 'bitbucket', refresh: () => Promi
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'İşlem tamamlanamadı.')
     } finally {
-      setBusy(undefined)
+      setBusy(false)
     }
     return false
   }
-  return { run, busy, notice, result }
+  return { run, busy, notice }
 }
 
 function LiteSettings({ config, writable, refresh, discover, probe, loading, catalog }: {
@@ -134,7 +106,7 @@ function LiteSettings({ config, writable, refresh, discover, probe, loading, cat
 }) {
   const [form] = Form.useForm<LiteForm>()
   const [dirty, setDirty] = useState(false)
-  const { run, busy, notice, result } = useConnectionAction('litellm', refresh)
+  const { run, busy, notice } = useConnectionAction(refresh)
   const urlOverride = config.override_fields?.includes('base_url')
   useEffect(() => {
     if (!dirty) form.setFieldsValue({ base_url: config.base_url ?? '' })
@@ -144,13 +116,13 @@ function LiteSettings({ config, writable, refresh, discover, probe, loading, cat
     const payload: Record<string, unknown> = {}
     if (!urlOverride && values.base_url?.trim() !== (config.base_url ?? '')) payload.base_url = values.base_url?.trim()
     if (values.secret) payload.secret = values.secret
-    const saved = await run('save', payload)
+    const saved = await run(payload)
     form.setFieldValue('secret', undefined)
     if (saved) setDirty(false)
   }
 
   return <section className="cortex-settings-section" aria-label="LiteLLM">
-    <ConnectionStatus result={result ?? config} label="LiteLLM Bağlantı Durumu" />
+    <ConnectionStatus result={config} label="LiteLLM Bağlantı Durumu" />
     <Form<LiteForm> name="litellm" form={form} layout="vertical" initialValues={{ base_url: config.base_url ?? '' }}
       onValuesChange={() => setDirty(true)} onFinish={save}>
       <Form.Item name="base_url" label="Gateway URL" extra={urlOverride ? messages.PROCESS_OVERRIDE : undefined}>
@@ -162,9 +134,9 @@ function LiteSettings({ config, writable, refresh, discover, probe, loading, cat
       </Form.Item>
       {notice && <Alert type="error" title={notice} role="alert" />}
       <div className="cortex-settings-actions">
-        <Button htmlType="submit" type="primary" icon={<Save size={16} />} loading={busy === 'save'}
+        <Button htmlType="submit" type="primary" icon={<Save size={16} />} loading={busy}
           disabled={!dirty || !writable || loading}>Kaydet</Button>
-        <Button icon={<RefreshCw size={16} />} loading={loading} disabled={dirty || busy === 'save'}
+        <Button icon={<RefreshCw size={16} />} loading={loading} disabled={dirty || busy}
           onClick={() => void discover()}>{catalog?.checked_at ? 'Modelleri Yenile' : 'Modelleri Getir'}</Button>
         {dirty && <small>Model keşfinden önce bağlantıyı kaydedin.</small>}
       </div>
@@ -241,94 +213,30 @@ function effortLabel(effort: string | null) {
   return ({ minimal: 'En Düşük', low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'Çok Yüksek' } as Record<string, string>)[effort ?? ''] ?? 'Otomatik'
 }
 
-function RoleSettings({ catalog, saved }: { catalog: ModelSettings; saved: (catalog: ModelSettings) => void }) {
+function RoleSettings({ catalog, saved, onInstruction }: {
+  catalog: ModelSettings; saved: (catalog: ModelSettings) => void; onInstruction: (role: Role) => void
+}) {
   const [selected, setSelected] = useState<Role>()
   return <section className="cortex-settings-section" aria-label="Ajanlar ve Görevler">
-    <DataGrid label="Görev Atamaları" keys={['task_role', 'model_alias', 'model_effort', 'status']}
+    <DataGrid label="Görev Atamaları" keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
       rows={roles.map(role => {
         const choice = catalog.roles[role.name]
         const model = catalog.models.find(item => item.alias === choice.alias)
-        return { id: role.name, task_role: role.label, model_alias: choice.alias,
+        return { id: role.name, task_role: role.label, model_alias: choice.alias, instruction: instructionRoles[instructionKey(role.name)] ?? '—',
           model_effort: role.name === 'embedding' ? null : effortLabel(choice.effort), status: model?.status ?? 'MISSING' }
       })}
-      rowAction={row => <Button onClick={() => setSelected(row.id as Role)}>Düzenle</Button>} />
+      rowAction={row => <>
+        <Button onClick={() => setSelected(row.id as Role)}>Düzenle</Button>
+        {row.id !== 'embedding' && <Button type="link" onClick={() => onInstruction(row.id as Role)}>Talimat</Button>}
+      </>} />
     {selected && <RoleDialog role={selected} catalog={catalog} close={() => setSelected(undefined)}
       saved={value => { saved(value); setSelected(undefined) }} />}
   </section>
 }
 
-function initialBitbucket(config: Bitbucket): BitbucketForm {
-  return { base_url: config.base_url ?? '', username: config.username ?? '', authentication: config.authentication ?? 'user_token' }
-}
-
-function BitbucketSettings({ config, writable, refresh }: { config: Bitbucket; writable: boolean; refresh: () => Promise<void> }) {
-  const [form] = Form.useForm<BitbucketForm>()
-  const [dirty, setDirty] = useState(false)
-  const { run, busy, notice, result } = useConnectionAction('bitbucket', refresh)
-  const overrides = new Set(config.override_fields)
-  const initial = initialBitbucket(config)
-  const authentication = Form.useWatch('authentication', form) ?? initial.authentication
-  const secretOverride = authentication && config.credential_override_methods?.includes(authentication)
-  useEffect(() => {
-    if (!dirty) form.setFieldsValue(initialBitbucket(config))
-  }, [config, form, dirty])
-
-  async function save(values: BitbucketForm) {
-    const payload: Record<string, unknown> = {}
-    if (!overrides.has('base_url') && values.base_url?.trim() !== initial.base_url) payload.base_url = values.base_url?.trim()
-    if (!overrides.has('username') && values.username?.trim() !== initial.username) payload.username = values.username?.trim()
-    if (!overrides.has('authentication') && values.authentication !== initial.authentication) payload.authentication = values.authentication
-    if (values.secret) payload.secret = values.secret
-    const saved = await run('save', payload)
-    form.setFieldValue('secret', undefined)
-    if (saved) setDirty(false)
-  }
-
-  return <section className="cortex-settings-section" aria-labelledby="settings-bitbucket">
-    <header><h2 id="settings-bitbucket"><Semantic field="bitbucket" /></h2></header>
-    <ConnectionStatus result={result ?? config} label="Bitbucket Bağlantı Durumu" />
-    <Form<BitbucketForm> name="bitbucket" form={form} layout="vertical" initialValues={initial}
-      onValuesChange={changed => {
-        if ('authentication' in changed) form.setFieldValue('secret', undefined)
-        setDirty(true)
-      }} onFinish={save}>
-      <Form.Item name="base_url" label="Bitbucket Adresi" extra={overrides.has('base_url') ? messages.PROCESS_OVERRIDE : undefined}>
-        <Input inputMode="url" autoComplete="off" disabled={!writable || overrides.has('base_url')} />
-      </Form.Item>
-      <Form.Item name="authentication" label="Kimlik Doğrulama" extra={overrides.has('authentication') ? messages.PROCESS_OVERRIDE : undefined}>
-        <Select options={authenticationOptions} disabled={!writable || overrides.has('authentication')} />
-      </Form.Item>
-      {(authentication === 'user_password' || config.username) && <Form.Item name="username" label="Kullanıcı Adı"
-        extra={overrides.has('username') ? messages.PROCESS_OVERRIDE : undefined}>
-        <Input autoComplete="off" disabled={!writable || overrides.has('username') || authentication !== 'user_password'} />
-      </Form.Item>}
-      <Form.Item name="secret" label={authentication === 'user_password' ? 'Parola' : 'Erişim Tokenı'}
-        extra={secretOverride ? messages.PROCESS_OVERRIDE : config.credential_configured && authentication === config.authentication
-          ? 'Tanımlı. Değiştirmek için yeni kimlik bilgisi girin.' : 'Kimlik bilgisi girin.'}>
-        <Input.Password autoComplete="new-password" visibilityToggle={false} disabled={!writable || secretOverride} />
-      </Form.Item>
-      {notice && <Alert type="error" showIcon message={notice} />}
-      <FormActions busy={busy} dirty={dirty} writable={writable} onTest={() => void run('test')} />
-    </Form>
-  </section>
-}
-
-export function BitbucketConnection({ close }: { close: () => void }) {
-  const [settings, setSettings] = useState<Settings>()
-  const [error, setError] = useState('')
-  const load = useCallback(async () => {
-    try { setSettings(await api<Settings>('/settings/connections')); setError('') }
-    catch (failure) { setError((failure as Error).message) }
-  }, [])
-  useEffect(() => { void load() }, [load])
-  return <Modal open title="Bitbucket Bağlantısı" footer={null} onCancel={close} centered>
-    {error ? <Alert type="error" title={error} role="alert" /> : settings
-      ? <BitbucketSettings config={settings.bitbucket} writable={settings.local_write_available} refresh={load} />
-      : <Spin />}
-  </Modal>
-}
-
-export function SettingsPage() {
+export function SettingsPage({ project }: { project?: string }) {
+  const [active, setActive] = useState('litellm')
+  const [instructionRole, setInstructionRole] = useState('common')
   const [settings, setSettings] = useState<Settings>()
   const [catalog, setCatalog] = useState<ModelSettings>()
   const [error, setError] = useState('')
@@ -367,11 +275,14 @@ export function SettingsPage() {
   if (!settings || !catalog) return <Spin aria-label="Ayarlar yükleniyor" />
   return <>
     {discoverError && <Alert type="error" title={discoverError} role="alert" />}
-    <Tabs items={[
+    <Tabs activeKey={active} onChange={setActive} items={[
       { key: 'litellm', label: <Semantic field="litellm" />, children:
         <LiteSettings config={settings.litellm} writable={settings.local_write_available} refresh={load}
           discover={discover} probe={probe} loading={discovering} catalog={catalog} /> },
-      { key: 'agents', label: <Semantic field="agents" />, children: <RoleSettings catalog={catalog} saved={setCatalog} /> },
+      { key: 'agents', label: <Semantic field="agents" />, children: <RoleSettings catalog={catalog} saved={setCatalog}
+        onInstruction={role => { setInstructionRole(instructionKey(role)); setActive('instructions') }} /> },
+      { key: 'instructions', label: <Semantic field="instructions" />, children:
+        <InstructionsSettings project={project} role={instructionRole} onSelect={setInstructionRole} /> },
     ]} />
   </>
 }

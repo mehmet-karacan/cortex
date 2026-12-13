@@ -14,13 +14,15 @@ from jsonschema import Draft202012Validator
 from starlette.concurrency import run_in_threadpool
 
 from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, package_difference, read_catalog
+from apps.management.bitbucket import branch_ref
+from apps.management.bitbucket_profiles import PRIVATE_PROFILE, create_profile
 from apps.management.build_models import BuildPolicy
-from apps.management.connection_settings import register_connection_settings
+from apps.management.connection_settings import register_connection_settings, require_secure_settings_channel
 from apps.management.events import job_events
 from apps.management.embedding_preview import enqueue_preview, read_preview
 from apps.management.imports import import_source
 from apps.management.local_sources import check_folder
-from apps.management import model_catalog
+from apps.management import instructions, model_catalog
 from apps.management.models import (
     DEEPSEEK, EMBEDDING, MAX_TECHNICAL_NANO_USD, MAX_TECHNICAL_REQUESTS, PRICE, QWEN, Budget, ModelFault,
     budget_usage_details, environment_configured, model_price, model_registry,
@@ -143,6 +145,7 @@ def _saved_budget(settings):
 def create_app(path, workspace, authenticate, *, origin, assets=None, current_catalog=None, deployment=None):
     migrate_source_checks(path)
     model_catalog.migrate_model_catalog(path)
+    instructions.migrate_instructions(path)
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -265,6 +268,49 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     ):
         route_list(resource, permission)
 
+    def project_connection(db, project_id, connection_id):
+        profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
+                             (connection_id, project_id)).fetchone()
+        if not profile:
+            raise PermissionError("CONNECTION_PROJECT_MISMATCH")
+        return profile
+
+    def validate_remote(profile, repository, branch, subpath):
+        with load_bitbucket(profile) as remote:
+            selected = branch or branch_name(remote.default_branch(repository))
+            revision = remote.pin(repository, branch_ref(selected))
+            if subpath != ".":
+                remote.check_directory(repository, revision, subpath)
+            return selected
+
+    @app.post("/api/v1/connections/bitbucket", status_code=201)
+    async def create_bitbucket(request: Request):
+        user = authorized(request, "source:manage")
+        require_secure_settings_channel(request, origin)
+        body = await payload(request, "PrivateBitbucketInput")
+        project = body["project_id"]
+        with read_db() as db:
+            verify_project(db, project, user.projects)
+        try:
+            key = await run_in_threadpool(create_profile, path, project, user.subject, user.projects, body)
+        except OSError:
+            raise HTTPException(503, "CONNECTION_SETTINGS_UNAVAILABLE") from None
+        with read_db() as db:
+            return as_row(db.execute(f"SELECT {RECORDS['connections']} FROM connection_profile s WHERE id=? AND project_id=?",
+                                     (key, project)).fetchone())
+
+    @app.get("/api/v1/connections/{connection_id}/repositories")
+    def connection_repositories(request: Request, connection_id: str, project_id: str, cursor: int = 0):
+        user = authorized(request, "source:manage")
+        with read_db() as db:
+            verify_project(db, project_id, user.projects)
+            profile = project_connection(db, project_id, connection_id)
+        try:
+            with load_bitbucket(profile) as remote:
+                return remote.repositories(cursor)
+        except (ValueError, OSError):
+            raise HTTPException(503, "CONNECTION_UNAVAILABLE") from None
+
     @app.post("/api/v1/connections", status_code=201)
     async def add_connection(request: Request):
         user, body = authorized(request, "source:manage"), await payload(request, "ConnectionInput")
@@ -283,9 +329,14 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         project, kind, timestamp = body["project_id"], body["kind"], now()
         with read_db() as db:
             project_code = verify_project(db, project, user.projects)["code"]
+            selected_profile = (project_connection(db, project, body["connection_profile_id"])
+                                if kind == "git" and body.get("connection_profile_id") else None)
         subpath = body.get("subpath", ".")
         subpath = relative_path(subpath) if subpath != "." else subpath
-        repository = repository_reference(body.get("repository_ref") or "") if kind == "git" else None
+        repository = repository_reference(body.get("repository_ref") or "", selected_profile) if kind == "git" else None
+        branch = branch_name(body.get("default_branch")) if kind == "git" else None
+        if selected_profile and selected_profile["server_profile"] == PRIVATE_PROFILE:
+            branch = await run_in_threadpool(validate_remote, selected_profile, repository, branch, subpath)
         folder = await run_in_threadpool(check_folder, body["folder_path"], workspace, project_code) if kind == "local_folder" else None
         inferred = default_source_component(kind, repository, subpath)
         if kind == "git" and body.get("source_category") == "database" and not inferred.startswith("partner"):
@@ -307,7 +358,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 key = new_git_source(db, project, user.subject, user.projects, profile=profile,
                                      key=source_key, component=component, repository=repository)
                 db.execute("UPDATE source_config SET default_branch=?,subpath=?,auto_build=?,required_for_publish=?,config_json=? "
-                           "WHERE id=?", (branch_name(body.get("default_branch")), subpath, body["auto_build"],
+                           "WHERE id=?", (branch, subpath, body["auto_build"],
                                           body["required_for_publish"], json.dumps(config), key))
             else:
                 if subpath != "." or any(body.get(key) for key in ("connection_profile_id", "repository_ref", "default_branch")):
@@ -380,6 +431,23 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             folder = await run_in_threadpool(check_folder, body["folder_path"], workspace, project_code)
         else:
             folder = None
+        remote_profile = None
+        if body["kind"] == "git":
+            with read_db() as db:
+                verify_project(db, project, user.projects)
+                stored = db.execute(f"SELECT s.connection_profile_id FROM source_config s "
+                                    f"WHERE id=? AND project_id=? AND {ACTIVE_SOURCE}", (source_id, project)).fetchone()
+                if stored is None:
+                    raise PermissionError("SOURCE_PROJECT_MISMATCH")
+                remote_profile = project_connection(db, project, body.get("connection_profile_id") or stored[0])
+            repository = repository_reference(body.get("repository_ref") or "", remote_profile)
+            branch = branch_name(body.get("default_branch"))
+            if remote_profile["server_profile"] == PRIVATE_PROFILE:
+                subpath = body.get("subpath", ".")
+                subpath = relative_path(subpath) if subpath != "." else subpath
+                branch = await run_in_threadpool(validate_remote, remote_profile, repository, branch, subpath)
+        else:
+            branch = None
         with transaction(path) as db:
             verified = verify_project(db, project, user.projects)
             existing = db.execute(f"SELECT s.*,{SOURCE_KIND} AS effective_kind FROM source_config s "
@@ -403,11 +471,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             for name in ("check_minutes", "source_category"):
                 if name in body or name in current_config:
                     config[name] = body.get(name, current_config.get(name))
-            branch = None
             if body["kind"] == "git":
-                profile = body.get("connection_profile_id") or existing["connection_profile_id"]
-                repository = repository_reference(body.get("repository_ref") or "")
-                branch = branch_name(body.get("default_branch"))
+                profile = remote_profile["id"]
                 connection = db.execute("SELECT 1 FROM connection_profile WHERE id=? AND project_id=?",
                                         (profile, project)).fetchone()
                 if not connection or body.get("input_handle"):
@@ -698,6 +763,34 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 "GROUP BY r.id,r.created_at ORDER BY r.created_at,r.id", (project_id, can_read_cost),
             ).fetchall()
             return {"items": [as_row(row) for row in rows], "next_cursor": None}
+
+    @app.get("/api/v1/settings/instructions/{role}")
+    def get_instruction(request: Request, role: str, project_id: str | None = None, revision: int | None = None):
+        user = authorized(request, "settings:manage")
+        with read_db() as db:
+            data = instructions.inspect(db, role, project_id, user.projects, revision)
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.put("/api/v1/settings/instructions/{role}")
+    async def save_instruction(request: Request, role: str, project_id: str | None = None):
+        user = authorized(request, "settings:manage")
+        body = await payload(request, "InstructionInput")
+        try:
+            result = instructions.save(path, role, project_id, user.projects, user.subject,
+                                       body["expected_revision"], text=body.get("text"), restore=body.get("restore"))
+        except ValueError as error:
+            if str(error) == "INSTRUCTION_VERSION_CONFLICT":
+                raise HTTPException(409, "VERSION_CONFLICT") from None
+            raise
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/v1/settings/instructions/{role}/test")
+    def test_instruction(request: Request, role: str, project_id: str | None = None):
+        user = authorized(request, "settings:manage")
+        try:
+            return instructions.test_instruction(path, role, project_id, user.projects, user.subject)
+        except (ModelFault, OSError):
+            raise HTTPException(422, "INSTRUCTION_TEST_UNAVAILABLE") from None
 
     @app.get("/api/v1/settings/models")
     def managed_models(request: Request):
