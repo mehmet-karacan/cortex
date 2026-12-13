@@ -1,5 +1,29 @@
 # Doğrulama Sonuçları
 
+## Aşama 08 · Yayın engellerinin kaynak doğrulaması
+
+14.12.2026 tarihinde `6244423` üzerinden devam edildi. Yönetim API ve worker, aynı sabit GPU Git ve SKY Git snapshot'larından `cortex-structural-v13` adayları oluşturdu. SQLite, FTS, kapsam, manifest ve kaynak hash kontrolleri geçti. Önceki 61.394 GPU ve 46.759 SKY nesnesinin kimlikleri ile önceki ilişki ve kanıt kayıtları korundu. İki adayda da normal onay kapsamı kontrolü `PACKAGE_COVERAGE_BLOCKED` döndürdü.
+
+GPU'da 26 değişken parametreli Java yöntemi ve 202 Spring rotası, SKY'da 23 yöntem ve 282 Spring rotası eklendi. Backend açık bulgu sayısı GPU'da 260'tan 32'ye, SKY'da 313'ten 8'e indi. Toplam 533 ayrıştırma bulgusu giderildi. GPU arayüzlerinde 5, SKY arayüzünde 584 yeni aday HTTP çağrısı bulundu. SKY çağrılarının 582'sinde yol önekinin tanımlandığı ayrı kaynak dosyası kanıtlandı. Seçili backend kaynaklarında birebir yöntem ve yol eşleşmesi bulunmadığından bu çağrılardan uçtan uca ilişki çıkarılmadı.
+
+| Proje ve zorunlu kaynak | Açık bulgu önce → sonra | Yayın engeli için gereken |
+|---|---:|---|
+| GPU backend | 260 → 32 | Kalan 32 dosya güvenlik filtresine takıldı. Kaynak sahibinden temiz girdiler ya da izinli dışlama kararı gerekiyor. |
+| GPU DB | 12.828 → 12.828 | DDL söz dizimi, nesne ve kolon bağı, constraint durumu ve export yönetim JSON'ları için ayrıştırıcı kapsamı açık. Dinamik SQL hedefleri için çalışma zamanı veya kaynak kanıtı gerekiyor. |
+| GPU frontend | 34 → 34 | Güvenlik filtresine takılan kaynakların temiz karşılığı, dinamik yolların ve eşleşmeyen hedeflerin sürüme bağlı yönlendirme kanıtı gerekiyor. |
+| GPU Partner UI | 25 → 25 | Güvenlik filtresi, dinamik çağrı ve arayüzün hedef backend eşlemesi açık. Temiz kaynak ve dağıtım eşlemesi gerekiyor. |
+| GPU ODI 11g | 4 → 4 | 35 açık yapısal referansın arasında XML'de hedef tablo veya kolon anahtarı boş olan kayıtlar var. Hedefleri ve ilgili fiziksel bağlamı içeren temiz Smart Export gerekli. İfade ve dosya kaynağı kapsamı da açık. |
+| GPU ODI 12c | 3 → 3 | Sekiz yapısal referansta hedef tablo veya kolon anahtarı eksik. Tam Smart Export ile ifade ve dosya kaynağı kanıtı gerekiyor. |
+| SKY backend | 313 → 8 | Kalan sekiz dosya güvenlik filtresine takıldı. Kaynak sahibinden temiz girdiler ya da izinli dışlama kararı gerekiyor. |
+| SKY DB | 27.802 → 27.802 | Desteklenmeyen DDL, constraint ve supplemental log ayrıntıları, export yönetim JSON'ları ve kolon bağı kapsamı açık. Dinamik SQL için çalışma zamanı veya kaynak kanıtı gerekiyor. |
+| SKY frontend | 772 → 772 | Statik yol çıkarımı arttı. Yolların backend projesi ve dağıtım hedefi doğrulanamadığından çözülmeyen çağrı ve hedefler açık. Gerçek proxy/uygulama sürümü eşlemesi ile filtreye takılan girdinin temiz karşılığı gerekiyor. |
+
+Yayın engeli sayacı zorunlu kaynağı sayar. Kaynağın bazı bulguları giderilse bile diğer bulguları açıkken sayaç değişmez. Tam kurum kabulü için ayrıca güvenilir non-PROD makbuzu ve kurum güvenlik kararı gerekir. SKY ODI girdisi bu dokuz kaydın dışında açık bir kabul girdisidir.
+
+Yönetim regresyonunda 221 koşumdan 214'ü başarılı ve 7'si koşul dışı. Ayrı runtime regresyonu 14/14. Dondurulmuş 12 olumlu ve 4 olumsuz aday vakası yerel sözcüksel MCP koşumunda kaynak kanıtlarıyla yeniden doğrulandı. Üç Oracle ilişkisi `CANDIDATE` derecesini korudu. v12 tam vektör paketleri korunuyor. v13 için aynı girişle yeniden kullanılabilecek GPU 61.473 ve SKY 46.932 parça ile yeni GPU 241 ve SKY 495 eşsiz vektör girdisi ölçüldü. Bu koşumun model isteği 0. v13 tam vektör ve hibrit koşumu açık.
+
+GPU manifest özeti `667912abd7a8cd767055425c3d6301937114ff317a5502d2a4573ce0dc3528a5`. SKY manifest özeti `675329dca8306bcf3409ef68ece21690494e81b3f047fd971a5955904aa91ea2`. Repo dışı kayıtlar `yayin-engelleri-v12-olcum.local.json`, `yayin-engelleri-v13-son-yapisal.local.json`, `yayin-engelleri-v13-son-fark.local.json` ve `yayin-engelleri-v13-son-mcp.local.json`.
+
 ## Aşama 08 · Model revizyonu ve 12/4 devam kontrolü
 
 13.12.2026 tarihinde `4848119` üzerinden devam edildi. Kullanıcı model sürümü değiştiğinde LiteLLM dağıtım kimliğinin yenilendiğini teyit etti. Yönetim ve sorgu profillerinin `/model/info` yanıtları aynı `model_info.id` değerini verdi. İki gerçek embedding çağrısının her biri `x-litellm-model-id` başlığında aynı değeri döndürdü. Yönetim bir çağrıda 32 ve sorgu bir çağrıda bir geçerli 1.024 boyutlu Base64 embedding üretti. İki istekte toplam 330 giriş tokenı ölçüldü. Yanıt kimliği eksik veya değişmişken yönetim ve runtime vektör kabul etmiyor. Testler yönetimde 217 koşumda 210 başarılı ve 7 koşul dışı, ayrı runtime'da 14/14. Repo dışı bağlantı kanıtı `onayli-dagitim-smoke.local.json`.

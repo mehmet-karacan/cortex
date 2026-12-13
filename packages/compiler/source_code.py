@@ -1,3 +1,4 @@
+import posixpath
 import re
 from collections import defaultdict
 from dataclasses import replace
@@ -14,6 +15,9 @@ from packages.compiler.model import Analysis, Entity, Proof, Reference
 
 SPRING = "org.springframework.web.bind.annotation."
 METHODS = {f"{name.title()}Mapping": name for name in ("GET", "POST", "PUT", "DELETE", "PATCH")}
+HTTP_METHODS = frozenset(METHODS.values())
+WEB_SUFFIXES = frozenset({".js", ".jsx", ".ts", ".tsx"})
+MAPPING_FILTERS = frozenset({"name", "headers", "params", "consumes", "produces"})
 ROUTE = re.compile(r"/[A-Za-z0-9_./{}:-]{0,399}")
 JAVA_CONDITION_LIMIT = 24
 JAVA_CONDITION_BYTES = 2048
@@ -57,11 +61,46 @@ def nodes(root, *, boundaries=()):
             todo.extend(reversed(node.named_children))
 
 
+def route_value(value):
+    return value if ROUTE.fullmatch(value) and ".." not in value.split("/") and "//" not in value else None
+
+
 def string_value(node):
     if node is None or node.type not in {"string", "string_literal"}:
         return None
     value = text(node)[1:-1]
-    return value if ROUTE.fullmatch(value) and ".." not in value.split("/") and "//" not in value else None
+    return route_value(value)
+
+
+def mapping_values(annotation):
+    arguments = annotation.child_by_field_name("arguments")
+    children = [node for node in arguments.named_children if not node.is_extra] if arguments else []
+    if not children:
+        return {}
+    if len(children) == 1 and children[0].type == "string_literal":
+        return {"path": children[0]}
+    values = {}
+    for child in children:
+        if child.type != "element_value_pair":
+            return None
+        field = text(child.child_by_field_name("key"))
+        if field == "value":
+            field = "path"
+        if field not in MAPPING_FILTERS | {"path", "method"} or field in values:
+            return None
+        values[field] = child.child_by_field_name("value")
+    return values
+
+
+def request_method(node, imports):
+    if node is None or node.type != "field_access":
+        return None
+    owner = text(node.child_by_field_name("object"))
+    verb = text(node.child_by_field_name("field"))
+    if verb in HTTP_METHODS and (owner == SPRING + "RequestMethod" or
+                                 owner == "RequestMethod" and {"*", "RequestMethod"} & imports):
+        return verb
+    return None
 
 
 def annotation_mapping(node, imports):
@@ -75,12 +114,30 @@ def annotation_mapping(node, imports):
             continue
         if "*" not in imports and annotation_name not in imports:
             continue
-        arguments = annotation.child_by_field_name("arguments")
-        child = arguments.named_children[0] if arguments and arguments.named_child_count == 1 else None
-        if child and child.type == "element_value_pair" and text(child.child_by_field_name("key")) in {"path", "value"}:
-            child = child.child_by_field_name("value")
-        candidates.append((annotation_name, string_value(child), annotation))
+        candidates.append((annotation_name, mapping_values(annotation), annotation))
     return candidates
+
+
+def mapping_path(values):
+    path = values.get("path")
+    if path is None:
+        return ""
+    if path.type != "string_literal":
+        return None
+    value = text(path)[1:-1]
+    if not value:
+        return ""
+    return route_value(value if value.startswith("/") else "/" + value)
+
+
+def java_parameter_type(node):
+    if node.type == "formal_parameter":
+        return text(node.child_by_field_name("type"))
+    if node.type == "spread_parameter":
+        parts = [child for child in node.named_children if not child.is_extra and child.type != "modifiers"]
+        if len(parts) == 2 and parts[1].type == "variable_declarator":
+            return text(parts[0]) + "..."
+    return ""
 
 
 def java_consequence(node):
@@ -247,7 +304,12 @@ def analyze_java(root, result, *, condition_evidence=True, java_import_evidence=
         result.entities.append(entity)
         result.relations.extend(java_import_references(unit, entity.key, imported_types))
         bases = annotation_mapping(unit, imports)
-        base = "" if not bases else (bases[0][1] if len(bases) == 1 and bases[0][0] == "RequestMapping" else None)
+        base = ""
+        if bases:
+            base = None
+            annotation_name, values, _ = bases[0]
+            if len(bases) == 1 and annotation_name == "RequestMapping" and values is not None and "method" not in values:
+                base = mapping_path(values)
         body = unit.child_by_field_name("body")
         for method in body.named_children:
             if method.type != "method_declaration":
@@ -255,7 +317,7 @@ def analyze_java(root, result, *, condition_evidence=True, java_import_evidence=
             label = text(method.child_by_field_name("name"))
             params = method.child_by_field_name("parameters")
             types = [
-                text(parameter.child_by_field_name("type")) for parameter in params.named_children
+                java_parameter_type(parameter) for parameter in params.named_children if not parameter.is_extra
             ]
             if any(not value for value in types):
                 result.gaps.append("JAVA_SIGNATURE_UNRESOLVED")
@@ -268,20 +330,174 @@ def analyze_java(root, result, *, condition_evidence=True, java_import_evidence=
             mappings = annotation_mapping(method, imports)
             if not mappings:
                 continue
-            mapping, route, annotation = mappings[0]
-            if len(mappings) != 1 or base is None or route is None or mapping not in METHODS:
+            mapping, values, annotation = mappings[0]
+            verb = None
+            route = None
+            if values is not None:
+                route = mapping_path(values)
+                if mapping == "RequestMapping":
+                    verb = request_method(values.get("method"), imports)
+                elif "method" not in values:
+                    verb = METHODS[mapping]
+            if len(mappings) != 1 or base is None or route is None or verb is None:
                 result.gaps.append("SPRING_ROUTE_UNRESOLVED")
                 continue
-            path = base.rstrip("/") + route
-            verb = METHODS[mapping]
+            path = (base.rstrip("/") + route if route else base) or "/"
+            if route_value(path) is None:
+                result.gaps.append("SPRING_ROUTE_UNRESOLVED")
+                continue
             address = f"{verb} {path}"
+            context = (proof(bases[0][2], f"Spring sınıf yolu {base}"),) if bases and base else ()
             endpoint = Entity("endpoint", f"{signature} {address}", address, proof(annotation, address),
-                              {"http_method": verb, "route": path})
+                              {"http_method": verb, "route": path}, context_proofs=context)
             result.entities.append(endpoint)
             result.relations.append(Reference(endpoint.key, method_entity.key, "routes_to", endpoint.proof))
 
 
-def analyze_web(root, result, source_path):
+def web_path_exports(files):
+    exports = {}
+    for file in files:
+        suffix = posixpath.splitext(file.path)[1].lower()
+        if suffix not in WEB_SUFFIXES:
+            continue
+        exports[file.path] = {}
+        if not file.text or len(file.text) > 2_000_000:
+            continue
+        root = Parser(language(suffix[1:])).parse(file.text.encode()).root_node
+        if root.has_error:
+            continue
+        bindings = {}
+        for node in root.named_children:
+            declaration = node.child_by_field_name("declaration") if node.type == "export_statement" else None
+            if declaration is None or declaration.type != "lexical_declaration" or declaration.children[0].type != "const":
+                continue
+            for variable in declaration.named_children:
+                name = variable.child_by_field_name("name")
+                value = variable.child_by_field_name("value")
+                if name is None or name.type != "identifier" or string_value(value) is None:
+                    continue
+                label = text(name)
+                entry = (string_value(value), variable.start_point.row + 1, variable.end_point.row + 1, file.sha256)
+                bindings[label] = None if label in bindings else entry
+        if bindings:
+            exports[file.path] = bindings
+    return exports
+
+
+def web_imports(root, path, exports):
+    if not exports:
+        return {}
+    bindings = defaultdict(list)
+    aliases = defaultdict(int)
+    for node in root.named_children:
+        module = node.child_by_field_name("source") if node.type == "import_statement" else None
+        if module is None:
+            continue
+        members = [member for member in nodes(node) if member.type == "import_specifier"]
+        for member in members:
+            aliases[text(member.child_by_field_name("alias") or member.child_by_field_name("name"))] += 1
+        if any(child.type == "type" for child in node.children):
+            continue
+        specifier = text(module)[1:-1]
+        if not specifier.startswith(("./", "../")) or "\\" in specifier:
+            continue
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(path), specifier))
+        if target.startswith("../") or target == "..":
+            continue
+        if posixpath.splitext(target)[1]:
+            candidates = [target]
+        else:
+            candidates = [target + suffix for suffix in WEB_SUFFIXES]
+            candidates.extend(posixpath.join(target, "index" + suffix) for suffix in WEB_SUFFIXES)
+        matches = [item for item in candidates if item in exports]
+        if len(matches) != 1:
+            continue
+        target = matches[0]
+        for member in members:
+            if any(child.type == "type" for child in member.children):
+                continue
+            name = member.child_by_field_name("name")
+            alias = member.child_by_field_name("alias") or name
+            entry = exports[target].get(text(name))
+            if alias is not None and alias.type == "identifier" and entry:
+                bindings[text(alias)].append((target, entry))
+    for node in nodes(root):
+        if node.type not in {"identifier", "shorthand_property_identifier_pattern", "shorthand_property_identifier"}:
+            continue
+        label = text(node)
+        if label not in bindings:
+            continue
+        parent = node.parent
+        if parent.type == "import_specifier" or parent.type == "binary_expression" and parent.child_by_field_name("left") == node:
+            continue
+        del bindings[label]
+    return {label: options[0] for label, options in bindings.items() if len(options) == aliases[label] == 1}
+
+
+def web_address(node, bindings):
+    route = string_value(node)
+    if route is not None:
+        return route, ()
+    if node.type != "binary_expression" or text(node.child_by_field_name("operator")) != "+":
+        return None, ()
+    left, right = (node.child_by_field_name(field) for field in ("left", "right"))
+    binding = bindings.get(text(left)) if left is not None and left.type == "identifier" else None
+    suffix = string_value(right)
+    if not binding or suffix is None:
+        return None, ()
+    target, (base, first, last, digest) = binding
+    context = Proof({"line_start": first, "line_end": last, "context_kind": "web_relative_path_constant",
+                     "content_sha256": digest}, f"Dışa aktarılan sabit göreli HTTP öneki {base}")
+    return route_value(base + suffix), ((target, context),)
+
+
+def static_request_options(node):
+    if node.type != "object":
+        return None
+    options = {}
+    for child in node.named_children:
+        if child.is_extra:
+            continue
+        if child.type == "shorthand_property_identifier":
+            key, value = text(child), child
+        elif child.type == "pair":
+            name = child.child_by_field_name("key")
+            if name.type not in {"property_identifier", "string"}:
+                return None
+            key = text(name) if name.type == "property_identifier" else text(name)[1:-1]
+            value = child.child_by_field_name("value")
+        else:
+            return None
+        if key == "__proto__" or key in options or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            return None
+        options[key] = value
+    return options
+
+
+def web_verb(callee, args):
+    if callee in {"fetch", "window.fetch"}:
+        if len(args) == 1:
+            return "GET"
+        options = static_request_options(args[1]) if len(args) == 2 else None
+        if options is None:
+            return None
+        method = options.get("method")
+        if method is None:
+            return "GET"
+        verb = text(method)[1:-1] if method.type == "string" else ""
+        return verb if verb in HTTP_METHODS else None
+    post = callee == "axios.post"
+    if len(args) > (3 if post else 2):
+        return None
+    if len(args) == (3 if post else 2):
+        options = static_request_options(args[-1])
+        if options is None or options.keys() - {"params", "headers", "timeout", "signal", "withCredentials", "responseType"}:
+            return None
+    return "POST" if post else "GET"
+
+
+def analyze_web(root, result, source_path, exports):
+    bindings = web_imports(root, source_path, exports)
     declarations = defaultdict(list)
     for node in nodes(root):
         if node.type == "function_declaration":
@@ -296,15 +512,16 @@ def analyze_web(root, result, source_path):
         arguments = node.child_by_field_name("arguments")
         if callee not in {"fetch", "window.fetch", "axios.get", "axios.post"}:
             continue
-        args = arguments.named_children if arguments else []
-        route = string_value(args[0]) if args else None
-        if route is None or len(args) != 1 or callee == "axios.post":
+        args = [node for node in arguments.named_children if not node.is_extra] if arguments else []
+        route, sources = web_address(args[0], bindings) if args else (None, ())
+        verb = web_verb(callee, args) if args and not any(arg.type == "spread_element" for arg in args) else None
+        if route is None or verb is None:
             result.gaps.append("WEB_DYNAMIC_HTTP_UNRESOLVED")
             continue
-        address = f"GET {route}"
+        address = f"{verb} {route}"
         label = f"{source_path}:{node.start_point.row + 1}:{node.start_point.column + 1} {address}"
         origin = Entity("frontend_component", label, address, proof(node, address),
-                        {"http_method": "GET", "route": route}, "CANDIDATE")
+                        {"http_method": verb, "route": route}, "CANDIDATE", source_proofs=sources)
         result.entities.append(origin)
         if re.fullmatch(r"/[A-Za-z0-9_./-]+", route) and not route.startswith("//"):
             result.relations.append(Reference(origin.key, ("http_endpoint", address), "consumes_api", origin.proof,
@@ -322,7 +539,7 @@ def analyze_web(root, result, source_path):
             result.entities[index] = replace(component, name=name, proof=replace(component.proof, locator=locator))
 
 
-def analyze_source(body, source_path, *, java_condition_evidence=True, java_import_evidence=True):
+def analyze_source(body, source_path, *, java_condition_evidence=True, java_import_evidence=True, web_exports=None):
     suffix = source_path.rsplit(".", 1)[-1].lower()
     result = Analysis(f"tree-sitter-{suffix}-v1")
     if len(body) > 2_000_000:
@@ -335,5 +552,5 @@ def analyze_source(body, source_path, *, java_condition_evidence=True, java_impo
         analyze_java(root, result, condition_evidence=java_condition_evidence,
                      java_import_evidence=java_import_evidence)
     else:
-        analyze_web(root, result, source_path)
+        analyze_web(root, result, source_path, web_exports or {})
     return result

@@ -9,11 +9,12 @@ from apps.management.registry import now, transaction
 from packages.compiler.build import COMPILER, POLICY, REDACTION
 from packages.compiler.ingest import digest
 from packages.compiler.model import Analysis, Entity, Proof, Reference, canonical, identity
+from packages.compiler.source_code import WEB_SUFFIXES
 from packages.contracts import parse_json
 
 
 PREVIOUS_PARSER_COMPILER = "cortex-structural-v8"
-CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"}
+CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"} | WEB_SUFFIXES
 JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
 JAVA_IMPORT_CACHE_REVISION = "java-type-import-v1"
 ORACLE_LIVE_CACHE_REVISION = "oracle-full-metadata-v4"
@@ -37,7 +38,8 @@ class ParserCache:
     def _load(data):
         def entity(item):
             return Entity(**(item | {"proof": Proof(**item["proof"]),
-                                     "context_proofs": tuple(Proof(**row) for row in item.get("context_proofs", ()))}))
+                                     "context_proofs": tuple(Proof(**row) for row in item.get("context_proofs", ())),
+                                     "source_proofs": tuple((path, Proof(**row)) for path, row in item.get("source_proofs", ()))}))
 
         def reference(item):
             return Reference(**(item | {"proof": Proof(**item["proof"]),
@@ -45,7 +47,7 @@ class ParserCache:
         return Analysis(parser=data["parser"], entities=[entity(item) for item in data["entities"]],
                         relations=[reference(item) for item in data["relations"]], gaps=data["gaps"])
 
-    def analyze(self, source, file, analyze_file):
+    def analyze(self, source, file, analyze_file, *, source_dependency=None):
         if file.text is None:
             return analyze_file(file, source.kind)
         # Diğer adaptörlerin 02B cache kimliği aynı kalır.
@@ -57,6 +59,8 @@ class ParserCache:
             compiler = f"{compiler}/{JAVA_IMPORT_CACHE_REVISION}"
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
+        if source_dependency is not None:
+            dependency = identity(dependency, source_dependency)
         if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
             dependency = identity(dependency, ORACLE_TRIGGER_CACHE_REVISION)
         if source.kind == "odi_export":

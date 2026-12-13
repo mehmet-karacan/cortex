@@ -8,4 +8,6 @@ Oracle snapshot ve artımlı analiz değişiklikleri normal Cortex `origin/main`
 
 F01–F05 için Oracle DEV karma adayında gerçek model koşumu, SKY ODI girdisi, tam anlamsal kapsam, önceki Oracle DEV arama vakalarının gerçek hibriti, geniş adayların yapısal yayın engelleri ve kurum kanıtları açık. Geniş adayların yayın kapsamı denetimi iki projede de reddetti.
 
+14.12.2026 tarihli devamda aynı GPU ve SKY kaynaklarıyla v13 yapısal adayları doğrulandı. Backend ayrıştırmasında 533 bulgu çözüldü. Yayın engeli sayısı GPU'da 6, SKY'da 3 olarak sürüyor. [Kaynak bazında engel ve gereken kanıtlar](16_DOGRULAMA_SONUCLARI.md#aşama-08--yayın-engellerinin-kaynak-doğrulaması)
+
 Kriterler, ölçümler ve kanıt konumu [08 devam kaydında](16_DOGRULAMA_SONUCLARI.md#aşama-08--model-revizyonu-ve-124-devam-kontrolü) bulunur. [Yerel kullanım](18_ISLETIM_VE_KABUL.md#aşama-08--yerel-kullanım). 02C `PAUSED_BY_USER`. 07, LDAP/SSO ve PROD yayını kapsam dışıdır. Yeni aşama açılmaz.

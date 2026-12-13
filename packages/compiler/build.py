@@ -22,7 +22,7 @@ from packages.knowledge import file_digest
 from packages.knowledge.vectors import CONTEXT_PREPROCESSING
 
 
-COMPILER = "cortex-structural-v12"
+COMPILER = "cortex-structural-v13"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -50,7 +50,8 @@ class SourceAnalysis:
     gaps: list
 
 
-def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=True, structural_metadata=False):
+def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=True, structural_metadata=False,
+            web_exports=None):
     suffix = Path(file.path).suffix.lower()
     filename = Path(file.path).name.casefold()
     if file.text is None:
@@ -67,7 +68,7 @@ def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=Tr
         return oracle.analyze_dependencies(file.text)
     if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
         return source_code.analyze_source(file.text, file.path, java_condition_evidence=java_condition_evidence,
-                                          java_import_evidence=java_import_evidence)
+                                          java_import_evidence=java_import_evidence, web_exports=web_exports)
     if suffix == ".py":
         return adapters.python_source(file.text, file.path)
     if suffix in {".md", ".txt"}:
@@ -158,7 +159,8 @@ def validate_content(database):
 
 def _compile_source(database, project, source, analyze_file, cache):
     index = defaultdict(list)
-    pending, gaps = [], []
+    pending, gaps, external_proofs = [], [], []
+    source_files = {}
     scope = _scope(database, source.scopes)
     item = identity(project, source.key)
     checksum = inventory_hash(source.files)
@@ -169,18 +171,27 @@ def _compile_source(database, project, source, analyze_file, cache):
     if source.oracle_metadata:
         snapshot_item["oracle_metadata"] = source.oracle_metadata
         analyze_file = partial(analyze_file, structural_metadata=True)
+    web_analyze, web_dependency = analyze_file, None
+    if analyze_file is analyze or isinstance(analyze_file, partial) and analyze_file.func is analyze:
+        if exports := source_code.web_path_exports(source.files):
+            web_analyze = partial(analyze_file, web_exports=exports)
+            web_dependency = identity(exports)
     database.execute("INSERT INTO source_snapshot_item VALUES (?,?,?,?,?,?,?,NULL)",
                      (item, source.key, source.kind, source.revision, checksum, source.component, "."))
     for file in sorted(source.files, key=lambda file: file.path):
         path = relative_path(file.path)
         file_id = identity(item, source.revision, file.sha256, path)
-        result = cache.analyze(source, file, analyze_file) if cache else analyze_file(file, source.kind)
+        web = Path(path).suffix.lower() in source_code.WEB_SUFFIXES
+        parser = web_analyze if web else analyze_file
+        result = (cache.analyze(source, file, parser, source_dependency=web_dependency if web else None)
+                  if cache else parser(file, source.kind))
         gaps.extend(result.gaps)
         file_status = ("PARTIAL" if result.gaps else "PARSED") if result.entities or result.relations else "UNSUPPORTED"
         database.execute(
             "INSERT INTO source_file VALUES (?,?,?,?,?,?,?,?,?)",
             (file_id, item, scope, path, file.sha256, result.parser, "1", Path(path).suffix.lstrip("."), file_status),
         )
+        source_files[path] = (file_id, file.sha256)
         pending.extend((file_id, path, ref) for ref in result.relations)
         ddl_lines = ()
         if source.oracle_metadata and path.endswith("/ddl.sql") and file.text:
@@ -209,6 +220,8 @@ def _compile_source(database, project, source, analyze_file, cache):
                  canonical(record.properties), record.state),
             )
             database.execute("INSERT INTO entity_evidence VALUES (?,?,'definition')", (record_id, evidence))
+            for origin, context in record.source_proofs:
+                external_proofs.append((record_id, origin, context))
             contexts = record.context_proofs
             if ddl_lines:
                 excerpt = oracle.definition_excerpt(ddl_lines, record.proof)
@@ -224,6 +237,12 @@ def _compile_source(database, project, source, analyze_file, cache):
                  digest(record.proof.excerpt.encode()), record.state),
             ).lastrowid
             database.execute("INSERT INTO chunk_evidence VALUES (?,?)", (chunk, evidence))
+    for record, path, context in external_proofs:
+        file_id, checksum = source_files[path]
+        if context.locator.get("content_sha256") != checksum:
+            raise ValueError("SOURCE_PROOF_MISMATCH")
+        context_id = _proof(database, file_id, path, context, source.scopes, "PARSER")
+        database.execute("INSERT OR IGNORE INTO entity_evidence VALUES (?,?,'context')", (record, context_id))
     return SourceAnalysis(source, item, snapshot_item, index, pending, gaps)
 
 
@@ -319,6 +338,11 @@ def _resolve_source(database, analysis, symbols, endpoints, java_classes):
              else "VERIFIED", link.method),
         )
         database.execute("INSERT OR IGNORE INTO relation_evidence VALUES (?,?)", (relation_id, evidence))
+        if link.kind == "consumes_api":
+            database.execute(
+                "INSERT OR IGNORE INTO relation_evidence SELECT ?,evidence_id FROM entity_evidence "
+                "WHERE entity_id=? AND claim_kind='context'", (relation_id, first),
+            )
 
 
 def _coverage(database, analysis):
@@ -428,7 +452,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v8",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v9",
                        "prompt_version": enrichment.get("prompt_version", "none"),
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": vectors or {"enabled": False, "provider": None, "model_id": None, "model_revision": None,

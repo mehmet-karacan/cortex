@@ -243,6 +243,67 @@ class Demo {
                          [("consumes_api", ("http_endpoint", "GET /api/items"))])
         self.assertEqual(file_status("_next/static/main.js"), "GENERATED_EXCLUDED")
 
+    def test_spring_explicit_request_method_and_varargs_keep_source_proof(self):
+        result = analyze_source(
+            'import org.springframework.web.bind.annotation.*;'
+            '@RequestMapping("api") class Demo {'
+            '@RequestMapping(value="items", method=RequestMethod.POST, produces="application/json")'
+            'void save(final String... items) {}'
+            '@GetMapping void list() {}'
+            '@RequestMapping(value="/ambiguous", method={RequestMethod.GET, RequestMethod.POST}) void any() {}'
+            '@RequestMapping(value="/unbound", method=OtherMethod.POST) void unbound() {} }',
+            "Demo.java",
+        )
+        self.assertEqual(result.gaps, ["SPRING_ROUTE_UNRESOLVED", "SPRING_ROUTE_UNRESOLVED"])
+        endpoints = {record.display: record for record in result.entities if record.kind == "endpoint"}
+        self.assertEqual(set(endpoints), {"POST /api/items", "GET /api"})
+        self.assertIn("save(String...)", endpoints["POST /api/items"].name)
+        self.assertEqual(endpoints["POST /api/items"].context_proofs[0].excerpt, "Spring sınıf yolu /api")
+
+    def test_web_relative_import_retains_both_source_proofs(self):
+        web = (
+            inspect("web/base.js", b'export const BASE = "/api";', Limits()),
+            inspect("web/client.js", b'import {BASE as prefix} from "./base"; axios.post(prefix + "/items", data);', Limits()),
+        )
+        java = inspect("Demo.java", b'import org.springframework.web.bind.annotation.*;'
+                       b'@RequestMapping("/api") class Demo { @PostMapping("/items") void save() {} }', Limits())
+        scopes = ("catalog:read",)
+        sources = (Source("web", "document", "frontend", "1", web, scopes),
+                   Source("server", "document", "backend", "1", (java,), scopes))
+        with TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+            manifest = build_package(package, "gpu", "web-path", sources)
+            _, database = open_package(package, "gpu")
+            with closing(database):
+                status = database.execute("SELECT verification_status FROM relation WHERE kind='consumes_api'").fetchall()
+                paths = database.execute("""
+                    SELECT f.relative_path FROM relation r JOIN relation_evidence l ON l.relation_id=r.id
+                    JOIN evidence e ON e.id=l.evidence_id JOIN source_file f ON f.id=e.source_file_id
+                    WHERE r.kind='consumes_api' ORDER BY f.relative_path
+                """).fetchall()
+        self.assertEqual(manifest["coverage"]["blocking_issue_count"], 0)
+        self.assertEqual(status, [("CANDIDATE",)])
+        self.assertEqual(paths, [("web/base.js",), ("web/client.js",)])
+
+    def test_web_dynamic_bases_and_request_options_stay_unresolved(self):
+        files = (inspect("base.js", b'export const BASE = "/api";', Limits()),
+                 inspect("base.ts", b'export const unrelated = 1;', Limits()))
+        cases = (
+            'import {BASE} from "./base"; axios.get(BASE + "/items");',
+            'import {BASE} from "./base.js"; function go({BASE}) { return axios.get(BASE + "/items"); }',
+            'fetch("/items", {...options});',
+            'fetch("/items", {__proto__: options});',
+            'axios.get("/items", {baseURL: other});',
+        )
+        from packages.compiler.source_code import web_path_exports
+
+        exports = web_path_exports(files)
+        for body in cases:
+            with self.subTest(body=body):
+                output = analyze_source(body, "client.js", web_exports=exports)
+                self.assertEqual(output.gaps, ["WEB_DYNAMIC_HTTP_UNRESOLVED"])
+                self.assertFalse(output.relations)
+
     def test_tree_sitter_errors_cannot_produce_entities(self):
         result = analyze_source("class A { void a( }", "A.java")
         self.assertEqual(result.entities, [])

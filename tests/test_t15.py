@@ -17,6 +17,32 @@ from tests.test_t08 import ddl_source
 
 
 class CacheTests(unittest.TestCase):
+    def test_web_import_proof_cache_follows_the_exported_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dbpath = root / "management.sqlite"
+            create_database(dbpath, "management")
+            with transaction(dbpath) as db:
+                project = new_project(db, "gpu", "GPU", "fixture", {"gpu"})
+            client = inspect("client.js", b'import {BASE} from "./base"; fetch(BASE + "/items");', Limits())
+            initial = inspect("base.js", b'export const BASE = "/old";', Limits())
+            changed = inspect("base.js", b'export const BASE = "/new";', Limits())
+            template = replace(ddl_source("CREATE TABLE APP.A (ID NUMBER);"), kind="document")
+            for label, prefix, hits in (("first", initial, 0), ("unchanged", initial, 1), ("changed", changed, 0)):
+                cache = ParserCache(dbpath, root / "cache", project, "version1")
+                source = replace(template, files=(client, prefix))
+                package = root / label
+                build_package(package, "gpu", label, (source,), cache=cache)
+                _, database = open_package(package, "gpu")
+                with closing(database):
+                    route, locator = database.execute(
+                        "SELECT json_extract(e.properties_json,'$.route'), json_extract(v.locator_json,'$.content_sha256') "
+                        "FROM entity e JOIN entity_evidence l ON l.entity_id=e.id "
+                        "JOIN evidence v ON v.id=l.evidence_id WHERE l.claim_kind='context'"
+                    ).fetchone()
+                self.assertEqual((route, locator), ("/new/items" if label == "changed" else "/old/items", prefix.sha256))
+                self.assertEqual(cache.hits, hits)
+
     def test_context_proof_parser_revision_invalidates_only_changed_adapters(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
