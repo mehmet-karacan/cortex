@@ -26,7 +26,7 @@ from packages.compiler.embedding import BUILD_BATCH_SIZE, EmbeddingDeferred
 from packages.compiler.ingest import SIGNATURE, digest
 from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json
-from packages.knowledge.vectors import EmbeddingProfile, decode_embedding, pack_vector
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING, EmbeddingProfile, decode_embedding, pack_vector
 
 
 PROMPT = "cortex-evidence-roles-v1"
@@ -170,15 +170,16 @@ class ModelTask:
 
 
 class BuildModels:
-    def __init__(self, queue, root, lease, stopped, client, policy, snapshot, project, save, *, reuse_cache, instructions=None):
+    def __init__(self, queue, root, lease, stopped, client, policy, snapshot, project, save, *, reuse_cache,
+                 instructions=None, preprocessing=LEGACY_PREPROCESSING):
         self.queue, self.lease, self.stopped, self.client = queue, lease, stopped, client
         self.policy, self.snapshot, self.save = policy, snapshot, save
         self.instructions = instructions or {}
         self.directory = root / "model-checkpoints"
         embedding = policy.profile(policy.embedding_alias)
         dimensions = embedding["dimensions"] if embedding else 1024
-        self.embedding = EmbeddingProfile(self.fingerprint(policy.embedding_alias), dimensions,
-                                          "proof-title-body-utf8-v1", "gateway", dimensions)
+        self.embedding = EmbeddingProfile(self.fingerprint(policy.embedding_alias), dimensions, preprocessing, "gateway",
+                                          1024 if preprocessing == CONTEXT_PREPROCESSING else dimensions)
         if policy.model_profiles is not None:
             client.profiles = policy.model_profiles
         self.batch = 0

@@ -123,6 +123,14 @@ CREATE TABLE chunk_evidence (
     PRIMARY KEY(chunk_id, evidence_id)
 ) STRICT;
 
+CREATE TABLE chunk_context (
+    chunk_id INTEGER PRIMARY KEY REFERENCES chunk(id) ON DELETE CASCADE,
+    context_version TEXT NOT NULL,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    source_start_utf8 INTEGER NOT NULL CHECK (source_start_utf8 >= 0),
+    source_end_utf8 INTEGER NOT NULL CHECK (source_end_utf8 > source_start_utf8)
+) STRICT;
+
 -- Türetilebilir arama indeksi: metnin tek kopyası chunk tablosunda tutulur.
 -- Build tamamlanınca rebuild + integrity-check(rank=1) çalışır. Runtime yazmaz.
 CREATE VIRTUAL TABLE chunk_fts USING fts5(

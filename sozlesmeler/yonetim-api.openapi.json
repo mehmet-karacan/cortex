@@ -2846,6 +2846,7 @@
           },
           "selection": { "const": "all" },
           "structural_only": {"type": "boolean", "default": false},
+          "embedding_only": {"type": "boolean", "default": false},
           "build_mode": {
             "enum": [
               "full",

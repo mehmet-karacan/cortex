@@ -10,7 +10,7 @@ Kullanıcı, 06 dahil kalan geliştirme aşamalarının tek aktif görev dosyas�
 |---|---|---|---|
 | 1 | 04A.1 | GPU DEV tam yetkili uygulama metadata edinimi ve ölçeklenebilirlik | COMPLETED · S01–S04 PASS |
 | 2 | 04B | ODI Smart Export XML ayrıştırma ve lineage kalitesi | COMPLETED · D01–D04 PASS |
-| 3 | 05 | Contextual Embedding ve akıllı bilgi erişimi | PENDING |
+| 3 | 05 | Contextual Embedding ve akıllı bilgi erişimi | COMPLETED · E01–E04 PASS |
 | 4 | 06 | Artımlı analiz, invalidation ve doğrulanabilir bilgi güncelleme | PENDING |
 | Sonraki | 08 | Nihai MCP ve kurumsal kullanım kabulü | Bu dosyanın dışında; yeni kullanıcı talimatı gerekir |
 
@@ -41,6 +41,12 @@ Kullanıcı uzak veritabanı bağlantısı içeren tek paket gövdesini açıkç
 04A.1 commit'i aff62056514931e78aa77eaed8715db21ce583f3 olarak origin/main üzerinde doğrulandı. 04B, GPU 11g Smart Export başlangıç ölçümü ve dondurulmuş D01–D04 kapılarıyla başladı. Sonraki kabul için model çağrısı yok.
 
 GPU 11g başlangıcındaki 1.092 açık kaydın 818'i giderildi. Nesne ve ilişki kanıtı kaybı sıfır. Gerçek 11g ve 12c XML normal yönetim hattında ve MCP'de, 11g ayrıca Edge'de doğrulandı. 274 açık kayıt gerekçeli kaynak, güvenlik ve kapsam sınırlarıyla izleniyor. [04B kabul kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-04b--odi-smart-export-ve-lineage-kabulü)
+
+### 05 başlangıcı
+
+04B commit'i 1f490cbe9c4f6523609b8596397cffdaef53c2f6 olarak origin/main üzerinde doğrulandı. 05 araştırma ve aynı GPU/SKY korpusuyla başlangıç ölçümünden ilerliyor. [Bağlamsal arama teknik dayanakları](06_SQLITE_VE_ARAMA.md#aşama-05--bağlamsal-arama)
+
+24 pozitif sorguda exact 8/8 ve kanıt 24/24 korundu. Bağlamsal FTS ve graph Recall@5 0,3333'ten 0,9583'e çıktı. Gerçek GPU/SKY worker akışında iki embedding isteği, sekiz vektör ve önbellek tekrarında sıfır çağrı ölçüldü. [05 kabul kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-05--bağlamsal-arama-kabulü)
 
 ### Ortak çalışma ve kabul disiplini
 

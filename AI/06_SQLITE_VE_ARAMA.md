@@ -97,3 +97,21 @@ Paket mühürlemeden önce FK, quick_check, şema allowlist, kanıt bütünlüğ
 - [S3: SQLite FTS5](https://www.sqlite.org/fts5.html).
 - [S4: SQLite URI / immutable](https://www.sqlite.org/uri.html).
 - [Parametreli sqlite3 Kullanımı](https://docs.python.org/3/library/sqlite3.html).
+## Aşama 05 · Bağlamsal arama
+
+13.12.2026 · TLCSKY-11585 · Başlangıç 1f490cb.
+
+| Yaklaşım | Girdi ve yarar | Gereksinim ve Cortex kararı |
+| --- | --- | --- |
+| Anthropic Contextual Retrieval, 2024 | Parçaya belge bağlamı ekler. Açıklama dense ve BM25 aramasında kullanılır. | Kaynak kimliği, nesne hiyerarşisi ve doğrulanmış ilişkinin deterministik açıklaması indeks bağlamı olarak planlandı. Parça başına üretim çağrısı kapsam dışı. [Anthropic Contextual Retrieval](https://www.anthropic.com/research/contextual-retrieval) |
+| Microsoft GraphRAG, resmî indeks belgeleri | Metinden varlık, ilişki ve iddia çıkarır. Topluluk özetleri geniş sorulara bağlam verir. | Cortex mevcut kanıtlı SQLite ilişkileriyle sınırlı graph genişlemesini değerlendirir. Topluluk özetleri ve haricî vektör deposu kapsam dışı. [GraphRAG Indexing](https://microsoft.github.io/graphrag/index/overview/) |
+| RAPTOR, arXiv 2401.18059 | İçeriği kümeleyip farklı soyutlama düzeylerinde özetler. | Birden çok embedding ve özet üretimi gerektirir. Mevcut Oracle, Java, TypeScript, ODI ve belge hiyerarşilerinin yapısal bağları yeterli başlangıç. [RAPTOR](https://arxiv.org/abs/2401.18059) |
+| BGE-M3, arXiv 2402.03216 | Dense, sparse ve multi-vector erişimi model düzeyinde destekler. | Bu yetenekler Embedding-IT alias'ına taşınmış sayılmaz. Mevcut doğrulanmış çıktı tek normalize edilebilir 1.024 boyutlu dense vektör. Gerçek alt model ve revision bilinmiyor. [BGE-M3](https://arxiv.org/abs/2402.03216) |
+| Late Chunking, arXiv 2409.04701 | Uzun metnin token temsillerini birlikte hesaplayıp pooling'i parçaya göre yapar. | Token temsillerine ve model içi pooling'e erişim gerekir. Onaylı kurum geçidi parça başına vektör döndürüyor. [Late Chunking](https://arxiv.org/abs/2409.04701) |
+| Reciprocal Rank Fusion, SIGIR 2009 | Farklı puan uzaylarının sıralarını birleştirir. | Mevcut lexical ve dense RRF, karşılaştırma tabanıdır. Exact isim önceliği korunur, graph yalnız sabit testte faydası ve kanıt eşliği doğrulanırsa birleşime katılır. [RRF](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf) |
+
+Mevcut SQLite paketi kaynak kanıtını `evidence` içinde tutuyor. Derleyici nesne başına bir tanım parçası üretiyor. FTS5 şemasında `context_prefix` hazır, yapısal tanım üreticisi bu alanı doldurmuyor. Vektörleyici başlık ve metni birleştiriyor, ölçülü transport seçildiğinde metin byte sınırında kesiliyor. Runtime boyut, fingerprint ve ön işleme sürümü uyumuyla ACL filtreli dense tarama ve FTS sonuçlarını RRF ile sıralıyor. Graph sorgusu ayrı araçta çalışıyor. Bu davranış mevcut kabul tabanıdır.
+
+Korpus 24 pozitif ve dört negatif sorguyla donduruldu. Kapsam eski GPU/SKY yapısal paketleri, 04A.1 Oracle ve 04B GPU ODI 11g paketlerinden oluşuyor. 24 pozitif sonucun kaynak kanıtı gözden geçirildi. Exact ilk sonuç 8/8, Recall@5 ve MRR@10 0,3333, yerel p95 24,281 ms, kritik negatif sonuç sıfır. Bu yapısal paketlerde vektör dizini bulunmadığı için 27 hybrid denemesi uyumlu lexical fallback verdi. Ölçümde gerçek embedding çağrısı sıfır. Gerçek kalite ve kontrollü vektör kıyası ayrı kapılardır.
+
+Kabulde exact ve mevcut doğru kanıtlar korunur. Genel Recall@5 ve MRR@10 düşmez. Doğal dil ve çapraz ilişki kümesinde en az bir yeni doğru ilk beş sonuç gerekir. Yetkisiz veya yabancı scope sonucu sıfır, kanıt eşliği zorunludur. Yerel dondurma dosyası %LOCALAPPDATA%/cortex/kanit/05-contextual-20261213/benchmark-korpus-v1.json, SHA-256 1feda75de86268aa82206908cf0bcf039ad17b9481248f31b1e03d7781d73814. e01-baseline.json ölçüm özeti SHA-256 8c9e7e0b9d3acecbaf11ddcc4a1e3b52c3bc25deaee5a0d566372ab50e199c5c.

@@ -65,8 +65,24 @@ class Catalog:
         results = self.search_candidates(query, kinds, components, offset+limit+1)
         return results[offset:offset+limit], len(results) > offset+limit
 
-    def search_candidates(self, query, kinds, components, cap):
+    def contextual_search(self, query, kinds=None, components=None, limit=10, offset=0):
+        direct, more = self.search(query, kinds, components, limit, offset)
+        if direct or more or self.manifest["provenance"]["compiler_version"] != "cortex-structural-v11":
+            return direct, more
+        cap = offset + limit + 1
+        if " " not in query.strip() or not self.database.execute("SELECT 1 FROM chunk_context LIMIT 1").fetchone():
+            return direct, more
+        related = [self.entity(item["id"]) for item in self.related_candidates(query, kinds, components)]
+        options = {row["id"]: row for row in related}
+        for row in self.search_candidates(query, kinds, components, cap, relaxed=True):
+            options.setdefault(row["id"], row)
+        rows = list(options.values())
+        return rows[offset:offset+limit], len(rows) > offset+limit
+
+    def search_candidates(self, query, kinds, components, cap, *, relaxed=False):
         terms = lexical_query(query)
+        if relaxed:
+            terms = terms.replace('" AND "', '" OR "')
         common = f"""
             FROM entity e
             JOIN source_file f ON f.id=e.source_file_id
@@ -80,21 +96,52 @@ class Catalog:
         name_match = """(e.id=:query OR e.lookup_key=:query OR e.display_name=:query OR
             (e.kind IN ('table','column','view','routine') AND e.lookup_key=:oracle))"""
         exact = f"SELECT e.*,s.component_id {common} WHERE {scope} AND {name_match} ORDER BY e.id LIMIT :cap"
-        match = f"""SELECT e.*,s.component_id,bm25(chunk_fts) AS rank {common}
-            JOIN chunk c ON c.entity_id=e.id JOIN chunk_fts ON c.id=chunk_fts.rowid
-            WHERE chunk_fts MATCH :terms AND c.visibility_scope IN {ACL}
-            AND {scope} AND NOT COALESCE({name_match},0)
-            ORDER BY rank,e.id LIMIT :chunk_cap
+        match = f"""WITH hits AS MATERIALIZED (
+            SELECT e.id,bm25(chunk_fts) AS rank {common}
+                JOIN chunk c ON c.entity_id=e.id JOIN chunk_fts ON c.id=chunk_fts.rowid
+                WHERE chunk_fts MATCH :terms AND c.visibility_scope IN {ACL}
+                AND {scope} AND NOT COALESCE({name_match},0)
+            ), ranked AS (
+                SELECT id,min(rank) AS rank FROM hits GROUP BY id ORDER BY rank,id LIMIT :cap
+            )
+            SELECT e.*,s.component_id,ranked.rank {common} JOIN ranked ON ranked.id=e.id
+            ORDER BY ranked.rank,e.id
         """
         options = dict(query=query, oracle=oracle_key(query), kinds=json.dumps(kinds) if kinds else None,
                        components=json.dumps(components) if components else None, terms=terms,
-                       cap=cap, chunk_cap=cap * 4)
+                       cap=cap)
         primary = self._all(exact, **options)
         extra = self._all(match, **options) if terms and len(primary) < options["cap"] else []
-        unique = {}
-        for row in extra:
-            unique.setdefault(row["id"], row)
-        return [*primary, *unique.values()][:cap]
+        return [*primary, *extra][:cap]
+
+    def related_candidates(self, query, kinds, components, limit=30):
+        words = " " + " ".join(TERM.findall(query.casefold())) + " "
+        candidates = {}
+        for row in self.search_candidates(query, None, None, 48, relaxed=True):
+            title = " ".join(TERM.findall(row["display_name"].casefold()))
+            if len(title) >= 4 and f" {title} " in words:
+                candidates.setdefault(title, []).append(row["id"])
+        seeds = [keys[0] for title, keys in sorted(candidates.items(), key=lambda entry: (-len(entry[0]), entry[0]))
+                 if len(keys) == 1][:4]
+        if not seeds:
+            return []
+        return self._all(f"""
+            SELECT neighbor.id,min(r.kind) AS relation_kind
+            FROM relation r JOIN entity neighbor ON neighbor.id=r.to_entity_id
+            JOIN entity seed ON seed.id=r.from_entity_id
+            JOIN source_file f ON f.id=neighbor.source_file_id
+            JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+            WHERE seed.id IN (SELECT value FROM json_each(:seeds))
+            AND r.verification_status='VERIFIED' AND neighbor.verification_status='VERIFIED'
+            AND r.visibility_scope IN {ACL} AND neighbor.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            AND (:kinds IS NULL OR neighbor.kind IN (SELECT value FROM json_each(:kinds)))
+            AND (:components IS NULL OR s.component_id IN (SELECT value FROM json_each(:components)))
+            AND EXISTS (SELECT 1 FROM relation_evidence re JOIN evidence ev ON ev.id=re.evidence_id
+                JOIN source_file ef ON ef.id=ev.source_file_id WHERE re.relation_id=r.id
+                AND ev.visibility_scope IN {ACL} AND ef.visibility_scope IN {ACL})
+            GROUP BY neighbor.id ORDER BY count(DISTINCT seed.id) DESC,relation_kind,neighbor.id LIMIT :limit""",
+            seeds=json.dumps(seeds), kinds=json.dumps(kinds) if kinds else None,
+            components=json.dumps(components) if components else None, limit=limit)
 
     def entity(self, entity_id):
         rows = self._all(f"""SELECT e.*,s.component_id,f.language FROM entity e JOIN source_file f

@@ -1,5 +1,11 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 05 · Bağlamsal bilgi erişimi
+
+Yeni adaylar kaynak kanıtını korur ve aynı görünürlükteki bağlamı ayrı arama alanında indeksler. Mevcut iş oluşturma API'si seçili kaynaklarda `embedding_only` kabul eder. Worker yapısal derleme ve embedding yürütür. Profil sabitlenir. Model bulunmazsa sözcüksel ve kanıtlı graph erişimi kullanılabilir. Önceki paket ve vektör profili okunabilir. Kısmi vektör dizini yayın kapısında reddedilir.
+
+Gerçek GPU/SKY duman kontrolü iki çağrı ve sekiz vektörle sınırlı kaldı. Yönetimin Profil, worker ve model çağrı kaydı kullanıldı. Yeni MCP aracı yok. En güncel onaylı paket çalışma ilkesi sürer. [Kabul ve ölçümler](16_DOGRULAMA_SONUCLARI.md#aşama-05--bağlamsal-arama-kabulü)
+
 ## Aşama 04B · ODI kaynak işletimi
 
 ODI kaynak girişi 11g ve 12.2.1 Smart Export XML ve güvenli ZIP ile çalışır. Ayrıştırıcı v4, geçmiş parser önbelleğini geçersiz kılar. Aday paket yeni bir kaynak taramasıyla oluşur. Uygulama XML'deki context, logical schema ve physical schema bağlarını kullanır. Interface ara şeması ayrı kanıtla gösterilir. Simgesel FILE kaynağı dosya sistemine erişilmeden temsil edilir. Canlı ODI bağlantısı işletim kapsamı dışında.

@@ -53,6 +53,29 @@ Paket doğrulanmış 33.862 nesne, 46.305 ilişki ve 30.535 DDL kanıtı taşıy
 
 Son yönetim regresyonunda 196 testin 191'i geçti. İzole runtime'a ait beş test kendi ortamında geçti. Onaylı dışlama ve yorum güvenliği vakaları üç bağımsız süreçte 3/3, Edge Oracle akışı 1/1 ve TS/Vite geçti. Gerçek model çağrısı sıfır. Ürün kodu ve sözleşme farkının SHA-256 değeri e884fa96f9f03d0a2586e0ec5c1d317eb3e7c01b6fca9517aa82dc85a833e8ef. Kanıt ve aday %LOCALAPPDATA%/cortex/kanit/04a1-gpu-dev-20261213 altında s03-onayli-kapsam-kabul.json ve workspace-s03-kabul dizininde.
 
+## Aşama 05 · Bağlamsal arama kabulü
+
+13.12.2026 · TLCSKY-11585 · Taban 1f490cb. Dondurulmuş dört yerel GPU/SKY, Oracle ve GPU ODI paketiyle 24 pozitif, dört negatif sorgu. [Araştırma, eşikler ve korpus parmak izi](06_SQLITE_VE_ARAMA.md#aşama-05--bağlamsal-arama)
+
+| Ölçüm | Başlangıç exact/FTS | Bağlamsal FTS ve graph | Kontrollü eski hybrid | Kontrollü yeni hybrid |
+| --- | ---: | ---: | ---: | ---: |
+| Exact ilk sonuç | 8/8 | 8/8 | 8/8 | 8/8 |
+| Recall@5 | 0,3333 | 0,9583 | 0,7500 | 1,0000 |
+| MRR@10 | 0,3333 | 0,9010 | 0,7622 | 0,9792 |
+| Doğal dil veya ilişki sorgusunda ilk beş | 0 | 15 | 10 | 16 |
+| Yerel p95 ms | 24,281 | 127,583 | 66,625 | 201,741 |
+
+Bağlamsal FTS ve graph ölçümü vektörsüz gerçek katalogda çalıştı. Hybrid sıralama kıyasında aynı sabit gerçek katalog soruları ve sabit boyutlu kontrollü vektör fixture'ı kullanıldı. Kanıt eşliği 24/24. Kritik negatif sonuç sıfır. GPU, SKY, Oracle ve ODI korpuslarında parça sayısı sırasıyla 60.659 → 60.707, 46.611 → 46.685, 33.862 → 33.972 ve 14.745 → 14.748. Arama kıyaslarında gerçek model çağrısı sıfır.
+
+| Kapı | Durum | Kanıt |
+| --- | --- | --- |
+| E01 | PASS | Altı ilk kaynak incelendi. 24 pozitif ve dört negatif sorgu ürün değişikliğinden önce sabitlendi. UTF-8 kaynak aralığı, aynı izin kapsamındaki doğrulanmış bağ, kanıt konumu ve sıralı parça kimliği korundu. Uzun kanıt eksiksiz birleştirildi. |
+| E02 | PASS | Normal yönetim ve worker akışında birer gerçek GPU ve SKY DDL kesiti. Her projede dört bağlamsal parça bir batch çağrısında 1.024 boyutlu vektör üretti. Aynı girdinin yeni işi sıfır model çağrısı. Uyumsuz profil, önceki checkpoint, yeniden başlatma ve iptal yönetim/runtime regresyonunda doğrulandı. |
+| E03 | PASS | Sabit gerçek katalogda exact ve doğru kanıtlar korundu. FTS ve graph başlangıca göre 15 yeni doğru ilk beş sonucu verdi. Kontrollü hybrid kıyasının doğal dil ve ilişki kümesinde altı yeni doğru ilk beş sonucu oluştu. Model ve vektör profili uyumsuzluğu mevcut güvenli fallback'i kullandı. |
+| E04 | PASS | Yönetim regresyonunda 201 kayıt, 196 PASS ve ayrı çalıştırılan beş runtime testi. Son hedefli worker, yayın ve kaynak kapsamı regresyonu 41/41. İki gerçek GPU/SKY adayında beş MCP aracı saklı vektör replay'iyle geçti. Eski ve yeni paket şemaları, Edge 3/3 ve TS/Vite doğrulandı. Küçük kabul üç bağımsız süreçte 5/5. |
+
+Gerçek model kullanımı GPU 306 ms ve 241 girdi tokenı, SKY 250 ms ve 277 girdi tokenı. İki gerçek çağrı, sekiz vektör, toplam 518 ölçülen girdi tokenı ve hesaplanan 5.180 nanoUSD. Embedding-IT alt model revizyonu açıklanmadı. İş politikası, alias, ön işleme sürümü ve boyut eşliği kullanıldı. Tam GPU/SKY vektörlemesi ve kurum yayın kabulü açık. Adayların etkinleştirme kapısı kapalı. Kanıtlar %LOCALAPPDATA%/cortex/kanit/05-contextual-20261213 altında.
+
 ## Aşama 04B · ODI Smart Export ve lineage kabulü
 
 13.12.2026 · TLCSKY-11585 · Taban aff6205. Başlangıç ve son ölçüm aynı GPU 11g Smart Export dosyasına aittir. SHA-256 b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e. GPU 12c Smart Export SHA-256 a29eee08d76d248748a6b4736f620d43cbdf8eeafdbc4d7cf241d2a3a6eaf5c7. İki girdi de yerel ve onaylı. SKY ODI dosyası sağlanmadığından SKY ODI ayrı kapsam kaydında NOT_RUN.

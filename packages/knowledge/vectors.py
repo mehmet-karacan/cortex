@@ -11,6 +11,10 @@ from dataclasses import dataclass
 from packages.knowledge.catalog import ACL, oracle_key
 
 
+LEGACY_PREPROCESSING = "proof-title-body-utf8-v1"
+CONTEXT_PREPROCESSING = "evidence-context-title-body-utf8-v1"
+
+
 @dataclass(frozen=True)
 class EmbeddingProfile:
     fingerprint: str
@@ -116,6 +120,9 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         return fallback("HYBRID_NO_VISIBLE_VECTORS")
     depth = 331
     lexical = catalog.search_candidates(query, kinds, components, depth)
+    contextual = profile.preprocessing == CONTEXT_PREPROCESSING
+    if contextual and not lexical:
+        lexical = catalog.search_candidates(query, kinds, components, depth, relaxed=True)
     semantic = nsmallest(depth, similarity, key=lambda key: (-similarity[key], key))
     scores = dict.fromkeys(semantic, 0.0)
     literal = oracle_key(query)
@@ -129,5 +136,9 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         scores[key] = 1 / (60 + rank)
     for rank, key in enumerate(semantic, start=1):
         scores[key] += 1 / (60 + rank)
+    if contextual and not exact:
+        for rank, row in enumerate(catalog.related_candidates(query, kinds, components), start=1):
+            key = row["id"]
+            scores[key] = scores.get(key, 0.0) + 1 / (60 + rank)
     combined = sorted(scores, key=lambda key: (key not in exact, -scores[key], key))
     return [catalog.entity(key) for key in combined[offset:offset+limit]], len(combined) > offset+limit

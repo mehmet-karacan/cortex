@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from packages.contracts import parse_json
-from packages.knowledge.vectors import EmbeddingProfile, decode_embedding, hybrid_search
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING, EmbeddingProfile, decode_embedding, hybrid_search
 
 
 class RejectRedirects(HTTPRedirectHandler):
@@ -39,12 +39,11 @@ def configured_hybrid():
     fingerprint = os.environ["CORTEX_RUNTIME_EMBEDDING_FINGERPRINT"]
     if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
         raise ValueError("EMBEDDING_PROFILE_INVALID")
-    profile = EmbeddingProfile(fingerprint, 1024, "proof-title-body-utf8-v1", "gateway", 1024)
     context = ssl.create_default_context(cafile=os.getenv("CORTEX_RUNTIME_EMBEDDING_CA_FILE"))
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), RejectRedirects())
 
     def encode(query):
-        if not 1 <= len(query.encode()) <= profile.max_tokens:
+        if not 1 <= len(query.encode()) <= 1024:
             raise ValueError("EMBEDDING_QUERY_LIMIT")
         request = Request(base.rstrip("/") + "/embeddings",
                           data=json.dumps({"model": "Embedding-IT", "input": [query]}, ensure_ascii=False).encode(),
@@ -64,11 +63,14 @@ def configured_hybrid():
             rows = parse_json(data)["data"]
             if len(rows) != 1 or rows[0]["index"] != 0:
                 raise ValueError
-            return profile.fingerprint, decode_embedding(rows[0]["embedding"], profile.dimensions)
+            return fingerprint, decode_embedding(rows[0]["embedding"], 1024)
         except (KeyError, TypeError, ValueError, RecursionError):
             raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
 
     def search(catalog, *options, on_fallback=None):
+        version = catalog.manifest["provenance"]["model_profile"]["embedding"]["preprocessing_version"]
+        version = version if version in {LEGACY_PREPROCESSING, CONTEXT_PREPROCESSING} else LEGACY_PREPROCESSING
+        profile = EmbeddingProfile(fingerprint, 1024, version, "gateway", 1024)
         return hybrid_search(catalog, profile, encode, *options, on_fallback=on_fallback)
 
     return search

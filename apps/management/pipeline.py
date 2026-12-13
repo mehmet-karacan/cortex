@@ -18,7 +18,7 @@ from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_prev
 from apps.management.local_sources import import_folder
 from apps.management import build_progress, instructions, oracle_sources, specialist_profiles
 from apps.management.model_catalog import job_configuration
-from apps.management.models import ModelFault, from_environment
+from apps.management.models import EMBEDDING, ModelFault, from_environment
 from apps.management.queue import _event, job_key
 from apps.management.registry import ACTIVE_SOURCE, SOURCE_KIND, SOURCE_NAME, now, source_scope, transaction, verify_project
 from apps.management.sbom import installed_sbom
@@ -31,6 +31,7 @@ from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json, read_manifest
 from packages.knowledge import file_digest, open_package
 from packages.knowledge.current import IDENTIFIER
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING
 
 
 ANALYSIS_ROLES = ("discovery", "analysis", "synthesis", "verification", "vectorize")
@@ -235,11 +236,16 @@ def new_policy(db):
     return replace(policy, specialist_profiles=[profile | {"alias": policy.specialist, "effort": None} for profile in active])
 
 
-def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes, structural_only=False):
+def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes, structural_only=False,
+                embedding_only=False):
+    if embedding_only and structural_only:
+        raise ValueError("BUILD_MODE_CONFLICT")
     with transaction(queue.path) as db:
         verify_project(db, project, project_codes)
         requested = None if source_ids is None else sorted(source_ids)
         request_fingerprint = identity(mode, requested, True) if structural_only else identity(mode, requested)
+        if embedding_only:
+            request_fingerprint = identity(mode, requested, "embedding_only")
         idempotency = identity("build-request", project, actor, request_key) if request_key else None
         if idempotency:
             prior = db.execute(
@@ -266,12 +272,18 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         sources = [dict(by_id[identifier]) for identifier in selected]
         for source in sources:
             if source["kind"] == oracle_sources.KIND:
+                if embedding_only:
+                    raise ValueError("BUILD_MODE_CONFLICT")
                 current = db.execute("SELECT * FROM source_config WHERE project_id=? AND id=?",
                                      (project, source["id"])).fetchone()
                 profile = oracle_sources.profile_for_source(db, current)
                 source["oracle_profile_version"] = profile["resource_version"]
                 structural_only = True
         policy = None if structural_only else new_policy(db)
+        if embedding_only and policy is None:
+            raise ModelFault("BUILD_MODEL_POLICY_REQUIRED")
+        if policy and policy.embedding_alias != EMBEDDING:
+            raise ModelFault("BUILD_EMBEDDING_PROFILE_UNSUPPORTED")
         if policy:
             policy = replace(policy, instruction_versions=instructions.freeze(db, project))
         settings = policy.as_settings() if policy else None
@@ -282,6 +294,9 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
             selection["structural_only"] = True
         if policy_fingerprint is not None:
             selection["model_policy"] = policy_fingerprint
+            selection["embedding_preprocessing"] = CONTEXT_PREPROCESSING
+        if embedding_only:
+            selection["embedding_only"] = True
         fingerprint = identity(project, selection, request_key)
         if idempotency:
             selection["request_fingerprint"] = request_fingerprint
@@ -754,22 +769,28 @@ def worker_build(queue, root, lease, cancelled):
                               (lease.job,)).fetchone():
                     raise ModelFault("BUILD_MODEL_POLICY_CHANGED")
         with gateway as client:
+            preprocessing = saved_selection.get("embedding_preprocessing", LEGACY_PREPROCESSING) if config_record else LEGACY_PREPROCESSING
             models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
-                                 _save_object, reuse_cache=reuse_cache, instructions=pinned) if policy else None
+                                 _save_object, reuse_cache=reuse_cache, instructions=pinned,
+                                 preprocessing=preprocessing) if policy else None
             expected = set(plan["expected"]) | {source.key for source in sources}
             snapshot = state["source_snapshot_id"]
             if models and continuation:
                 origin = parse_json(continuation["checkpoint_json"] or "null") or prior
                 _load_legacy_vectors(models, root, origin, project, snapshot)
-            engine = AnalysisEngine(models, expected, sources) if models else None
+            embedding_only = config_record and saved_selection.get("embedding_only")
+            engine = AnalysisEngine(models, expected, sources) if models and not embedding_only else None
 
             def enrich(database):
                 if engine is None:
                     for phase in ("discovery", "analysis", "synthesis", "verification"):
                         build_progress.transition(queue, lease, phase, "SKIPPED")
-                    return structural_plan(database, queue, lease, snapshot, expected, sources,
-                                           root / "analysis-plans", _save_object)
-                result = engine.enrich(database)
+                    result = structural_plan(database, queue, lease, snapshot, expected, sources,
+                                             root / "analysis-plans", _save_object)
+                else:
+                    result = engine.enrich(database)
+                if models is None:
+                    return result
                 visibility = database.execute("SELECT DISTINCT p.required_scopes_json FROM chunk c "
                                               "JOIN visibility_policy p ON p.id=c.visibility_scope")
                 if any(not set(parse_json(value)).issubset(MODEL_SCOPES) for value, in visibility):

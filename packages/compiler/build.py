@@ -15,12 +15,14 @@ from packages.compiler import adapters, oracle, odi, source_code
 from packages.compiler.embedding import EmbeddingDeferred, index_vectors
 from packages.compiler.ingest import MANIFEST_NAMES, SIGNATURE, digest, inventory_hash, relative_path
 from packages.compiler.model import Analysis, canonical, identity
+from packages.compiler.retrieval_context import contextualize, validate_context
 from packages.contracts import manifest_validator
 from packages.contracts.sqlite_schema import create_database
 from packages.knowledge import file_digest
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING
 
 
-COMPILER = "cortex-structural-v10"
+COMPILER = "cortex-structural-v11"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -375,6 +377,8 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         for scope, value in database.execute("SELECT id,required_scopes_json FROM visibility_policy ORDER BY id")
     ]
     on_stage("index")
+    if embedding is None or embedding[0].preprocessing == CONTEXT_PREPROCESSING:
+        contextualize(database)
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
     vectors = None
     if embedding is None:
@@ -391,11 +395,17 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
             database.execute("ROLLBACK TO vector_index")
             limits.append("EMBEDDING_BUDGET_DEFERRED")
         database.execute("RELEASE vector_index")
-        on_phase("vectorize", "SUCCEEDED" if vectors else "PARTIAL")
+        incomplete_vectors = vectors and database.execute(
+            "SELECT 1 FROM chunk c WHERE NOT EXISTS (SELECT 1 FROM chunk_vector v WHERE v.chunk_id=c.id) LIMIT 1"
+        ).fetchone() is not None
+        if incomplete_vectors:
+            limits.append("EMBEDDING_INDEX_PARTIAL")
+        on_phase("vectorize", "SUCCEEDED" if vectors and not incomplete_vectors else "PARTIAL")
     on_phase("package", "RUNNING")
     on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)
+    validate_context(database)
     return {
         "format_version": "1.0.0", "package_id": package, "project_id": project, "built_at": built_at,
         "source_snapshot": {"snapshot_id": snapshot, "production_status": "unverified", "items": items},

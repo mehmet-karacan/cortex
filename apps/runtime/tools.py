@@ -162,7 +162,8 @@ class Tools:
                 if cursor_mode == "hybrid":
                     raise ToolFault("DEPENDENCY_UNAVAILABLE")
                 try:
-                    rows, result["truncated"] = catalog.search(*options)
+                    search = catalog.search if requested == "lexical" else catalog.contextual_search
+                    rows, result["truncated"] = search(*options)
                 except ValueError:
                     raise ToolFault("RESOURCE_LIMIT") from None
                 if requested == "hybrid" or requested == "auto" and self.hybrid and cursor_mode is None:

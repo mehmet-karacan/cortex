@@ -86,7 +86,7 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                 return overview | dict(items=records, next_cursor=None, available=True)
             components = [component] if component else None
             if query:
-                rows, partial = catalog.search(query, kinds, components, limit=30, offset=offset)
+                rows, partial = catalog.contextual_search(query, kinds, components, limit=30, offset=offset)
             else:
                 page = catalog.browse(components, kinds, limit=offset + 31)[offset:]
                 rows, partial = page[:30], len(page) > 30

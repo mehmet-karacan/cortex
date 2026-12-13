@@ -648,7 +648,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(422, "INPUT_INVALID")
         try:
             key = queue_build(queue, body["project_id"], body.get("source_ids"), body["build_mode"], request_key,
-                              actor=user.subject, project_codes=user.projects, structural_only=body.get("structural_only", False))
+                              actor=user.subject, project_codes=user.projects, structural_only=body.get("structural_only", False),
+                              embedding_only=body.get("embedding_only", False))
         except ModelFault as error:
             raise HTTPException(422, str(error)) from None
         except ValueError as error:

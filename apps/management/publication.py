@@ -10,15 +10,18 @@ from uuid import uuid4
 from apps.management.registry import now, require_complete_sources, transaction, verify_project
 from packages.compiler.build import validate_content
 from packages.compiler.model import canonical
+from packages.compiler.retrieval_context import validate_context
 from packages.contracts import ROOT, manifest_validator
 from packages.knowledge import file_digest, open_package
 from packages.knowledge.current import (
     IDENTIFIER, candidate_digest, read_bounded, read_pointer, signed_json, verify_receipt,
 )
-from packages.knowledge.vectors import unpack_vector
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING, unpack_vector
 
 
-PACKAGE_ENRICHMENT_BLOCKERS = frozenset({"ANALYSIS_INCOMPLETE", "EMBEDDING_BUDGET_DEFERRED", "EMBEDDING_SCOPE_REJECTED"})
+PACKAGE_ENRICHMENT_BLOCKERS = frozenset({
+    "ANALYSIS_INCOMPLETE", "EMBEDDING_BUDGET_DEFERRED", "EMBEDDING_SCOPE_REJECTED", "EMBEDDING_INDEX_PARTIAL",
+})
 
 
 def require_publishable_coverage(manifest):
@@ -45,8 +48,14 @@ def _verify_vectors(db, manifest):
         raise ValueError("EMBEDDING_MANIFEST_MISMATCH")
     chunks = db.execute("SELECT count(*) FROM chunk").fetchone()[0]
     vectors = db.execute("SELECT count(*) FROM chunk_vector").fetchone()[0]
-    if chunks != vectors:
+    partial = "EMBEDDING_INDEX_PARTIAL" in manifest["coverage"]["known_limitations"]
+    if chunks != vectors and not (partial and 0 < vectors < chunks and profile["preprocessing_version"] == CONTEXT_PREPROCESSING):
         raise ValueError("EMBEDDING_COVERAGE_MISMATCH")
+    if partial and db.execute(
+        "SELECT 1 FROM chunk c WHERE c.verification_status='VERIFIED' "
+        "AND NOT EXISTS(SELECT 1 FROM chunk_vector v WHERE v.chunk_id=c.id) LIMIT 1"
+    ).fetchone():
+        raise ValueError("EMBEDDING_VERIFIED_COVERAGE_MISMATCH")
     for dimensions, blob in db.execute("SELECT dimensions,vector FROM chunk_vector"):
         if dimensions != profile["dimensions"]:
             raise ValueError("EMBEDDING_DIMENSION_MISMATCH")
@@ -69,9 +78,15 @@ def validate_candidate(candidate: Path, project, expected_hash, *, verify_index=
     manifest, db = open_package(candidate, project)
     with closing(db), closing(sqlite3.connect(":memory:")) as expected:
         expected.executescript((ROOT / "knowledge.sql").read_text(encoding="utf-8"))
-        if _schema(db) != _schema(expected):
+        current, required = _schema(db), _schema(expected)
+        context = any(row[0] == "table" and row[1] == "chunk_context" for row in current)
+        if not context and manifest["provenance"]["compiler_version"] != "cortex-structural-v11":
+            required = [row for row in required if row[2] != "chunk_context"]
+        if current != required:
             raise ValueError("RELEASE_SCHEMA_REJECTED")
         validate_content(db)
+        if context:
+            validate_context(db)
         _verify_vectors(db, manifest)
     if verify_index:
         with TemporaryDirectory(dir=candidate.parent, prefix=".check-") as temporary:
