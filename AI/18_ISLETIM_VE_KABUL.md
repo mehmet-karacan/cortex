@@ -180,6 +180,10 @@ v11 SKY incelemesinde bir sentez iddiası kanıttaki hesap işlemini çıkarmı�
 
 Üç vakalık canlı v12 SKY taraması Cortex arayüzünden başlatıldı ve aday paketle tamamlandı. SKY-03'ün hesap ifadesi ve SKY-05'in SQL koşulu bağımsız doğrulamayı geçti. SKY-JAVA-01 için hedeflenen karşılaştırma kaynakla eşleşti. İlk kabul kontrolünde aynı yöntemdeki olumsuzlanmış çağrının ayrı Java dalına ait olduğu otomatik doğrulanamadı. O kontrolün sonucu 2/3'tür. Bir keşif, 11 ilk uzman, 5 kesin ifade takibi, 36 sentez, 62 bağımsız doğrulama ve 10 embedding çağrısı ölçüldü. 125 çağrı ile 0,351746995 USD ölçüldü. Sonucu belirsiz çağrı ve `429` görülmedi. Ayrı runtime, aday pakette 35 iş kuralı ve 6 analiz ilişkisini beş salt okunur MCP aracıyla doğruladı.
 
+Ek Java incelemesi, kaynaktaki ayrı dalı olumsuzlanmış yöntem çağrısı ve fırlatılan istisnayla mekanik olarak eşleştirdi. Yerel tanı üç doğru örneği kabul etti ve 17 hatalı biçimi reddetti. Bu inceleme ilk kabul kontrolünün sınırlamasını kaydeder. Sabit kabul kontrolü ve ilk 2/3 sonucu korundu.
+
+Canlı GPU ekranında tarama akışı güncellenirken geçmiş tablosunun eski aşamada kaldığı görüldü. Geçmiş tablosu, izlenen işin anlık durumunu, aşamasını ve birim sayılarını aynı olay akışından alır. Canlı GPU ekranında hem akış hem tablo **Bağımsız Doğrulama · Çalışıyor** gösterdi. Kontrollü Edge senaryosu ayrıca komşu işin değişmediğini doğruladı.
+
 v8 tam kapsam için yeniden rezervasyon tahmini, mevcut embedding taşımasında geçidin canlı küçük denemeyle desteklediği Base64 yanıt biçimini kullandı. GPU için 14.769 istek ve 117,424295600 USD, mevcut SKY için 14.224 istek ve 112,987572920 USD öngörüldü. İkişer tekrar için ayrılan payla toplam 86.979 istek ve 691,235605560 USD muhafazakâr üst tahmin oluştu. Kullanıcı süre nedeniyle toplam 28.993 başlangıç isteği öngörülen bu tam koşumu kapsamdan çıkardı. K03 `NOT_RUN` olarak kaydedildi. Dondurulmuş 29 vakanın canlı kalite kabulü sürüyor.
 
 ### Dondurulmuş 29 vaka matrisi

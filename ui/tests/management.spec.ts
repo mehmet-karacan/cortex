@@ -99,6 +99,31 @@ test('320 pikselde sayfa taşmaz, koyu tema ve filtre çalışır', async ({ pag
   await expect(page.getByRole('dialog').getByLabel('Kaynak Türü')).toBeVisible()
 })
 
+test('canlı tarama ilerlemesi geçmiş tablosunda yalnız ilgili işe yansır', async ({ page }) => {
+  const job = { id: 'live-test', last_event_id: 2, status: 'QUEUED', stage: 'snapshot',
+    completed_units: 0, total_units: null, created_at: '2026-01-01T08:00:00Z' }
+  await page.route('**/api/v1/jobs?*', route => route.fulfill({ json: {
+    items: [job, { ...job, id: 'waiting-test' }], next_cursor: null,
+  } }))
+  await page.route('**/api/v1/jobs/live-test?*', route => route.fulfill({ json: {
+    ...job, project_id: new URL(route.request().url()).searchParams.get('project_id'),
+  } }))
+  const event = { id: 3, event_type: 'progress', stage: 'verification', status: 'RUNNING',
+    completed_units: 7, total_units: 9, emitted_at: '2026-01-01T08:00:01Z', message: 'Doğrulama başladı.' }
+  await page.route('**/api/v1/jobs/live-test/events', route => route.fulfill({ contentType: 'text/event-stream',
+    body: `id: 3\nevent: progress\ndata: ${JSON.stringify(event)}\n\n` }))
+
+  await page.goto('/#jobs?job=live-test')
+  await expect(page.getByRole('region', { name: 'Tarama Akışı' }).getByRole('status')).toContainText('Bağımsız Doğrulama')
+  const history = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Tamamlanan Birim' }) })
+  const running = history.getByRole('row').filter({ hasText: 'Bağımsız Doğrulama' })
+  await expect(running.getByRole('cell', { name: 'Çalışıyor' })).toBeVisible()
+  await expect(running.getByRole('cell', { name: '7', exact: true })).toBeVisible()
+  await expect(running.getByRole('cell', { name: '9', exact: true })).toBeVisible()
+  await expect(history.getByRole('row').filter({ hasText: 'Kaynak Hazırlığı' })
+    .getByRole('cell', { name: 'Sırada' })).toHaveCount(1)
+})
+
 test('dosya, anahtar ve bileşen sorulmadan adıyla eklenir', async ({ page }) => {
   await page.goto('/#sources')
   await page.getByRole('button', { name: 'Kaynak Ekle' }).click()

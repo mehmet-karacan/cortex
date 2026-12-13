@@ -15,6 +15,7 @@
 - Cortex arayüzünden başlatılan iki vakalık canlı v11 SKY koşumu, iki gerçek vakayı da dondurulmuş kanıt ve bağımsız kontrolle geçti.
 - v12 ile yönetimde 156 test geçti, 5 test atlandı. Karşılaştırma yönü, koşul operandı, hesap işlemi, argümanı ve `DISTINCT` için kaynak eşliği doğrulandı. Üç açık SKY vakasının kontrollü denemesinde kesin kaynak ifadesi kabul edildi. Dört eksik varyant reddedildi.
 - Cortex arayüzündeki üç vakalık canlı v12 SKY taramasında iki SQL vakası geçti. Java karşılaştırması kaynakla eşleşti ve ilk kontrol ek dalı otomatik doğrulayamadı. Aday paketin 35 iş kuralı ve 6 analiz ilişkisi ayrı runtime ortamında beş salt okunur MCP aracıyla doğrulandı.
+- UI derlemesi ve 10 Edge yönetim senaryosu geçti. Yeni senaryoda işe ait olay aşaması, durum ve birim sayıları yalnız ilgili geçmiş satırına yansıdı. Gerçek GPU ekranında geçmiş satırı ve canlı akış aynı aşamayı gösterdi.
 
 ## Aşama 02B koşumları — 12.12.2026
 

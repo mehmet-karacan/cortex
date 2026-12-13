@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, queryPath, type Listing } from './api'
 import { audit, DataGrid, formatDateTime, type Row } from './grid'
-import { JobProgress } from './job-progress'
+import { JobProgress, type JobProgressUpdate } from './job-progress'
 import { JobAnalysis } from './job-analysis'
 import { Overview } from './overview'
 import { KnowledgeGraph, proofLocation, type KnowledgeRelation, type KnowledgeNode } from './knowledge-graph'
@@ -173,6 +173,7 @@ function Screen({ page, project, navigate, component, kind, jobId }: { page: Pag
   const [reload, setReload] = useState(0)
   const [selectedJobId, setSelectedJobId] = useState('')
   const [trackedJob, setTrackedJob] = useState<Row>()
+  const [jobProgress, setJobProgress] = useState<JobProgressUpdate>()
   const [dialog, setDialog] = useState(false)
   const [publish, setPublish] = useState<Row>()
   const [actionError, setActionError] = useState('')
@@ -224,9 +225,18 @@ function Screen({ page, project, navigate, component, kind, jobId }: { page: Pag
     })
   const list = useList(path, reload)
   const buildMetrics = useList(page === 'jobs' ? queryPath('/build-metrics', { project_id: project }) : undefined, reload)
-  const rows = list.data?.items.map(row => page === 'packages' ? {
-    ...row, source_scope_label: row.source_scope === 'full' ? 'Tam Proje' : row.source_scope === 'partial' ? 'Kısmi Tarama' : null,
-  } as Row : row).filter(row => page === 'catalog' || !query || titles[page].some(
+  const rows = list.data?.items.map(row => {
+    if (page === 'packages') return {
+      ...row, source_scope_label: row.source_scope === 'full' ? 'Tam Proje' : row.source_scope === 'partial' ? 'Kısmi Tarama' : null,
+    } as Row
+    if (page === 'jobs' && jobProgress && row.id === jobProgress.jobId &&
+      jobProgress.eventId > Number(row.last_event_id ?? 0)) return {
+        ...row, stage: jobProgress.stage ?? row.stage, status: jobProgress.status ?? row.status,
+        completed_units: jobProgress.completed_units ?? row.completed_units,
+        total_units: jobProgress.total_units === undefined ? row.total_units : jobProgress.total_units,
+      }
+    return row
+  }).filter(row => page === 'catalog' || !query || titles[page].some(
     field => String(row[field] ?? '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
   )) ?? []
   const reset = useCallback(() => setReload(value => value + 1), [])
@@ -323,7 +333,7 @@ function Screen({ page, project, navigate, component, kind, jobId }: { page: Pag
           <li key={index}><Semantic field="source_name" label={String(name)} /></li>)}</ul>
       </section>}
     {activeJob && (page !== 'usage' || activeJob.id === selectedJob) &&
-      <JobProgress key={`${activeJob.id}:${activeJob.last_event_id}`} job={activeJob} onSettled={reset} />}
+      <JobProgress key={`${activeJob.id}:${activeJob.last_event_id}`} job={activeJob} onSettled={reset} onUpdate={setJobProgress} />}
     {analysisJob && <JobAnalysis key={analysisJob} project={project} job={analysisJob} usageOnly={page === 'usage'} reload={reload} />}
     {page === 'jobs' && buildMetrics.data && <div className="overview-layout">
       <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Derleme Süreleri" />
