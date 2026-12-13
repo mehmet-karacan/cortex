@@ -22,6 +22,12 @@ Kurum LiteLLM geçidinde `refresh` ve iki `probe` çağrısından oluşan dar se
 
 Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. Kurum Bitbucket bağlantısının gerçek denemesi MISSING_CREDENTIAL nedeniyle BLOCKED. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
 
+### İşletim durumu
+
+b793c22 ürün revizyonu Cortex origin/main dalında. Kaynak güncelliği ve model/ajan konfigürasyonu için yönetim migration kayıtları 1–3 kullanılır. Yönetim başlangıcı kaynak gözlemi, model kataloğu ve talimat revizyonu tablolarını ekler. Önceki yönetim işi, kaynak, paket ve model kullanım kayıtları korunur. Runtime SQLite şema sürümü ve beş araç sözleşmesi korunur.
+
+UI01, UI02, UI03 ve UI06 belirtilen koşullarda PASS. UI05 gerçek yerel GPU/SKY ve dar GPU kesitinde PASS. UI04 gerçek Bitbucket kimlik bilgisi ve erişilebilir kurum ODI export'u bulunmadığı için açık. Kaynak profili, repo/dal ve revizyon zamanlayıcısı test kaynaklarında doğrulandı. Altı küçük gerçek LiteLLM isteği dışında kurum model taraması yapılmadı. [Aşama 03 kabul matrisi ve komutları](16_DOGRULAMA_SONUCLARI.md#aşama-03-kabul-matrisi)
+
 ## Sonuç
 
 T01–T16 için yerel çalışma ve doğrulama tamamlandı. Yönetim uygulaması ile MCP ayrı Python ortamlarında çalıştı. Uçtan uca pilot, yetkili DDL yüklemesi, asenkron snapshot, worker, paket onayı, sentetik imzalı makbuzla yerel etkinleştirme ve beş MCP aracından kanıt okumayı doğruladı. Pilot geçici bir dizinde çalıştı. Kurum erişimi ve uzman kalite ölçümü açık kapılar olarak kaydedildi.

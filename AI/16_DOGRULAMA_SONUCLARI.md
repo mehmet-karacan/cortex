@@ -20,6 +20,31 @@ Kurum LiteLLM geçidinde `refresh` ve iki `probe` çağrısından oluşan dar se
 
 Ayrı Bitbucket profilleri test geçidinde iki proje ve iki yazmaya özel kimlik bilgisiyle doğrulandı. Yetkili depo listesinde iki sayfa, varsayılan dal, commit sabitleme, farklı proje ve izinli olmayan sunucu reddi geçti. Kimlik bilgisi API yanıtına veya yönetim SQLite dosyasına yazılmadı. Kurum Bitbucket bağlantısının gerçek denemesi MISSING_CREDENTIAL nedeniyle BLOCKED. DDL, ODI export ve belge akışları yerel kaynaklarla doğrulanabilir. [Bitbucket Data Center depo API'si](https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-repository/)
 
+### Aşama 03 kabul matrisi
+
+Ürün revizyonu b793c22. Yönetim ve runtime ayrı Python ortamlarında çalıştı. Paket, anahtar, iç kaynak ve ekran görüntüsü Git'e eklenmedi. Tüm gerçek UI kontrolleri Edge'de çalıştı.
+
+| Kapı | Sonuç | Kanıt |
+|---|---|---|
+| UI01 | PASS | Sabit Edge senaryosu üç bağımsız süreçte geçti. Beş ekran açık/koyu 1440, 1920 ve 320 px boyutlarında taşma ve ham kimlik kontrolünden geçti. Proje seçici klavye ile açılıp kapandı. Yetkisiz proje aksiyonu ve API çağrısı reddedildi. Son sürüm için 36 sentetik ekran görüntüsü, b3e1cc9 başlangıcı için iki ekran görüntüsü yerel kanıt klasöründe. |
+| UI02 | PASS | Kurum geçidi Edge'den model listesini verdi. Yönetim anahtarı yazmaya özel kaldı. Üç ardışık gerçek küçük denemede metin ve 1024 boyutlu embedding geçti. Dinamik alias, efor, kayıp/engelli model ve bilinmeyen fiyat, sentetik taşıma ile normal worker isteği üzerinden sınandı. Testte geçmiş işin politikası korundu, yeni iş yapay bütçe olmadan çalıştı. |
+| UI03 | PASS | Yetkili proje talimatı oluşturma, geçmiş metni inceleme ve yeni sürüm olarak geri yükleme Edge'de geçti. Worker kuyrukta sabitlenen sürümü kullandı. Yabancı kanıt ve uygunsuz onay reddedildi. Kontrollü sentetik talimat denemesi bir çağrı üretti. |
+| UI04 | BLOCKED | Kaynak türleri, ODI 11g/12c test girdileri, DDL/Belge yükleme, profil ve proje izolasyonu, depoda sayfalama, salt okunur dal ve commit sabitleme yerel/test geçidinde geçti. 10/15/30/60 dk seçenekleri, tek yazan kontrol lease'i, yeniden başlatma ve değişiklikte sıfır analiz işi doğrulandı. Gerçek Bitbucket kimliği MISSING_CREDENTIAL. Bu oturumda ham kurum ODI export'u erişilebilir değildi. Canlı Oracle ve ODI repository kapsam dışı. |
+| UI05 | PASS · yerel | Normal UI → API → worker → SSE → aday paket → Bilgi Keşfi zinciri geçti. Canlı ve geçmiş durum aynı işe yansıdı. Kısmi paket önceki tam paketi korudu. GPU ve SKY gerçek yerel kaynak paketlerinde sayaçlar ve grafik kanıtı Edge'de API ile eşleşti. Tek dosyalık gerçek GPU kesiti ayrıca kısmi derlendi. Kurum ODI girdisinin yokluğu ayrı UI04 kaydında. |
+| UI06 | PASS | Yönetimde 160 test ve 68 alt kontrol geçti. Yönetim ortamında atlanan beş runtime testi ayrı runtime koşumunda geçti. Runtime toplamı 12 test. Yerel HTTP pilotu mevcut beş MCP aracını ayrı süreçte çağırdı. TypeScript/Vite, yerel migration, kapsam ve lease sınırları, iptal/tekrar, bilinmeyen sonuç, exact/FTS/graph ve embedding uyumu doğrulandı. |
+
+#### Tekrarlanabilir komutlar
+
+- Yönetim: `python -m pytest -q tests`. İzole runtime Python yolu `CORTEX_PILOT_RUNTIME_PYTHON` ile pilot çağrısına verildi.
+- Runtime: `python -m unittest tests.test_t01 tests.test_t10 -v`. Yönetim ve runtime ortamlarında `python -m pip check` geçti.
+- UI: `npm run build`, `npx playwright test management.spec.ts --workers=1` (12/12), `npx playwright test analysis.spec.ts --workers=1` (sentetik geçit, 1/1), `npx playwright test revision-acceptance.spec.ts --workers=1` (üç bağımsız PASS).
+- Gerçek yerel kaynak: `npx playwright test real-data.spec.ts --grep 'GPU ve SKY gerçek paket|gerçek yerel klasör' --workers=1` (2/2). Yapısal girdiler GPU DB da9b8ac, GPU uygulama d799938a, SKY DB 9891bd8, SKY backend 1ab7f23 ve SKY frontend 3b47d07. Kurum export'una erişilemedi. Bu çalışmada yerel GPU/SKY derlemeleri harici model çağrısı yapmadı.
+- Kurum LiteLLM: `npx playwright test real-data.spec.ts --grep 'güvenilir LiteLLM' --workers=1` (1/1, salt liste/metadata). Üç bağımsız geçici yönetim deposunda `model_catalog.refresh` ve model başına bir `model_catalog.probe` (Qwen3.8-27B-IT metin, Embedding-IT vektör). Toplam altı çıkarım isteği. Süre ve vektör boyutu kaydedildi. Bu ölçümde token ve tutar toplamı yakalanmadı. Kullanım ölçümünün normal iş davranışı test geçidinde doğrulandı.
+
+#### Açık durum
+
+Aşama 03, UI04 kurum girdileri nedeniyle BLOCKED. Kurum Bitbucket bağlantısı, yerel/sentetik başarıyla kapatılmadı. 11g ve 12c ile gerçek kurum ODI kaynağı aynı kanıt türü sayılmaz. Aşama 02C PAUSED_BY_USER. Bütün proje model taraması ve 29 vaka tekrar koşumu yapılmadı.
+
 ## Aşama 02C ilk doğrulama — 13.12.2026
 
 - Oracle, kaynak kodu ve önbellek regresyonlarında 33 test geçti. Dinamik SQL kanıtı ve Java import konumu gerçek proje planında görüldü. Önceki uygun nesne ve ilişki–kanıt çiftlerinin tamamı sabit kaynak karşılaştırmasında korundu.
