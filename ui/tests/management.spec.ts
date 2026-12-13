@@ -16,15 +16,15 @@ test('dört iş ekranı, sol menüde ayarlar ve ayrıntıda dört audit alanı',
   const meaning = ['created_by', 'created_at', 'updated_by', 'updated_at']
   await expect(page.getByRole('table')).toBeVisible()
   await expect(page.getByRole('radio')).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Proje Seç' })).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Proje Ekle' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Proje Seç' })).toHaveCount(1)
+  await expect(page.getByRole('menuitem', { name: 'Yeni Proje' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Oluşturulma Zamanı' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Görüntüle' }).click()
   for (const key of meaning) await expect(page.getByRole('dialog').locator('[data-meaning="' + key + '"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('combobox', { name: 'Proje Seç' }).click()
-  await page.getByRole('option', { name: 'SKY' }).click()
+  await page.getByRole('button', { name: 'Proje Seç' }).click()
+  await page.getByRole('menuitem', { name: 'SKY' }).click()
   await expect(page.getByText('Kayıt bulunamadı')).toBeVisible()
   await expect(page.getByText('ddl.sql', { exact: true })).toHaveCount(0)
 })
@@ -74,8 +74,8 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await expect(page.getByRole('region', { name: 'Doğrudan ilişkiler' })).toContainText('GPU.DEMO.ID')
   await expect(page.getByRole('dialog').getByText(/^ddl\.sql · Satır/).first()).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('combobox', { name: 'Proje Seç' }).click()
-  await page.getByRole('option', { name: 'SKY' }).click()
+  await page.getByRole('button', { name: 'Proje Seç' }).click()
+  await page.getByRole('menuitem', { name: 'SKY' }).click()
   await expect(page).toHaveURL(/#catalog$/)
   await expect(page.getByText('İncelenebilir bilgi paketi bulunamadı.')).toBeVisible()
   await expect(page.getByText('GPU.DEMO', { exact: true })).toHaveCount(0)
@@ -149,28 +149,46 @@ test('Ana İçeriğe Geç seçili ekranda odağı taşır', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Kaynaklar', exact: true })).toBeVisible()
 })
 
-test('yetkili proje ayarlardan eklenir ve tek proje seçicide açılır', async ({ page }) => {
+test('yetkili proje üst menüden eklenir ve tek proje seçicide açılır', async ({ page }) => {
   await page.goto('/#settings')
-  await page.getByRole('button', { name: 'Proje Ekle' }).click()
-  const form = page.getByRole('dialog', { name: 'Proje Ekle' })
+  await page.getByRole('button', { name: 'Proje Seç' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Yeni Proje' }).click()
+  const form = page.getByRole('dialog', { name: 'Yeni Proje' })
   await form.getByLabel('Proje Adı').fill('Deneme Projesi')
   await form.getByLabel('Yetkili Proje Kodu').fill('sandbox')
   await form.getByRole('button', { name: 'Kaydet' }).click()
   await expect(form).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Proje Seç' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Proje Seç' })).toHaveCount(1)
   await expect(page.getByText('Deneme Projesi', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Projeyi Düzenle' }).click()
-  const edit = page.getByRole('dialog', { name: 'Projeyi Düzenle' })
+  await page.getByRole('button', { name: 'Proje Seç' }).click()
+  await page.getByRole('menuitem', { name: 'Seçili Projeyi Düzenle' }).click()
+  const edit = page.getByRole('dialog', { name: 'Seçili Projeyi Düzenle' })
   await edit.getByLabel('Proje Adı').fill('Yeni Deneme Projesi')
   await edit.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByText('Yeni Deneme Projesi', { exact: true })).toBeVisible()
+})
+
+test('proje okuyucusu yönetim aksiyonlarını görmez ve API istekleri reddedilir', async ({ page, context }) => {
+  const headers = { Authorization: 'Bearer local-test-project-reader' }
+  await context.setExtraHTTPHeaders(headers)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Proje Seç' }).press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'GPU' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'SKY' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Yeni Proje' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Seçili Projeyi Düzenle' })).toHaveCount(0)
+  const project = (await (await page.request.get('/api/v1/projects', { headers })).json()).items[0]
+  const origin = new URL(page.url()).origin
+  const request = { headers: { ...headers, Origin: origin }, data: { code: 'gpu', display_name: 'Deneme' } }
+  expect((await page.request.post('/api/v1/projects', request)).status()).toBe(403)
+  expect((await page.request.put('/api/v1/projects/' + project.id, request)).status()).toBe(403)
 })
 
 test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişilebilir kalır', async ({ page }) => {
   test.setTimeout(90_000)
   const screens = ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']
   await page.goto('/')
-  for (const width of [320, 390, 768, 1280, 1920]) {
+  for (const width of [320, 390, 768, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     const menu = page.getByRole('navigation', { name: 'Yönetim Menüleri' })
     for (const screen of screens) {

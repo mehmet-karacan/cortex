@@ -1,5 +1,11 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 03 · Kurumsal UI ve konfigürasyon
+
+Aşama 02C kullanıcı kararıyla PAUSED_BY_USER durumunda. Gerçek 29 vaka için tek sürüm kalite kabulü açık. [Tarihsel koşumlar](#aşama-02c-gerçek-model-kalibrasyonu)
+
+Aşama 03 kabul ölçütleri [aktif görevde](AKTIF_GOREV.md#4-kabul-planı-başta-sabitlenir) donduruldu. UI01 kapsamında yetkili üst proje seçici sentetik Edge koşumunda doğrulandı. UI01 görsel kabulü ve UI02–UI06 için kapsamın tamamı henüz doğrulanmadı. [Kontrol komutları ve sonuçlar](16_DOGRULAMA_SONUCLARI.md#aşama-03--üst-proje-seçici)
+
 ## Sonuç
 
 T01–T16 için yerel çalışma ve doğrulama tamamlandı. Yönetim uygulaması ile MCP ayrı Python ortamlarında çalıştı. Uçtan uca pilot, yetkili DDL yüklemesi, asenkron snapshot, worker, paket onayı, sentetik imzalı makbuzla yerel etkinleştirme ve beş MCP aracından kanıt okumayı doğruladı. Pilot geçici bir dizinde çalıştı. Kurum erişimi ve uzman kalite ölçümü açık kapılar olarak kaydedildi.

@@ -45,7 +45,11 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .brand, .top-tools { display: flex; align-items: center; gap: 16px; }
 .brand img { width: 92px; background: #fff; padding: 5px 8px; height: auto; display: block; border-radius: 4px; }
 .brand b { border-left: 1px solid var(--line); padding-inline-start: 16px; letter-spacing: -.02em; }
-.top-tools .ant-select { width: min(14vw, 12rem); min-width: 7rem; }
+.project-picker { max-width: min(28vw, 15rem); }
+.project-picker > span:not(.ant-btn-icon) { overflow: hidden; text-overflow: ellipsis; }
+.ant-dropdown .ant-dropdown-menu { max-height: min(24rem, 65dvh); overflow-y: auto; }
+.ant-dropdown .ant-dropdown-menu-item { max-width: min(20rem, calc(100vw - 24px)); }
+.ant-dropdown .ant-dropdown-menu-item .semantic { overflow-wrap: anywhere; white-space: normal; }
 .rail {
   grid-area: nav; display: flex; flex-direction: column; gap: 5px; padding: 24px 13px;
   background: var(--paper); border-inline-end: 1px solid var(--line);
@@ -155,7 +159,6 @@ details.overview-panel[open] > summary { margin-bottom: 14px; }
   .brand, .top-tools { gap: 8px; }
   .brand b { padding-inline-start: 8px; }
   .brand img { width: 57px; padding: 4px; }
-  .top-tools .ant-select { min-width: 5rem; }
   .rail a { font-size: .82rem; }
   main { padding: 18px 12px; }
   .page-title { flex-direction: column; }

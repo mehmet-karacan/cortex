@@ -3047,6 +3047,10 @@
               "$ref": "#/components/schemas/Project"
             }
           },
+          "can_manage_projects": {
+            "type": "boolean",
+            "description": "Kullanıcının proje yönetim işlemlerini başlatma yetkisi. Proje kapsamı işlem sırasında ayrıca doğrulanır."
+          },
           "next_cursor": {
             "type": [
               "string",

@@ -41,7 +41,7 @@ Tamamlanma notunda değişen davranış, yapılan kontrol, sonuç ve kalan sın�
 
 ## Son Kararlar: Yerel Çalışma Ve Ortak Skill'ler
 
-Kullanıcı Cortex adını ve yerel geliştirmeyi onayladı. Cortex için uzak Bitbucket repository'si, Jira anahtarı ve commit zorunlu önkoşul değildir. Bütünleşik Ürün Revizyonu için kullanıcı, doğrulanan adımların Cortex origin/main hedefine commit ve normal push işlemlerini onayladı. Mevcut kullanıcı dosyalarını koru. Merge ve PROD yayını kapsam dışıdır. Uzak repo veya Jira anahtarı uydurma. Ortak Git standardındaki hedefe özgü açık onay ancak söz konusu Git işlemi yapılacaksa alınır; geliştirme bu onayı beklemez.
+Kullanıcı Cortex adını ve yerel geliştirmeyi onayladı. Cortex için uzak Bitbucket repository'si, Jira anahtarı ve commit zorunlu önkoşul değildir. Aşama 03 Kurumsal UI ve Konfigürasyon Revizyonu için kullanıcı, doğrulanmış adımların Cortex origin/main hedefine commit ve normal push işlemlerini yeniden onay beklemeden yetkilendirdi. Mevcut kullanıcı dosyalarını koru. Merge ve PROD yayını kapsam dışıdır. Uzak repo veya Jira anahtarı uydurma. Ortak Git standardındaki hedefe özgü açık onay ancak söz konusu Git işlemi yapılacaksa alınır; geliştirme bu onayı beklemez.
 
 Güncel `gpu-ai-skills` içindeki `docs/COMMON_AGENT_INSTRUCTIONS.md`, `docs/GIT_STANDARDS.md`, `docs/DOCUMENT_WRITING_STANDARD.md` ve ilgili `innova-kurumsal-web` skill'i uygulanır. Kaynak konumu belirsizse `enterprise-work-context` kullanılır. Ortak skill repo'ya kopyalanmaz, ürün runtime bağımlılığı yapılmaz. Paylaşılan skill referansı: `fba6790f230`; kurulu güncel kaynağı çalışma ortamında doğrula. Ortak skill'i bu görevde değiştirme. Ürünün özel kararları için `AI/17_SON_KARARLAR.md` geçerlidir.
 

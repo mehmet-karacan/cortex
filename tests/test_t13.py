@@ -43,6 +43,8 @@ def fixture(path, root, *, assets=None):
             return Principal("sentetik-kullanıcı", SCOPES | {"settings:manage"}, frozenset({"gpu", "sky", "sandbox"}))
         if token == "local-test-aggregate-restricted":
             return Principal("sentetik-kullanıcı", SCOPES - {"catalog:source.read"}, frozenset({"gpu"}))
+        if token == "local-test-project-reader":
+            return Principal("sentetik-okuyucu", SCOPES - {"project:manage"}, frozenset({"gpu"}))
         if token == "local-test-job-only":
             return Principal("sentetik-kullanıcı", frozenset({"job:read"}), frozenset({"gpu"}))
         return None

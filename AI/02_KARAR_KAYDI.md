@@ -1,5 +1,11 @@
 # Karar Kaydı
 
+## Aşama 03 kurumsal UI ve konfigürasyon revizyonu
+
+Aşama 02C, kullanıcı kararıyla PAUSED_BY_USER durumunda. Tek sürümde 29 vaka kalite kabulü açık. v11 GPU taraması iptal edildi. v11 SKY koşumunda 10/13 olumlu ve 2/2 olumsuz vaka, v12 odak koşumunda iki SQL vakası geçti. Aşama 03 bu koşumları yeniden başlatmaz. Önceki kapsam, kararlar ve ara sonuçlar b3e1cc9 sürümündeki AI/AKTIF_GOREV.md ile [işletim kaydında](18_ISLETIM_VE_KABUL.md#aşama-02c-gerçek-model-kalibrasyonu) korunur.
+
+Aşama 03, beş ana ekranı ve yetkili proje seçicisini tek kabukta toplar. Proje düzenleme işlemlerinin erişilebilirliği sunucunun verdiği yetki bilgisine dayanır. Oluşturma ve düzenleme uçları proje kapsamını ayrıca doğrular. [Aktif görev ve kabul kapıları](AKTIF_GOREV.md)
+
 ## Aşama 02C kalibrasyon ve kanıt kapsamı
 
 13.12.2026 tarihli küçük canlı denemede DeepSeek ve Qwen yapılandırılmış JSON üretti. Geçit metadata'sı reasoning ayarını açıkça bildirmedi. İstemci bu parametreyi göndermedi. Yeni analiz sözleşmesi her rol için beklenen görünür metni ayrıca hesaplar ve reasoning için ayrılan payı aynı çıktı sınırının içinde tutar. Önceki ücretli işler kendi istem sürümüyle devam eder.

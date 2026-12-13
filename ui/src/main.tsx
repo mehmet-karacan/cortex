@@ -1,4 +1,5 @@
-import { Alert, App as AntApp, Button, ConfigProvider, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
+import { Alert, App as AntApp, Button, ConfigProvider, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
+import type { MenuProps } from 'antd'
 import trTR from 'antd/locale/tr_TR'
 import { ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Sun } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -102,7 +103,7 @@ function ProjectDialog({ record, close, saved }: { record?: Row; close: () => vo
     } catch (reason) { setError((reason as Error).message) }
     finally { setSaving(false) }
   }
-  return <Modal open title={record ? 'Projeyi Düzenle' : 'Proje Ekle'} onCancel={close} onOk={() => form.submit()}
+  return <Modal open title={record ? 'Seçili Projeyi Düzenle' : 'Yeni Proje'} onCancel={close} onOk={() => form.submit()}
     okText="Kaydet" cancelText="Vazgeç" confirmLoading={saving}>
     {error && <Alert type="error" title={error} role="alert" />}
     <Form form={form} layout="vertical" initialValues={record} onFinish={submit}>
@@ -412,6 +413,7 @@ function Cortex() {
   const [project, setProject] = useState('')
   const [projectVersion, setProjectVersion] = useState(0)
   const [projectDialog, setProjectDialog] = useState<'add' | 'edit'>()
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   const projects = useList('/projects', projectVersion)
   const projectRecord = project ? projects.data?.items.find(row => row.id === project) : projects.data?.items[0]
@@ -436,6 +438,30 @@ function Cortex() {
     setLocation({ page: next, component: selectedComponent, kind: selectedKind, jobId: selectedJob })
     window.location.hash = fragment + (params.size ? '?' + params.toString() : '')
   }
+  const canManageProjects = projects.data?.can_manage_projects === true
+  const projectItems: MenuProps['items'] = projects.data?.items.map(row => ({
+    key: 'project:' + String(row.id),
+    label: <Semantic field={row.id === availableProject ? 'selected_project' : 'project'} label={String(row.display_name)} />,
+  })) ?? []
+  if (canManageProjects) {
+    if (projectItems.length) projectItems.push({ type: 'divider' }, {
+      key: 'edit', label: <Semantic field="edit_project" />,
+    })
+    projectItems.push({ key: 'add', label: <Semantic field="add_project" /> })
+  }
+  const onProjectAction: MenuProps['onClick'] = ({ key }) => {
+    setProjectMenuOpen(false)
+    if (key === 'add' || key === 'edit') {
+      if (canManageProjects) setProjectDialog(key)
+      return
+    }
+    const next = key.slice('project:'.length)
+    if (next === availableProject) return
+    if (component || kind || jobId) navigate(page)
+    setProjectDialog(undefined)
+    setProject(next)
+  }
+
   return <ConfigProvider locale={trTR} theme={{
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: { colorPrimary: dark ? '#fa737e' : '#b91727', borderRadius: 8, fontFamily: '"Open Sans", Arial, sans-serif' },
@@ -446,10 +472,15 @@ function Cortex() {
         <div className="topbar">
           <div className="brand"><img src="/brand/innova-logo.svg" alt="İnnova" /><b>Cortex</b></div>
           <div className="top-tools">
-            <Select aria-label="Proje Seç" virtual={false} value={availableProject ? String(availableProject) : undefined}
-              onChange={value => { if (component || kind || jobId) navigate(page); setProject(value) }}
-              placeholder="Proje Seç" disabled={!projects.data?.items.length}
-              options={projects.data?.items.map(row => ({ label: String(row.display_name), value: String(row.id) }))} />
+            <Dropdown trigger={['click']} open={projectMenuOpen} onOpenChange={setProjectMenuOpen} menu={{
+              items: projectItems, onClick: onProjectAction, selectable: true,
+              selectedKeys: availableProject ? ['project:' + String(availableProject)] : [],
+            }} placement="bottomRight" disabled={!projectItems.length}>
+              <Button className="project-picker" aria-label="Proje Seç" aria-haspopup="menu"
+                aria-expanded={projectMenuOpen} icon={<ChevronDown size={16} />} iconPlacement="end">
+                <span>{projectRecord?.display_name ? String(projectRecord.display_name) : 'Proje Seç'}</span>
+              </Button>
+            </Dropdown>
             <Button icon={dark ? <Sun size={18}/> : <Moon size={18}/>}
               aria-label={dark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'} onClick={() => setDark(!dark)} />
           </div>
@@ -462,8 +493,7 @@ function Cortex() {
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
             page === 'settings' ? <>
               <header className="page-title"><h1><Semantic field="settings" /></h1></header>
-              <SettingsPage onAddProject={() => setProjectDialog('add')}
-                onEditProject={availableProject ? () => setProjectDialog('edit') : undefined} />
+              <SettingsPage key={String(availableProject ?? '')} />
             </> : availableProject ? (page === 'sources'
               ? <SourcesPage key={String(availableProject)} project={String(availableProject)}
                 openJob={row => navigate('jobs', '', '', String(row.id))} settings={() => navigate('settings')} />
@@ -471,9 +501,12 @@ function Cortex() {
                 project={String(availableProject)} navigate={navigate} component={component} kind={kind} jobId={jobId} />) :
               <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı."
                 action={<Button onClick={() => navigate('settings')}>Ayarlar</Button>} />}
-          {projectDialog && <ProjectDialog record={projectDialog === 'edit' ? projectRecord : undefined}
+          {canManageProjects && projectDialog && <ProjectDialog record={projectDialog === 'edit' ? projectRecord : undefined}
             close={() => setProjectDialog(undefined)} saved={row => {
-              setProjectDialog(undefined); setProject(String(row.id)); setProjectVersion(value => value + 1)
+              if (row.id !== availableProject && (component || kind || jobId)) navigate(page)
+              setProjectDialog(undefined)
+              setProject(String(row.id))
+              setProjectVersion(value => value + 1)
             }} />}
         </main>
       </div>

@@ -1,5 +1,9 @@
 # Ekran Tasarımı Ve Ortak Standartlar
 
+## Aşama 03 ekran sözleşmesi
+
+Ana menü sırası Genel Bakış, Kaynaklar, Derlemeler, Bilgi Keşfi ve Ayarlar. Model Kullanımı ve Bilgi Paketleri Derlemeler içinden açılır. Tek proje seçici üst çubuktadır. Proje oluşturma ve düzenleme aksiyonları sunucunun proje yönetim yetkisi verdiği kullanıcıya gösterilir. Seçim değiştiğinde proje kapsamındaki ekranlar ve derleme bağlantıları yeniden kurulur. Önceki ekran planı tarihsel tasarım kaydıdır.
+
 ## 1. Tasarımın Durumu
 
 Cortex yönetim arayüzü, proje kaynaklarını tanımlama, bilgi derleme işini izleme, model kullanımını inceleme ve doğrulanmış bilgi paketini onaylama işlerini aynı ekran düzeninde toplar. Bu belge uygulanacak tasarımı tanımlar. Yanındaki `ekran-taslagi.html`, ekranların bilgi sırasını ve etkileşimlerini gösteren bağımsız bir prototiptir. React uygulaması, üretim API’si, kalıcı iş yürütücüsü veya gerçek bilgi paketi olarak sunulmaz.

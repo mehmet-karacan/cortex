@@ -1,5 +1,5 @@
 import { Alert, App, Button, Form, Input, InputNumber, Select, Spin } from 'antd'
-import { FlaskConical, Pencil, Plus, Save } from 'lucide-react'
+import { FlaskConical, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { Semantic } from './semantic'
@@ -309,7 +309,7 @@ function BitbucketSettings({ config, writable, refresh }: { config: Bitbucket; w
   </section>
 }
 
-export function SettingsPage({ onAddProject, onEditProject }: { onAddProject: () => void; onEditProject?: () => void }) {
+export function SettingsPage() {
   const [settings, setSettings] = useState<Settings>()
   const [error, setError] = useState<string>()
   const load = useCallback(async () => {
@@ -331,12 +331,5 @@ export function SettingsPage({ onAddProject, onEditProject }: { onAddProject: ()
       <LiteSettings config={settings.litellm} writable={settings.local_write_available} refresh={load} />
       <BitbucketSettings config={settings.bitbucket} writable={settings.local_write_available} refresh={load} />
     </>}
-    <section className="cortex-settings-section cortex-settings-wide" aria-labelledby="settings-project">
-      <header><h2 id="settings-project"><Semantic field="project_settings" /></h2></header>
-      <div className="cortex-settings-actions">
-        <Button icon={<Plus size={16} />} onClick={onAddProject}>Proje Ekle</Button>
-        {onEditProject && <Button icon={<Pencil size={16} />} onClick={onEditProject}>Seçili Projeyi Düzenle</Button>}
-      </div>
-    </section>
   </div>
 }

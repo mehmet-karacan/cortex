@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Activity, ArrowDownUp, BadgeCheck, Box, CalendarPlus, Cable, CircleAlert, Clock3,
   Columns3, Database, Eye, FileText, FolderGit2, GitBranch, Hash, KeyRound, ListOrdered,
-  ListTree, Monitor, Search, Server, Settings2, Share2, Table2, Trash2, UserPlus, UserRoundPen, X, Zap,
+  ListTree, Monitor, Pencil, Plus, Search, Server, Settings2, Share2, Table2, Trash2, UserPlus, UserRoundPen, X, Zap,
 } from 'lucide-react'
 
 type Meaning = { label: string; Icon: LucideIcon; tone: string; align?: 'center' | 'right' }
@@ -16,6 +16,10 @@ export const fields: Record<string, Meaning> = {
   jobs: meaning('Derlemeler', ListTree, 'violet'), usage: meaning('Model Kullanımı', Activity, 'teal'),
   packages: meaning('Bilgi Paketleri', Box, 'violet'), catalog: meaning('Bilgi Keşfi', Search),
   settings: meaning('Ayarlar', Settings2, 'soft'),
+  project: meaning('Proje', Box, 'violet'),
+  selected_project: meaning('Seçili Proje', BadgeCheck, 'success'),
+  edit_project: meaning('Seçili Projeyi Düzenle', Pencil),
+  add_project: meaning('Yeni Proje', Plus, 'success'),
   id: meaning('Kimlik', Hash, 'info', 'center'), display_name: meaning('Ad', FileText, 'soft'),
   source_key: meaning('Kaynak', FolderGit2), component_id: meaning('Bileşen', Box, 'violet'),
   objects: meaning('Envanter Nesnesi', Box, 'violet'), batches: meaning('İş Paketi', Box, 'violet'),

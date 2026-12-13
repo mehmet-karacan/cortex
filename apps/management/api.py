@@ -201,7 +201,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         with read_db() as db:
             rows = db.execute("SELECT * FROM project WHERE code IN (SELECT value FROM json_each(?)) ORDER BY code",
                               (json.dumps(sorted(user.projects)),))
-            return {"items": [as_row(row) for row in rows], "next_cursor": None}
+            return {"items": [as_row(row) for row in rows], "next_cursor": None,
+                    "can_manage_projects": "project:manage" in user.scopes}
 
     @app.post("/api/v1/projects", status_code=201)
     async def add_project(request: Request):
