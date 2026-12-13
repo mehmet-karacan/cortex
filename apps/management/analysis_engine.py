@@ -771,6 +771,8 @@ class AnalysisEngine:
             self.review_window(records, reviewed, accumulate)
         self.counts.update(row["decision"].lower() for row in reviewed.values())
         self.counts["validated_reviews"] = len(reviewed)
+        self.counts["review_required"] = len(expected)
+        self.counts["pending_reviews"] = len(expected - reviewed.keys())
         nodes = {node["id"]: node for node in self.nodes}
         supports = {key for key, value in reviewed.items() if value["decision"] == "SUPPORTED"}
         project_ready = (all(not result["unresolved"] and all(claim["claim_id"] in supports for claim in result["claims"])

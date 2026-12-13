@@ -79,8 +79,8 @@ class Catalog:
         """
         name_match = """(e.id=:query OR e.lookup_key=:query OR e.display_name=:query OR
             (e.kind IN ('table','column','view','routine') AND e.lookup_key=:oracle))"""
-        exact = f"SELECT e.* {common} WHERE {scope} AND {name_match} ORDER BY e.id LIMIT :cap"
-        match = f"""SELECT e.*,bm25(chunk_fts) AS rank {common}
+        exact = f"SELECT e.*,s.component_id {common} WHERE {scope} AND {name_match} ORDER BY e.id LIMIT :cap"
+        match = f"""SELECT e.*,s.component_id,bm25(chunk_fts) AS rank {common}
             JOIN chunk c ON c.entity_id=e.id JOIN chunk_fts ON c.id=chunk_fts.rowid
             WHERE chunk_fts MATCH :terms AND c.visibility_scope IN {ACL}
             AND {scope} AND NOT COALESCE({name_match},0)
@@ -207,7 +207,9 @@ class Catalog:
     def inventory(self):
         sources = self._all(f"""
             SELECT s.source_key,s.kind,s.component_id,v.status,v.inspected_count,v.unresolved_count,
-                   sum(CASE WHEN f.parse_status IN ('PARSED','PARTIAL') THEN 1 ELSE 0 END) AS parsed_files
+                   sum(CASE WHEN f.parse_status IN ('PARSED','PARTIAL') THEN 1 ELSE 0 END) AS parsed_files,
+                   sum(CASE WHEN f.parse_status='PARSED' THEN 1 ELSE 0 END) AS fully_parsed_files,
+                   sum(CASE WHEN f.parse_status='PARTIAL' THEN 1 ELSE 0 END) AS partially_parsed_files
             FROM coverage v JOIN source_snapshot_item s ON v.source_snapshot_item_id=s.id
             LEFT JOIN source_file f ON f.source_snapshot_item_id=s.id AND f.visibility_scope IN {ACL}
             WHERE v.visibility_scope IN {ACL} AND v.capability='structural'
@@ -234,7 +236,8 @@ class Catalog:
             GROUP BY s.component_id,technology ORDER BY s.component_id,technology
         """)
         links = self._all(f"""
-            SELECT sf.component_id AS origin,st.component_id AS target,r.kind,r.verification_status,count(*) AS count
+            SELECT sf.component_id AS origin,st.component_id AS target,r.kind,r.verification_status,
+                   count(*) AS count,min(a.id) AS sample_entity
             FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
             JOIN source_file fa ON a.source_file_id=fa.id JOIN source_file fb ON b.source_file_id=fb.id
             JOIN source_snapshot_item sf ON fa.source_snapshot_item_id=sf.id
@@ -265,7 +268,7 @@ class Catalog:
 
     def browse(self, components=None, kinds=None, limit=30):
         return self._all(f"""
-            SELECT e.* FROM entity e JOIN source_file f ON f.id=e.source_file_id
+            SELECT e.*,s.component_id FROM entity e JOIN source_file f ON f.id=e.source_file_id
             JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
             WHERE e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
             AND (:components IS NULL OR s.component_id IN (SELECT value FROM json_each(:components)))

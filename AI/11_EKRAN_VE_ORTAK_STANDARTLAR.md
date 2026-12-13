@@ -4,6 +4,8 @@
 
 Ana menü sırası Genel Bakış, Kaynaklar, Derlemeler, Bilgi Keşfi ve Ayarlar. Model Kullanımı ve Bilgi Paketleri Derlemeler içinden açılır. Tek proje seçici üst çubuktadır. Proje oluşturma ve düzenleme aksiyonları sunucunun proje yönetim yetkisi verdiği kullanıcıya gösterilir. Seçim değiştiğinde proje kapsamındaki ekranlar ve derleme bağlantıları yeniden kurulur. Önceki ekran planı tarihsel tasarım kaydıdır.
 
+Genel Bakış, yetkili paket kapsamını dört kartla, proje ilişkilerini yönlü grafikle ve teknolojileri dosya birimli halka grafikle gösterir. Kaynakların güncellik gözlemleri paket tarihinden ayrı sunulur. Derlemelerde SSE, ekrandaki durum ve geçmiş kaydını aynı iş kimliğine bağlar. Son durum başarı kaydıyla kesinleşir. Olaylar ve geçmiş bütçe kayıtları açılır teşhis alanlarında kalır. Bilgi Keşfi arama sonuçlarını seçili nesnenin grafiği ve yetkili kanıtlarıyla yan yana gösterir. Açık ve koyu temada aynı semantic ikon, etiket ve durum rolleri kullanılır.
+
 ## 1. Tasarımın Durumu
 
 Cortex yönetim arayüzü, proje kaynaklarını tanımlama, bilgi derleme işini izleme, model kullanımını inceleme ve doğrulanmış bilgi paketini onaylama işlerini aynı ekran düzeninde toplar. Bu belge uygulanacak tasarımı tanımlar. Yanındaki `ekran-taslagi.html`, ekranların bilgi sırasını ve etkileşimlerini gösteren bağımsız bir prototiptir. React uygulaması, üretim API’si, kalıcı iş yürütücüsü veya gerçek bilgi paketi olarak sunulmaz.

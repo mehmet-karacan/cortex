@@ -216,9 +216,10 @@ function SourceDialog({ project, edit, close, changed }: {
         </Form.Item>}
       </> : folder ? <p className="muted">Kayıtlı yerel kaynak · {sourceLocation(edit ?? {})}</p> : <>
         <label className="upload"><Upload size={17} />Kaynak Dosyası
-          <input type="file" multiple={!edit} accept=".zip,.sql,.ddl,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf"
+          <input type="file" multiple={!edit} accept={kind === 'ddl_export' ? '.zip,.sql,.ddl' : kind === 'odi_export' ? '.xml,.zip' : '.zip,.sql,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf'}
             disabled={busy} onChange={event => setFiles(Array.from(event.target.files ?? []))} />
         </label>
+        {kind === 'odi_export' && <p className="muted">ODI 11g veya 12c Smart Export XML ya da ZIP dosyası seçin.</p>}
         {files.length > 0 && <ul className="source-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
         {edit && !files.length && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
       </>}

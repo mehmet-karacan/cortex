@@ -50,8 +50,8 @@ def _source_proof(row):
                 json_pointer=locator.get("json_pointer"), xml_class=locator.get("xml_class"), xml_field=locator.get("field"))
 
 
-def read_catalog(package, user, state, *, query=None, identifiers=None, component=None, kind=None, summary=False,
-                 entity=None, direction="both", depth=1):
+def read_catalog(package, user, state, *, query=None, identifiers=None, component=None, kinds=None, summary=False,
+                 entity=None, direction="both", depth=1, offset=0):
     with closing(package[1]):
         catalog = Catalog(*package, user.scopes)
         with catalog.time_limit():
@@ -62,18 +62,23 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                 return _relation_graph(catalog, entity, direction, depth, "catalog:source.read" in user.scopes)
             if identifiers is not None:
                 records = [_source_proof(row) for row in catalog.evidence(identifiers)]
+                return overview | dict(items=records, next_cursor=None, available=True)
+            components = [component] if component else None
+            if query:
+                rows, partial = catalog.search(query, kinds, components, limit=30, offset=offset)
             else:
-                kinds = [kind] if kind else None
-                components = [component] if component else None
-                rows = catalog.search(query, kinds, components, limit=30)[0] if query else catalog.browse(components, kinds)
-                records = []
-                for row in rows:
-                    summary, summary_proofs = catalog.candidate_summary(row["id"])
-                    evidence = [item[0] for item in catalog.entity_evidence(row["id"], 8)]
-                    records.append(dict(entity_id=row["id"], display_name=row["display_name"], kind=row["kind"],
-                                        qualified_name=row["qualified_name"], verification_status=row["verification_status"],
-                                        evidence_ids=list(dict.fromkeys([*evidence, *summary_proofs]))[:8], candidate_summary=summary))
-            return overview | dict(items=records, next_cursor=None, available=True)
+                page = catalog.browse(components, kinds, limit=offset + 31)[offset:]
+                rows, partial = page[:30], len(page) > 30
+            records = []
+            for row in rows:
+                summary, summary_proofs = catalog.candidate_summary(row["id"])
+                evidence = [item[0] for item in catalog.entity_evidence(row["id"], 8)] if "catalog:source.read" in user.scopes else []
+                proofs = list(dict.fromkeys([*evidence, *summary_proofs]))[:8] if "catalog:source.read" in user.scopes else []
+                records.append(dict(entity_id=row["id"], display_name=row["display_name"], kind=row["kind"],
+                                    component_id=row["component_id"], qualified_name=row["qualified_name"],
+                                    verification_status=row["verification_status"], evidence_ids=proofs, candidate_summary=summary))
+            return overview | dict(items=records, next_cursor=str(offset + 30) if partial and offset < 300 else None,
+                                   available=True, partial=partial)
 
 
 def package_difference(workspace, project, current, baseline, user):

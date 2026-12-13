@@ -256,6 +256,41 @@ class SourceWorkflowTests(TestCase):
         assert by_id[watched]["freshness"]["status"] == "NOT_BUILT"
         assert client.get("/api/v1/jobs", headers=headers, params={"project_id": gpu}).json()["items"] == []
 
+    def test_source_observation_lease_is_single_writer(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        from apps.management.source_checks import check_source
+
+        client, headers, root, database, gpu, _, source_root = self.app_state
+        folder = source_root / "lease-source"
+        folder.mkdir()
+        (folder / "table.sql").write_text("CREATE TABLE GPU.LEASE_FIXTURE(ID NUMBER);", encoding="utf-8")
+        body = {"project_id": gpu, "kind": "local_folder", "folder_path": str(folder),
+                "auto_build": False, "required_for_publish": True}
+        invalid = client.post("/api/v1/sources", json=body | {"check_minutes": 11}, headers=headers)
+        assert invalid.status_code == 422
+        response = client.post("/api/v1/sources", json=body | {"check_minutes": 60}, headers=headers)
+        assert response.status_code == 201 and response.json()["check_minutes"] == 60
+        source = response.json()["id"]
+        entered, release = Event(), Event()
+
+        def read(*_):
+            entered.set()
+            assert release.wait(8)
+            return "fixture-revision"
+
+        with patch("apps.management.pipeline.source_revision", side_effect=read) as observed, ThreadPoolExecutor() as pool:
+            first = pool.submit(check_source, database, root, gpu, source, {"gpu"})
+            try:
+                assert entered.wait(8)
+                assert check_source(database, root, gpu, source, {"gpu"}) == {"status": "CHECKING"}
+            finally:
+                release.set()
+            result = first.result(timeout=8)
+        assert result["status"] == "NOT_BUILT" and result["next_check_at"]
+        observed.assert_called_once()
+
     def test_project_connections_keep_credentials_separate_and_verify_remote_branch(self):
         from apps.management.bitbucket_profiles import client_for_profile
 

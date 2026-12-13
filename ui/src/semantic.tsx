@@ -122,6 +122,7 @@ export const statuses: Record<string, Meaning> = {
   NOT_BUILT: meaning('İlk Tarama Bekleniyor', Clock3, 'soft'),
   CHECKING: meaning('Kontrol Ediliyor', RefreshCw),
   UNAVAILABLE: meaning('Kontrol Başarısız', CircleAlert, 'danger'),
+  REPORTED: meaning('Aşama Bildirildi', Activity, 'soft'),
   LISTED: meaning('Listede', Activity),
   METADATA: meaning('Üst Veri Alındı', BadgeCheck, 'success'),
   NOT_SCANNED: meaning('Taranmadı', Clock3, 'soft'),

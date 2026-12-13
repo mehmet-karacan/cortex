@@ -1,4 +1,5 @@
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -16,7 +17,7 @@ from packages.contracts.sqlite_schema import create_database
 from tests.test_t13 import ORIGIN, analysis_fixture_reply, fixture, upload_source
 
 
-def test_catalog_assignment_drives_normal_worker_and_preserves_missing_cost():
+def exercise_catalog_assignment():
     managed = "provider/fixture-chat"
     blocked = "provider/GLM-5.3-Flash-IT"
     aliases = [managed, blocked, DEEPSEEK, QWEN, EMBEDDING]
@@ -93,3 +94,8 @@ def test_catalog_assignment_drives_normal_worker_and_preserves_missing_cost():
             assert len(calls) == len(completions)
             assert all(call["usage_status"] == "MEASURED" and call["cost_status"] == "UNKNOWN"
                        and call["cost_nano_usd"] is None for call in calls)
+
+
+class ModelCatalogTests(unittest.TestCase):
+    def test_catalog_assignment_drives_normal_worker_and_preserves_missing_cost(self):
+        exercise_catalog_assignment()

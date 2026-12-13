@@ -103,17 +103,37 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
     {!usageOnly && result.plan && <PlanSummary plan={result.plan} workers={result.active_workers} />}
     {!usageOnly && result.continuation.status !== 'NONE' &&
       <ContinuationSummary state={result.continuation} resume={resume} resuming={resuming} error={resumeError} />}
-    {!usageOnly && result.tasks.length > 0 && <section className="overview-panel" aria-label="Analiz Görevleri">
-      <h2>Analiz Görevleri</h2>
-      <ul className="job-source-list">{result.tasks.map(row => <li key={`${row.task_role}:${row.status}:${row.reason}`}>
-        {roleLabel(row.task_role)} · <Semantic field={row.status} status /> · {number.format(row.total)}
-        {row.reason && ` · ${reasons[row.reason] ?? row.reason}`}
-      </li>)}</ul>
-    </section>}
-    {result.usage?.budget && <LedgerSummary budget={result.usage.budget} />}
+    {!usageOnly && result.tasks.length > 0 && <RoleProgress tasks={result.tasks} workers={result.active_workers} />}
+    {result.usage?.budget && <details className="overview-panel">
+      <summary>Tarihsel Bütçe Kaydı</summary><LedgerSummary budget={result.usage.budget} />
+    </details>}
     {result.usage != null && result.usage.totals.attempts > 0 &&
       <UsageSummary totals={result.usage.totals} roles={result.usage.roles} showChart={usageOnly} />}
   </>
+}
+
+function RoleProgress({ tasks, workers }: { tasks: Analysis['tasks']; workers: number }) {
+  const totals = new Map<string, { planned: number; complete: number }>()
+  for (const task of tasks) {
+    const row = totals.get(task.task_role) ?? { planned: 0, complete: 0 }
+    row.planned += task.total
+    if (task.status === 'SUCCEEDED') row.complete += task.total
+    totals.set(task.task_role, row)
+  }
+  return <section className="overview-panel" aria-label="Rol Bazında İlerleme">
+    <div className="overview-heading"><h2>Rol Bazında İlerleme</h2>
+      <span>{amount(workers)} etkin uzman</span></div>
+    <ul className="coverage-bars">{[...totals].map(([role, counts]) => <li key={role}>
+      <div><Semantic field={role} label={roleLabel(role)} /><b>{amount(counts.complete)} / {amount(counts.planned)}</b></div>
+      <progress max={counts.planned} value={counts.complete} aria-label={roleLabel(role) + ' tamamlanan görevler'} />
+    </li>)}</ul>
+    {tasks.some(row => row.reason) && <details className="job-diagnostics"><summary>Görev Teşhisi</summary>
+      <ul className="job-events">{tasks.filter(row => row.reason).map(row => <li key={[row.task_role, row.status, row.reason].join(':')}>
+        {roleLabel(row.task_role)} · <Semantic field={row.status} status /> · {number.format(row.total)}
+        {row.reason && ' · ' + (reasons[row.reason] ?? 'Görev sonucu incelenmeli')}
+      </li>)}</ul>
+    </details>}
+  </section>
 }
 
 function PlanSummary({ plan, workers }: { plan: Plan; workers: number }) {
@@ -138,19 +158,27 @@ function PlanSummary({ plan, workers }: { plan: Plan; workers: number }) {
         ? 'Anlamsal kapsam tamamlandı' : 'Anlamsal kapsam kısmi'} /></p>}
     {plan.indexing_status && <p><Semantic field="vectorize" label="Vektör Dizini" /> · {indexingLabels[plan.indexing_status]}</p>}
     <p className="muted">{number.format(plan.batch_states.COMPLETE ?? 0)} iş paketi tamamlandı · {number.format(plan.batch_states.BLOCKED ?? 0)} engelli · {number.format(plan.batch_states.OPEN ?? 0)} açık</p>
-    {claims.validated_reviews > 0 && <p className="muted">
-      {number.format(claims.validated_reviews)} bağımsız inceleme · {number.format(claims.contradicted ?? 0)} çelişkili · {number.format(claims.insufficient_evidence ?? 0)} yetersiz kanıt
-    </p>}
+    {claims.validated_reviews > 0 && <section aria-label="Bağımsız İnceleme Dağılımı">
+      <h3>Bağımsız İnceleme Dağılımı</h3>
+      <ul className="coverage-bars">
+        {[
+          ['supported', 'Desteklenen'], ['contradicted', 'Çelişkili'],
+          ['insufficient_evidence', 'Yetersiz Kanıt'], ['pending_reviews', 'Bekleyen'],
+        ].map(([key, label]) => claims[key] !== undefined && <li key={key}>
+          <div><span>{label}</span><b>{amount(claims[key])}</b></div>
+          <progress aria-label={label} max={Math.max(1, claims.validated_reviews + (claims.pending_reviews ?? 0))} value={claims[key]} />
+        </li>)}
+      </ul>
+    </section>}
     {(states.OPEN > 0 || states.BLOCKED > 0 || states.DEFERRED > 0 || (plan.synthesis_states?.OPEN ?? 0) > 0) && plan.finished &&
       <Alert type="warning" title="Analiz kapsamı kısmi" showIcon />}
-    {Boolean(plan.estimated_deferred_specialist_nano_usd) && <p className="muted">Ertelenen uzman işleri için tahmini rezervasyon {usd.format((plan.estimated_deferred_specialist_nano_usd ?? 0) / 1e9)} USD</p>}
-    {plan.first_deferred_batch && <p className="muted">İlk ertelenen iş paketi <code title={plan.first_deferred_batch}>{plan.first_deferred_batch.slice(0, 12)}</code></p>}
     {plan.budget_plan && <BudgetSummary plan={plan.budget_plan} />}
-    {Object.keys(plan.reasons).length > 0 && <ul className="job-source-list">
-      {Object.entries(plan.reasons).map(([reason, count]) => <li key={reason}>
-        {reasons[reason] ?? reason} · {number.format(count)} birim
-      </li>)}
-    </ul>}
+    {Object.keys(plan.reasons).length > 0 && <details className="job-diagnostics">
+      <summary>Analiz Teşhisi</summary>
+      <ul className="job-events">{Object.entries(plan.reasons).map(([reason, count]) => <li key={reason}>
+        {reasons[reason] ?? 'Sonuç incelenmeli'} · {number.format(count)} birim
+      </li>)}</ul>
+    </details>}
     {plan.sources.length > 0 && <details><summary>Kaynak Bazında İş Paketleri</summary>
       <DataGrid label="Kaynak Bazında İş Paketleri" keys={['source_key', 'kind', 'status', 'objects', 'total_units', 'batches']}
         rows={plan.sources.map(row => ({ ...row, id: row.key, source_key: row.key, total_units: row.units }))} />
@@ -239,6 +267,21 @@ function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: Role
         <progress aria-label={`${model} çıktı tokenı`} value={counts.output} max={maxTokens} />
       </li>)}</ul>
     </section>}
+    {showChart && roles.length > 0 && <div className="overview-layout">
+      {(['duration_ms', 'cost_nano_usd'] as const).map(metric => <section key={metric}
+        aria-label={metric === 'duration_ms' ? 'Model Süreleri' : 'Model Tutarları'}>
+        <h3>{metric === 'duration_ms' ? 'Model Süreleri' : 'Model Tutarları'}</h3>
+        <ul className="coverage-bars">{roles.map(role => {
+          const value = role[metric]
+          const maximum = Math.max(1, ...roles.map(row => row[metric] ?? 0))
+          const label = roleLabel(role.task_role) + ' · ' + role.model_alias
+          return <li key={label}><div><span>{label}</span><b>{value == null ? 'Bilinmiyor' :
+            metric === 'duration_ms' ? amount(value) + ' ms' : money(value)}</b></div>
+            {value != null && <progress value={value} max={maximum} aria-label={label} />}
+          </li>
+        })}</ul>
+      </section>)}
+    </div>}
     <DataGrid label="Rol ve Model Kullanımı" keys={['task_role', 'model_alias', 'attempt_no', 'input_tokens', 'output_tokens',
       'cached_input_tokens', 'reasoning_tokens', 'cost_nano_usd', 'duration_ms']}
       rows={roles.map(row => ({ ...row, id: `${row.task_role}:${row.model_alias}`, task_role: roleLabel(row.task_role),

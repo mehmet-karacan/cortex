@@ -1,6 +1,6 @@
 import type { Row } from './grid'
 
-export type Listing = { items: Row[]; next_cursor: string | null; available?: boolean; data_status?: string; sources_changed?: boolean; can_manage_projects?: boolean; source_counts?: Record<string, number> }
+export type Listing = { items: Row[]; next_cursor: string | null; available?: boolean; data_status?: string; sources_changed?: boolean; can_manage_projects?: boolean; source_counts?: Record<string, number>; job_counts?: Record<string, number>; source_scope?: string; partial?: boolean }
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch('/api/v1' + path, {

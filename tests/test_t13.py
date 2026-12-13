@@ -453,12 +453,12 @@ def seed_real_browser(client, projects, project_root, odi_path, queue, workspace
         if code == "gpu" and odi_path:
             with odi_path.open("rb") as archive:
                 add("odi_export", "odi", archive, "odi.xml")
-        job = client.post("/api/v1/jobs", headers=headers,
-                          json={"project_id": project, "source_ids": source_ids, "build_mode": "full"})
+        with patch("apps.management.pipeline.new_policy", return_value=None):
+            job = client.post("/api/v1/jobs", headers=headers,
+                              json={"project_id": project, "source_ids": source_ids, "build_mode": "full"})
         if job.status_code != 202:
             raise ValueError("BROWSER_PROJECT_JOB_FAILED")
-        with patch("apps.management.pipeline.BuildPolicy.environment", return_value=None):
-            run_once(queue, "browser-seed", lambda lease, stop: worker_build(queue, workspace, lease, stop))
+        run_once(queue, "browser-seed", lambda lease, stop: worker_build(queue, workspace, lease, stop))
         ready = client.get(f"/api/v1/jobs/{job.json()['id']}", headers=headers)
         if ready.status_code != 200 or ready.json()["status"] != "SUCCEEDED":
             raise ValueError("BROWSER_PROJECT_PACKAGE_FAILED")

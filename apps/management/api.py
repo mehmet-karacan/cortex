@@ -3,6 +3,7 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -75,6 +76,9 @@ RECORDS = {
             "WHERE si.source_snapshot_id=s.source_snapshot_id)) AS source_names,"
             "(SELECT a.package_id FROM build_artifact a WHERE a.job_id=s.id AND a.project_id=s.project_id "
             "AND s.status='SUCCEEDED' AND a.status IN ('VALIDATED','APPROVED')) AS package_id,"
+            "(SELECT min(emitted_at) FROM job_event e WHERE e.job_id=s.id AND e.event_type='started') AS started_at,"
+            "(SELECT max(emitted_at) FROM job_event e WHERE e.job_id=s.id "
+            "AND e.event_type IN ('completed','failed','cancelled','interrupted')) AS finished_at,"
             "(SELECT max(id) FROM job_event e WHERE e.job_id=s.id) AS last_event_id",
     "connections": "s.id,s.project_id,s.label,s.server_profile,s.authentication,s.last_test_status,s.resource_version,"
                    f"{','.join('s.' + field for field in AUDIT.split(','))},1 AS configured",
@@ -128,6 +132,11 @@ def as_row(row):
         value["freshness"] = json.loads(observation) if observation else None
     if "source_names" in value:
         value["source_names"] = json.loads(value["source_names"])
+        start, end = value.get("started_at"), value.get("finished_at")
+        if start and end and value["status"] in {"SUCCEEDED", "FAILED", "CANCELLED", "INTERRUPTED"}:
+            value["duration_ms"] = round((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() * 1000)
+        else:
+            value["duration_ms"] = None
     return value
 
 
@@ -248,9 +257,15 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 raise HTTPException(400, "CURSOR_INVALID")
             with read_db() as db:
                 verify_project(db, project_id, user.projects)
+                filters = "(s.id>? OR ? IS NULL)"
+                ordering = "s.id"
+                if resource == "jobs":
+                    filters = ("((s.created_at,s.id)<(SELECT j.created_at,j.id FROM job j "
+                               "WHERE j.project_id=s.project_id AND j.id=?) OR ? IS NULL)")
+                    ordering = "s.created_at DESC,s.id DESC"
                 rows = db.execute(
                     f"SELECT {RECORDS[resource]} FROM {TABLES[resource]} s "
-                    f"WHERE s.project_id=? AND (s.id>? OR ? IS NULL){source_filter} ORDER BY s.id LIMIT ?",
+                    f"WHERE s.project_id=? AND {filters}{source_filter} ORDER BY {ordering} LIMIT ?",
                     (project_id, cursor, cursor, limit+1),
                 ).fetchall()
                 result = {"items": [list_item(resource, row) for row in rows[:limit]],
@@ -762,7 +777,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 "FROM recent r LEFT JOIN task t ON t.job_id=r.id LEFT JOIN model_call c ON c.task_id=t.id "
                 "GROUP BY r.id,r.created_at ORDER BY r.created_at,r.id", (project_id, can_read_cost),
             ).fetchall()
-            return {"items": [as_row(row) for row in rows], "next_cursor": None}
+            summary = dict(db.execute(
+                "SELECT j.status,count(*) FROM job j WHERE j.project_id=? AND NOT EXISTS "
+                "(SELECT 1 FROM task t WHERE t.job_id=j.id AND t.task_key IN ('embedding-preview','embedding-preview-query')) "
+                "GROUP BY j.status", (project_id,)))
+            return {"items": [as_row(row) for row in rows], "next_cursor": None, "job_counts": summary}
 
     @app.get("/api/v1/settings/instructions/{role}")
     def get_instruction(request: Request, role: str, project_id: str | None = None, revision: int | None = None):
@@ -880,7 +899,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 "WHERE a.project_id=? AND j.status='SUCCEEDED' AND a.status IN ('VALIDATED','APPROVED')"
             )
             candidate = db.execute(
-                f"SELECT a.package_id,a.manifest_sha256,{selected_scope} AS source_scope,"
+                f"SELECT a.package_id,a.manifest_sha256,j.id AS job_id,{selected_scope} AS source_scope,"
                 "(EXISTS(SELECT 1 FROM source_config s WHERE s.project_id=a.project_id AND s.updated_at>j.created_at) "
                 "OR EXISTS(SELECT 1 FROM source_snapshot_item previous WHERE previous.source_snapshot_id=a.source_snapshot_id "
                 "AND previous.content_sha256 || ':' || previous.revision != ("
@@ -888,7 +907,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 "JOIN source_snapshot_item newer ON newer.source_snapshot_id=observed.source_snapshot_id "
                 "AND newer.source_config_id=previous.source_config_id "
                 "WHERE observed.project_id=j.project_id AND observed.status='SUCCEEDED' AND observed.created_at>j.created_at "
-                "ORDER BY observed.created_at DESC,observed.id DESC LIMIT 1))) "
+                "ORDER BY observed.created_at DESC,observed.id DESC LIMIT 1)) "
+                "OR EXISTS(SELECT 1 FROM source_snapshot_item old JOIN source_config s ON s.id=old.source_config_id "
+                "JOIN source_observation o ON o.source_id=s.id AND o.source_version=s.resource_version "
+                "WHERE old.source_snapshot_id=a.source_snapshot_id AND o.status IN ('CHANGED','UNCHANGED','NOT_BUILT') "
+                "AND o.revision IS NOT NULL AND o.revision<>old.revision)) "
                 f"AS sources_changed {artifact_filter} AND {restriction} "
                 "ORDER BY a.created_at DESC,a.id DESC LIMIT 1", params,
             ).fetchone()
@@ -912,6 +935,18 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 selected, status = active, "active"
             if selected:
                 result = read_catalog(selected, user, status, summary=summary, **options)
+                if summary and candidate and {"job:read", "catalog:source.read"} <= user.scopes:
+                    with read_db() as db:
+                        plan = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-plan'",
+                                          (candidate["job_id"],)).fetchone()
+                    if plan:
+                        report = json.loads(plan[0])
+                        if report.get("mode") == "model":
+                            states, claims = report.get("unit_states", {}), report.get("claims", {})
+                            result["readiness"].update(
+                                model_done=states.get("COMPLETE", 0), model_total=sum(states.values()),
+                                reviews_done=claims.get("validated_reviews"), reviews_total=claims.get("review_required"),
+                            )
                 changed = bool(candidate and candidate["sources_changed"])
                 if active and candidate is None:
                     with read_db() as db:
@@ -936,11 +971,13 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
 
     @app.get("/api/v1/catalog")
     def catalog(request: Request, project_id: str, query: str = "", component: str = "", kind: str = "",
-                job_id: str | None = None):
+                job_id: str | None = None, cursor: int = 0):
         user = authorized(request, "catalog:read")
-        if any(len(value) > 128 for value in (component, kind)):
+        kinds = kind.split(",") if kind else []
+        if (len(component) > 128 or len(kinds) > 32 or not 0 <= cursor <= 300
+            or any(not re.fullmatch(r"[a-zA-Z0-9_:-]{1,64}", value) for value in kinds)):
             raise ValueError("CATALOG_FILTER_INVALID")
-        return catalog_view(project_id, user, query=query, component=component, kind=kind, job_id=job_id)
+        return catalog_view(project_id, user, query=query, component=component, kinds=kinds, offset=cursor, job_id=job_id)
 
     @app.get("/api/v1/catalog/relations")
     def catalog_relations(request: Request, project_id: str, entity_id: str, direction: str = "both", depth: int = 1,

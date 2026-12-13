@@ -6,19 +6,21 @@ import { GraphCanvas, GraphLegend, countFormat as number, isDrawableStatus, obje
 import type { GraphEdge } from './graph'
 import { formatDateTime } from './grid'
 import { Semantic, sourceKinds } from './semantic'
+import { useList } from './use-list'
 
 type Source = { source_key: string; component_id: string; kind: string; status: string; inspected_count: number | null;
-  parsed_files: number; unresolved_count: number | null }
+  parsed_files: number; fully_parsed_files?: number; partially_parsed_files?: number; unresolved_count: number | null }
 type Kind = { component_id: string; kind: string; count: number }
 type Technology = { component_id: string; language: string; parser: string; count: number }
 type Declaration = { component_id: string; technology: string; count: number }
-type Link = { origin: string; target: string; kind: string; verification_status: string; count: number }
-type Readiness = { candidate_summaries: number | null; reviewed_claims: number | null; vector_chunks: number | null; visible_chunks: number | null }
+type Link = { origin: string; target: string; kind: string; verification_status: string; count: number; sample_entity?: string }
+type Readiness = { candidate_summaries: number | null; reviewed_claims: number | null; vector_chunks: number | null; visible_chunks: number | null;
+  model_done?: number; model_total?: number; reviews_done?: number | null; reviews_total?: number | null }
 type OverviewData = { data_status: string; active_available: boolean; updated_at?: string; sources_changed?: boolean;
   source_scope?: 'full' | 'partial' | null; partial_available?: boolean; readiness?: Readiness;
   sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
 type OverviewProps = { project: string; jobId?: string; showSources: () => void;
-  showJobs: () => void; discover: (component: string, kind?: string) => void }
+  showJobs: () => void; discover: (component: string, kind?: string, entity?: string) => void }
 type CountEntry = { kind: string; count: number }
 type Component = { id: string; kinds: Kind[]; technologies: Technology[]; declarations: Declaration[]; count: number }
 type LinkGroup = GraphEdge & { items: Link[]; count: number }
@@ -149,6 +151,8 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
       <ul className="graph-edge-kinds">{chosen.items.map(link => <li key={link.kind}>
         <Semantic field="relation" label={relationLabel(link.kind)} /><b>{number.format(link.count)}</b>
       </li>)}</ul>
+      {chosen.items[0]?.sample_entity && <Button type="link"
+        onClick={() => discover(chosen.from, undefined, chosen.items[0].sample_entity)}>Kanıtı İncele</Button>}
     </div> : <div className="graph-selection" aria-live="polite">
       <div className="graph-heading"><h3><Semantic field="component_id" label={focused.id} /></h3>
         <Button onClick={() => discover(focused.id)} icon={<ArrowUpRight size={16} aria-hidden="true" />}>Bilgi Keşfinde Aç</Button></div>
@@ -184,6 +188,9 @@ function StructuralCoverage({ sources }: { sources: Source[] }) {
     {known && inspected > 0 ? <>
       <progress max={inspected} value={parsed} aria-label="Yapısal ayrıştırma kapsamı" />
       <strong>{number.format(parsed)} / {number.format(inspected)} dosya</strong>
+      {sources.every(source => source.fully_parsed_files != null && source.partially_parsed_files != null) &&
+        <small className="coverage-detail muted">{number.format(sources.reduce((sum, source) => sum + (source.fully_parsed_files ?? 0), 0))} tam · {
+          number.format(sources.reduce((sum, source) => sum + (source.partially_parsed_files ?? 0), 0))} kısmi</small>}
     </> : <p>{known ? 'İncelenen dosya yok.' : 'Dosya kapsamı bilinmiyor.'}</p>}
     {sources.length > 0 && <details className="graph-alternative"><summary>Kaynak Ayrıntıları</summary>
       <ul className="coverage-bars">{sources.map(source => <li key={source.source_key}>
@@ -198,19 +205,54 @@ function StructuralCoverage({ sources }: { sources: Source[] }) {
 }
 
 function KnowledgeReadiness({ record, showJobs }: { record: OverviewData; showJobs: () => void }) {
-  const readiness = record.readiness
-  const modelSummaries = readiness?.candidate_summaries
-  const indexed = readiness?.vector_chunks
-  const chunks = readiness?.visible_chunks
+  const data = record.readiness
+  const items = [
+    { label: 'AI Analizi', done: data?.model_done, total: data?.model_total, unit: 'birim' },
+    { label: 'Bağımsız Doğrulama', done: data?.reviews_done, total: data?.reviews_total, unit: 'inceleme' },
+    { label: 'Embedding İndeksi', done: data?.vector_chunks, total: data?.visible_chunks, unit: 'bilgi parçası' },
+  ]
   return <section className="overview-panel overview-readiness" aria-label="Bilgi Hazırlığı">
     <div className="graph-heading"><h2>Bilgi Hazırlığı</h2><Button type="link" onClick={showJobs}>Derlemeleri Aç</Button></div>
-    <dl>
-      <div><dt><Semantic field="jobs" label="AI Analizi" /></dt><dd>{modelSummaries == null ? 'Bilinmiyor' : `${number.format(modelSummaries)} aday açıklama`}</dd></div>
-      <div><dt><Semantic field="verification_status" label="Bağımsız Doğrulama" /></dt>
-        <dd>{readiness?.reviewed_claims == null ? 'Bilinmiyor' : `${number.format(readiness.reviewed_claims)} desteklenen iddia`}</dd></div>
-      <div><dt><Semantic field="usage" label="Embedding İndeksi" /></dt><dd>{indexed == null || chunks == null ? 'Bilinmiyor'
-        : `${number.format(indexed)} / ${number.format(chunks)} görünür bilgi parçası`}</dd></div>
-    </dl>
+    <ul className="coverage-bars">{items.map(item => <li key={item.label}>
+      <div><span>{item.label}</span><b>{item.done == null || !item.total ? 'Kapsam bilinmiyor' :
+        number.format(item.done) + ' / ' + number.format(item.total) + ' ' + item.unit}</b></div>
+      {item.done != null && item.total && <progress aria-label={item.label} max={item.total} value={item.done} />}
+    </li>)}</ul>
+  </section>
+}
+
+function SourceFreshness({ project }: { project: string }) {
+  const sources = useList(queryPath('/sources', { project_id: project, limit: '100' }), 0)
+  return <section className="overview-panel overview-freshness" aria-label="Kaynak Güncelliği">
+    <h2>Kaynak Güncelliği</h2>
+    {sources.error && <p className="muted">Kaynak güncelliği alınamadı.</p>}
+    {sources.loading && <Spin size="small" />}
+    {sources.data?.items.length === 0 && <p className="muted">Görünür kaynak yok.</p>}
+    {!!sources.data?.items.length && <ul className="overview-links">
+      {sources.data.items.map(source => <li key={String(source.id)}>
+        <span>{String(source.source_name)}</span>
+        <Semantic status field={(source.freshness as { status?: string } | null)?.status ?? 'UNKNOWN'} />
+      </li>)}
+    </ul>}
+    {sources.data?.next_cursor && <Button onClick={sources.more}>Daha Fazla Kaynak</Button>}
+  </section>
+}
+
+function ObjectKinds({ kinds }: { kinds: Kind[] }) {
+  const entries = distribution(kinds)
+  const shown = entries.slice(0, 8)
+  const max = Math.max(1, ...shown.map(item => item.count))
+  return <section className="overview-panel" aria-label="Nesne Türü Dağılımı">
+    <h2>Nesne Türü Dağılımı</h2>
+    <ul className="coverage-bars">{shown.map(item => <li key={item.kind}>
+      <div><Semantic field={item.kind} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b></div>
+      <progress max={max} value={item.count} aria-label={objectLabel(item.kind)} />
+    </li>)}</ul>
+    {entries.length > shown.length && <details><summary>Diğer Türler</summary>
+      <ul className="overview-links">{entries.slice(shown.length).map(item => <li key={item.kind}>
+        <Semantic field={item.kind} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b>
+      </li>)}</ul>
+    </details>}
   </section>
 }
 
@@ -243,29 +285,42 @@ function ProjectOverview({ project, jobId, showSources, showJobs, discover }: Ov
   const { sources = [], kinds = [], technologies = [], declared_technologies: declarations = [], links = [] } = record
   const objectCount = kinds.reduce((sum, row) => sum + row.count, 0)
   const linkCount = links.reduce((sum, row) => sum + row.count, 0)
+  const candidateLinks = links.filter(row => row.verification_status === 'CANDIDATE').reduce((sum, row) => sum + row.count, 0)
+  const rules = kinds.filter(row => row.kind === 'business_rule').reduce((sum, row) => sum + row.count, 0)
   const status = record.data_status === 'candidate' ? 'CANDIDATE' : record.data_status === 'active' ? 'ACTIVATED' : 'UNKNOWN'
   const statusLabel = record.data_status === 'candidate' ? 'Aday Paket' : record.data_status === 'active' ? 'Etkin Paket' : 'Paket Durumu Bilinmiyor'
   return <div className="project-overview">
-    <section className="overview-panel overview-summary" aria-label="Paket toplamları">
-      <div className="overview-summary-status"><Semantic field={status} label={statusLabel} status />
+    <section className="overview-summary" aria-label="Paket toplamları">
+      <div className="overview-panel overview-summary-status"><Semantic field={status} label={statusLabel} status />
         {record.source_scope === 'partial' && <Semantic field="PARTIAL" label="Kısmi Kaynak Kapsamı" status />}
         {record.updated_at && <time dateTime={record.updated_at}>{formatDateTime(record.updated_at)}</time>}
         {record.data_status === 'candidate' && record.active_available && <small>Etkin paket de mevcut</small>}
       </div>
-      <dl><div><dt><Semantic field="catalog" label="Nesneler" /></dt><dd>{number.format(objectCount)}</dd></div>
-        <div><dt><Semantic field="relation" label="İlişkiler" /></dt><dd>{number.format(linkCount)}</dd></div>
-        <div><dt><Semantic field="sources" /></dt><dd>{number.format(sources.length)}</dd></div></dl>
+      <dl className="overview-totals overview-stats">
+        <div><dt><Semantic field="sources" /></dt><dd>{number.format(sources.length)}</dd></div>
+        <div><dt><Semantic field="catalog" label="Teknik Nesne" /></dt><dd>{number.format(objectCount)}</dd></div>
+        <div><dt><Semantic field="relation" label="Teknik İlişki" /></dt><dd>{number.format(linkCount)}</dd>
+          {candidateLinks > 0 && <small className="muted">{number.format(candidateLinks)} aday ilişki</small>}</div>
+        <div><dt><Semantic field="verification_status" label="İş Kuralları" /></dt><dd>{number.format(rules)}</dd></div>
+      </dl>
     </section>
     {record.sources_changed && <Alert type="warning" role="status" title="Paket güncel değil. Son derlemeden sonra kaynak tanımları değişti." />}
     {record.source_scope === 'partial' && <Alert type="warning" role="status" title="Bu görünüm yalnız bu işte taranan kaynakları kapsar." />}
     <div className="overview-main-grid">
       <ArchitectureMap sources={sources} kinds={kinds} technologies={technologies} declarations={declarations} links={links} discover={discover} />
       <aside className="overview-panel overview-distributions" aria-label="Paket Dağılımları">
-        <Donut title="İlişki Dağılımı" rows={links} label={relationLabel} unit="ilişki" />
-        <Donut title="Nesne Türü Dağılımı" rows={kinds} label={objectLabel} unit="nesne" />
+        <Donut title="Teknoloji Dağılımı" rows={technologies.map(item => ({ kind: item.language, count: item.count }))}
+          label={name => name === 'unknown' ? 'Bilinmiyor' : name} unit="dosya" />
+        <details className="job-diagnostics"><summary>İlişki Türleri</summary>
+          <Donut title="İlişki Dağılımı" rows={links} label={relationLabel} unit="ilişki" />
+        </details>
       </aside>
-      <StructuralCoverage sources={sources} />
-      <KnowledgeReadiness record={record} showJobs={showJobs} />
+    </div>
+    <div className="overview-lower">
+      <ObjectKinds kinds={kinds} />
+      <div className="overview-readiness-group"><StructuralCoverage sources={sources} />
+        <KnowledgeReadiness record={record} showJobs={showJobs} /></div>
+      <SourceFreshness project={project} />
     </div>
   </div>
 }
