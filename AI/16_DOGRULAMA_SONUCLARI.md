@@ -34,6 +34,21 @@ Cortex yönetim API'si dosyayı `odi_export` olarak GPU projesine aldı. Ayrı w
 
 Edge'de `npx playwright test real-data.spec.ts --grep 'GPU ve SKY gerçek paket|GPU gerçek ODI 11g' --workers=1` ile iki senaryo geçti. `CORTEX_UI_REAL_ODI` yalnız GPU girdisine ayarlandı. Test, SKY paketinde ODI kaynağı bulunmadığını doğruladı. `python -m pytest -q tests/test_t06.py tests/test_sources_ui.py` ile 15 test ve beş alt kontrol geçti. Güvenli ODI sayaçları `gpu-odi-11g-olcum.json` test eki olarak yerelde kaydedildi.
 
+#### GPU ODI kapsamının kısmi kalma nedenleri
+
+UI04 girdisinin SHA-256 değeri doğrulandı. `24d479c` revizyonundaki `odi-11g-v3` ayrıştırıcısı aynı dosyada yerelde yeniden çalıştırıldı. Kapsam kanıtındaki `unresolved_count` değeri 3, aşağıdaki üç neden kodunun sayısıdır. [GPU ODI 11g kapsam kanıtı](../dogrulama/urun/gpu-odi-lineage-2026-12-12.json)
+
+**Export'ta eksik alanlar**
+
+- `ODI_REFERENCES_UNRESOLVED` kapsamında 35 join başvurusu açık kaldı. XML'de 17 `SnpJoin` kaydının hedef tablo alanı `ITablePk` ve 18 `SnpJoinCol` kaydının hedef kolon alanı `IColPk` değeri `null`. Örneğin `SnpJoin.138297` ve `SnpJoinCol.138297.1` kayıtlarında hedef tablo ve hedef kolon başvuruları eksik. `SnpJoinCol.43297.1` için join kaydı hedef tabloyu gösteriyor, hedef kolon başvurusu eksik.
+
+**Ayrıştırıcının doğrulayamadığı ilişkiler**
+
+- `ODI_EXPRESSION_LINEAGE_UNRESOLVED` kapsamında 391 koşul veya kolon dönüşümü kaydı açık kaldı. Bunların 51'i `SnpPopClause`, 189'u `SnpPopCol` ve 151'i `SnpPopMapping`. XML'de mevcut 289 ifade, ifade filtresinden geçmedi. 145 ifade Oracle SQL olarak ayrıştırılamadı, 118 ifade filtrede engellenen belirteç veya imza içeriyordu, 25 ifade karakter denetimine ve bir ifade uzunluk sınırına takıldı. Kalan 102 kayıtta 77 ifade biçimi ve 19 şema nitelemeli kolon başvurusu desteklenmedi, dört kaynak kolon eşleşmedi ve iki hedef kolon için tek bir veri kümesi belirlenemedi.
+- `ODI_PHYSICAL_LINEAGE_UNRESOLVED` kapsamında 666 fiziksel ilişki açık kaldı. Bunların 19'u `reads_physical`, 22'si `writes_physical` ve 625'i fiziksel `transforms_to`. 396 ilişkide eşleme veya kaynak tablo kaydındaki mantıksal şema modeldeki şemayla uyuşmadı. 270 ilişkinin kaynak ucu `FILE` teknolojisindeydi. Bu ayrıştırıcı sürümünde fiziksel çözümleme Oracle ile sınırlı.
+
+Aynı export'un yapısal kabulünde 153 eşleme, 294 benzersiz mantıksal okuma ve 153 mantıksal yazma ilişkisi doğrulandı. GPU ODI kaynak kapsamı `PARTIAL`, UI04 kabul sonucu `PASS`. [Yapısal kabul kanıtı](../dogrulama/urun/gpu-odi-kabul.json)
+
 ### Aşama 03 kabul matrisi
 
 Ürün revizyonu b793c22. Yönetim ve runtime ayrı Python ortamlarında çalıştı. Paket, anahtar, iç kaynak ve ekran görüntüsü Git'e eklenmedi. Tüm gerçek UI kontrolleri Edge'de çalıştı.
