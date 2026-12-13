@@ -13,6 +13,25 @@ from packages.knowledge import open_package
 
 
 class OracleTests(unittest.TestCase):
+    def test_plsql_numeric_filter_and_aggregate_have_bounded_static_evidence(self):
+        ddl = """CREATE OR REPLACE FUNCTION APP.MEASURED RETURN NUMBER AS
+  total NUMBER;
+BEGIN
+  SELECT SUM(d.amount) INTO total
+    FROM APP.DATA_TAB d
+    WHERE ROWNUM < 100 AND d.token = 7 AND (d.amount = 12 OR d.amount = 34);
+  RETURN total;
+END;
+"""
+        routine, = analyze_ddl(ddl).entities
+        self.assertEqual(routine.state, "VERIFIED")
+        self.assertEqual({proof.locator["context_kind"]: proof.excerpt for proof in routine.context_proofs}, {
+            "oracle_sql_aggregate": "SQL izdüşümü: SUM(amount)",
+            "oracle_sql_comparison": "SQL karşılaştırması: ROWNUM < 100",
+        })
+        self.assertTrue(all(0 < p.locator["term_start"] < p.locator["term_end"] <= len(ddl)
+                            for p in routine.context_proofs))
+
     def test_oracle_enable_preserves_table_column_and_source_location(self):
         output = analyze_ddl(
             'CREATE TABLE "APP"."T" (\n'

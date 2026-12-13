@@ -13,6 +13,7 @@ from packages.compiler.model import canonical
 from packages.compiler.retrieval_context import validate_context
 from packages.contracts import ROOT, manifest_validator
 from packages.knowledge import file_digest, open_package
+from packages.knowledge.catalog import CONTEXT_COMPILER_VERSIONS
 from packages.knowledge.current import (
     IDENTIFIER, candidate_digest, read_bounded, read_pointer, signed_json, verify_receipt,
 )
@@ -81,7 +82,7 @@ def validate_candidate(candidate: Path, project, expected_hash, *, verify_index=
         expected.executescript((ROOT / "knowledge.sql").read_text(encoding="utf-8"))
         current, required = _schema(db), _schema(expected)
         context = any(row[0] == "table" and row[1] == "chunk_context" for row in current)
-        if not context and manifest["provenance"]["compiler_version"] != "cortex-structural-v11":
+        if not context and manifest["provenance"]["compiler_version"] not in CONTEXT_COMPILER_VERSIONS:
             required = [row for row in required if row[2] != "chunk_context"]
         if current != required:
             raise ValueError("RELEASE_SCHEMA_REJECTED")

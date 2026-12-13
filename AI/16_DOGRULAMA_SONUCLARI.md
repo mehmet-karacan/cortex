@@ -1,5 +1,24 @@
 # Doğrulama Sonuçları
 
+## Aşama 08 · Model revizyonu ve 12/4 devam kontrolü
+
+13.12.2026 tarihinde `9fe494708edb6528eb24513ed38f353694b04dfe` üzerinden devam edildi. Dondurulmuş 12 olumlu ve 4 olumsuz vakanın SHA-256 değeri değişmedi. Önceki sonuçlar aşağıda korunur.
+
+| Kontrol | Durum | Kanıt |
+|---|---|---|
+| LiteLLM sabit model revizyonu | BLOCKED | Yönetim ve sorgu profilleri, `/model/info` ve `/model_group/info` üzerinden `Embedding-IT` kaydını döndürdü. İki profilde gateway dağıtım kimliği eşleşti. Alt model revizyon alanı ve değişmez checkpoint özeti bulunamadı. Confluence araması eşleşme döndürmedi. Jira sorgusu zaman aşımına uğradı. Dört metadata isteği yapıldı. Model çağrısı 0. |
+| Gerçek GPU/SKY tam vektör | BLOCKED | GPU Git ve SKY v12 adayları sırasıyla 61.482 ve 46.833 uygun parça içeriyor. Eşsiz girdiler GPU 61.473 ve SKY 46.802. Sabit revizyonla eşleşen, yeniden kullanılabilir gerçek vektör kanıtı yok. Toplu embedding çağrısı 0. |
+| Gerçek yapısal aday MCP | Yerel PASS | Dondurulmuş vakalar ayrı yerel Streamable HTTP servislerinde yayımlanmamış gerçek adaylar üzerinde çalıştırıldı. Üç bağımsız koşumda 12 olumlu ve 4 olumsuz vaka kaynak iziyle eşleşti. Kaynak ve hedef konumları, Git veya XML özetleri, proje kapsamı ve paket sürümü denetlendi. Üç Oracle bağında araç `CANDIDATE` derecesi döndürdü. Beklenen tam ad ve her iki sabit kaynak kanıtı doğrulandı. Yanlış proje ve kaynak kanıtı yetkisi reddedildi. |
+| 05 arama regresyonu | PASS | Exact 8/8, önceki kaynak ve ilişki kanıtları 24/24, FTS+graph ilk beş 23/24 ve dört olumsuz 4/4. Kontrollü yerel vektör ilk beş 24/24. p95 134,464 ms. |
+| Gerçek hybrid ve etkin geniş paket 12/4 | BLOCKED | Sabit alt model revizyonu ve tam gerçek vektör indeksleri bekleniyor. Geniş adayların yayın engelleri sürüyor. |
+
+LiteLLM dağıtım kimliği yönlendirme kaydını tanımlar. Gateway yöneticisinden bu kaydı değişmez model checkpoint’ine bağlayan sürüm kaydı bekleniyor. [LiteLLM dağıtım ve model grupları](https://docs.litellm.ai/docs/router/learn/deployments_and_model_groups)
+
+Derleyici `cortex-structural-v12`, Oracle AST üzerinden açık tamsayı karşılaştırmalarını ve basit agregaları satır konumuyla sunar. Java’da tamsayı karşılaştırmasına bağlı sabit boolean dönüşü veya istisna, kaynak konumuyla açıklanır. Ham ifade ve istisna iletisi kopyalanmaz. Önceki Java koşul kanıtı ve Oracle ilişki derecesi korunur. Her iki gerçek aday normal API ve worker ile yapısal modda yeniden üretildi. GPU Git manifest özeti `6e2a8066adedbe074e994409b1ad93d07a5d0c990dc423886cecec9059354e3a` ve süre 72,084 saniye. SKY manifest özeti `3e2e55b5f3745ffa21b24e7cc809536eb9ce5b70158c57fa87de28a1c2078375` ve süre 60,180 saniye.
+
+Yönetim `python -m unittest discover` 214 koşumda 208 başarılı ve 6 koşul dışı. Ayrı runtime regresyonu 13/13. Repo dışı kanıtlar `sabit-model-gozlem.local.json`, `gercek-yapisal-v12.local.json`, `mcp-aday-uc-kosum.json` ve `regresyon-05-v12.json` dosyalarında kaydedildi.
+
+
 ## Aşama 08 · Nihai MCP ve yerel kullanım
 
 TLCSKY-11585. Başlangıç `873c5dc2905a0f492cce877c3b57d681ec8bb1db`. Oracle snapshot ve artımlı analiz değişiklikleri `0f413c67b1e538049e5df721aeafa7b0b59124f8` üzerinden `origin/main`'e gönderildi. 04A.1, 04B, 05 ve 06 başlangıç kanıtları tarihsel sonuç olarak korunur. Bu aşamanın çalışma durumu **AÇIK**.

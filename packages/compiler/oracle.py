@@ -8,6 +8,7 @@ from sqlglot import Dialect, exp, parse
 from sqlglot.errors import ParseError, SqlglotError
 from sqlglot.tokens import TokenType
 
+from packages.compiler.ingest import SIGNATURE, SENSITIVE_XML
 from packages.compiler.model import Analysis, Entity, Proof, Reference, identity
 from packages.contracts import parse_json
 
@@ -17,6 +18,9 @@ PLSQL_EXPORT_KINDS = {"PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGG
 STATIC_SQL = (exp.Select, exp.Union, exp.Insert, exp.Update, exp.Delete, exp.Merge)
 SAFE_IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_$#]*")
 ORACLE_IDENTIFIERS = {TokenType.VAR, TokenType.IDENTIFIER}
+SQL_NUMERIC_OPERATORS = {exp.EQ: "=", exp.NEQ: "<>", exp.LT: "<", exp.LTE: "<=", exp.GT: ">", exp.GTE: ">="}
+SQL_AGGREGATES = {exp.Count: "COUNT", exp.Sum: "SUM", exp.Min: "MIN", exp.Max: "MAX", exp.Avg: "AVG"}
+SQL_EVIDENCE_LIMIT = 64
 # SQLGlot'un Command fallback uyarıları ham kaynak içerebilir.
 logging.getLogger("sqlglot").disabled = True
 
@@ -139,6 +143,7 @@ class _Projection:
 class _SqlLineage:
     def __init__(self, owner, first, last, breaks, result):
         self.owner, self.first, self.last, self.result = owner, first, last, result
+        self.context = []
         self.schema = owner.properties.get("schema_name")
         self.line_start = 1 + bisect_right(breaks, first.start)
         self.line_end = 1 + bisect_right(breaks, last.end)
@@ -151,6 +156,49 @@ class _SqlLineage:
         return {"line_start": self.line_start, "line_end": self.line_end,
                 "sql_start": self.first.start, "sql_end": self.last.end + 1, "clause": clause,
                 **{key: self.first.start + node.meta["start"] for key, node in nodes.items()}}
+
+    def syntactic_evidence(self, clause, kind, excerpt, *leaves):
+        if len(self.context) >= SQL_EVIDENCE_LIMIT or SIGNATURE.search(excerpt):
+            return
+        if any(not isinstance(leaf.meta.get("start"), int) for leaf in leaves):
+            return
+        positions = [leaf.meta["start"] for leaf in leaves]
+        locator = self.locator(clause) | {"context_kind": kind, "term_start": self.first.start + min(positions),
+                                         "term_end": self.first.start + max(leaf.meta.get("end", leaf.meta["start"]) for leaf in leaves) + 1}
+        item = Proof(locator, excerpt)
+        if item not in self.context:
+            self.context.append(item)
+
+    @staticmethod
+    def safe_column(node):
+        if not isinstance(node, exp.Column) or not isinstance(node.this, exp.Identifier):
+            return None
+        name = node.this.name
+        if SAFE_IDENTIFIER.fullmatch(name) and not SENSITIVE_XML.search(name):
+            return name
+        return None
+
+    def projection_evidence(self, node):
+        function = SQL_AGGREGATES.get(type(node))
+        if function is None:
+            return
+        if function == "COUNT" and isinstance(node.this, exp.Star) and not any(node.this.args.values()):
+            operand = "*"
+        else:
+            operand = self.safe_column(node.this)
+        if operand is not None:
+            arg = node.this.this if isinstance(node.this, exp.Column) else node.this
+            self.syntactic_evidence("projection", "oracle_sql_aggregate",
+                                    f"SQL izdüşümü: {function}({operand})", arg)
+
+    def predicate_evidence(self, node):
+        operator = SQL_NUMERIC_OPERATORS.get(type(node))
+        if operator is None or (column := self.safe_column(node.this)) is None:
+            return
+        value = node.expression
+        if isinstance(value, exp.Literal) and value.is_int and re.fullmatch(r"[0-9]{1,18}", value.this):
+            self.syntactic_evidence("where", "oracle_sql_comparison",
+                                    f"SQL karşılaştırması: {column} {operator} {value.this}", node.this.this, value)
 
     def emit(self, kind, target, clause, binding=None, reference=None, destination=None, shape=""):
         nodes = {}
@@ -288,6 +336,7 @@ class _SqlLineage:
             term = entry.this if alias else entry
             label = alias if alias else term.this if isinstance(term, exp.Column) else None
             name = identifier(label) if isinstance(label, exp.Identifier) else None
+            self.projection_evidence(term)
             inputs = self.expression(term, sources, ctes, clause="projection", kind="reads_column",
                                      require_qualifier=nested)
             expressions.append(_Projection(name, inputs))
@@ -323,6 +372,7 @@ class _SqlLineage:
             for term in node.iter_expressions():
                 self.where(term, sources, ctes, require_qualifier=require_qualifier)
             return
+        self.predicate_evidence(node)
         is_join = (isinstance(node, exp.EQ) and isinstance(node.this, exp.Column) and isinstance(node.expression, exp.Column)
                    and node.this.table and node.expression.table
                    and identifier(node.this.args["table"]) != identifier(node.expression.args["table"]))
@@ -446,6 +496,7 @@ class _PlsqlScope:
         self.text, self.tokens, self.result, self.part = text, tokens, result, part
         self.breaks = [match.end() for match in re.finditer(r"\r\n?|\n", text)]
         self.dynamic = defaultdict(list)
+        self.static_context = defaultdict(list)
 
     def dynamic_site(self, index, owner):
         token = self.tokens[index]
@@ -529,7 +580,13 @@ class _PlsqlScope:
             clauses = parse(self.text[unit[0].start:unit[-1].end + 1], read="oracle")
             if len(clauses) == 1 and isinstance(clauses[0], STATIC_SQL):
                 statement = Analysis(result.parser)
-                _SqlLineage(owner, unit[0], unit[-1], self.breaks, statement).statement(clauses[0])
+                lineage = _SqlLineage(owner, unit[0], unit[-1], self.breaks, statement)
+                lineage.statement(clauses[0])
+                contexts = self.static_context[owner.key]
+                available = SQL_EVIDENCE_LIMIT - len(contexts)
+                contexts.extend(lineage.context[:available])
+                if len(lineage.context) > available and "ORACLE_SQL_CONTEXT_LIMIT" not in result.gaps:
+                    result.gaps.append("ORACLE_SQL_CONTEXT_LIMIT")
                 result.relations.extend(statement.relations)
                 result.gaps.extend(statement.gaps)
             else:
@@ -667,10 +724,11 @@ def _plsql_unit(text, tokens, start, kind):
         result.gaps.append("ORACLE_NAMESPACE_UNRESOLVED")
     if end < len(tokens):
         result.gaps.append("ORACLE_MULTIPLE_UNITS_PARTIAL")
-    if scopes.dynamic:
-        result.entities[:] = [replace(entity, context_proofs=tuple(scopes.dynamic[entity.key]))
-                              if entity.state == "VERIFIED" and entity.key in scopes.dynamic else entity
-                              for entity in result.entities]
+    if scopes.dynamic or scopes.static_context:
+        result.entities[:] = [replace(entity, context_proofs=(
+                                  *entity.context_proofs, *scopes.dynamic.get(entity.key, ()),
+                                  *scopes.static_context.get(entity.key, ()),
+                              )) if entity.state == "VERIFIED" else entity for entity in result.entities]
     return result
 
 

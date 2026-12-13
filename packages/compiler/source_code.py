@@ -8,6 +8,7 @@ import tree_sitter_javascript
 import tree_sitter_typescript
 from tree_sitter import Language, Parser
 
+from packages.compiler.ingest import SIGNATURE, SENSITIVE_XML
 from packages.compiler.model import Analysis, Entity, Proof, Reference
 
 
@@ -94,11 +95,43 @@ def java_consequence(node):
             "consequence_line_start": node.start_point.row + 1, "consequence_line_end": node.end_point.row + 1}
 
 
+def java_numeric_branch(condition, consequence, locator):
+    if "consequence_line_end" not in locator or condition.named_child_count != 1:
+        return None
+    test = condition.named_children[0]
+    if test.type != "binary_expression":
+        return None
+    left, right = (test.child_by_field_name(field) for field in ("left", "right"))
+    operator = text(test.child_by_field_name("operator"))
+    if (left is None or left.type != "identifier" or SENSITIVE_XML.search(text(left))
+            or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", text(left))
+            or right is None or right.type != "decimal_integer_literal"
+            or not re.fullmatch(r"[0-9]{1,10}", text(right))
+            or operator not in {"<", "<=", ">", ">=", "==", "!="}):
+        return None
+    statements = [child for child in consequence.named_children if child.type not in {"line_comment", "block_comment"}] \
+        if consequence.type == "block" else [consequence]
+    if len(statements) != 1:
+        return None
+    statement = statements[0]
+    if statement.type == "return_statement" and statement.named_child_count == 1 \
+            and statement.named_children[0].type in {"true", "false"}:
+        outcome = f"{text(statement.named_children[0])} döndürülür"
+    elif statement.type == "throw_statement":
+        outcome = "istisna fırlatılır"
+    else:
+        return None
+    excerpt = f"Java karşılaştırması: {text(left)} {operator} {text(right)}. Koşul doğruysa {outcome}."
+    if SIGNATURE.search(excerpt):
+        return None
+    return Proof(locator | {"context_kind": "java_integer_comparison", "line_end": locator["consequence_line_end"]}, excerpt)
+
+
 def java_conditions(method):
     body = method.child_by_field_name("body")
     if body is None:
         return ()
-    contexts, seen = [], set()
+    contexts, branches, seen = [], [], set()
     for node in nodes(body, boundaries=JAVA_LOCAL_SCOPES):
         if node.type != "if_statement":
             continue
@@ -111,10 +144,14 @@ def java_conditions(method):
         seen.add(key)
         entry = proof(condition, "Java koşul kanıtı")
         locator = entry.locator | {"context_kind": "java_condition", "start_byte": key[0], "end_byte": key[1]}
-        contexts.append(replace(entry, locator=locator | java_consequence(node.child_by_field_name("consequence"))))
+        consequence = node.child_by_field_name("consequence")
+        locator |= java_consequence(consequence)
+        contexts.append(replace(entry, locator=locator))
+        if branch := java_numeric_branch(condition, consequence, locator):
+            branches.append(branch)
         if len(contexts) == JAVA_CONDITION_LIMIT:
             break
-    return tuple(contexts)
+    return (*contexts, *branches)
 
 
 def java_import_name(node):

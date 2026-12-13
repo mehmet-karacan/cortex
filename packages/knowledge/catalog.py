@@ -10,6 +10,7 @@ TERM = re.compile(r"[^\W_]+", re.UNICODE)
 ORACLE_KEY = re.compile(r'(?:[A-Za-z][A-Za-z0-9_$#]*|"(?:""|[^"])+")(?:\.(?:[A-Za-z][A-Za-z0-9_$#]*|"(?:""|[^"])+"))*')
 ORACLE_PARTS = re.compile(r'"(?:""|[^"])+"|[^."]+')
 ACL = "(SELECT value FROM json_each(:scopes))"
+CONTEXT_COMPILER_VERSIONS = frozenset({"cortex-structural-v11", "cortex-structural-v12"})
 
 
 def lexical_query(query):
@@ -67,7 +68,7 @@ class Catalog:
 
     def contextual_search(self, query, kinds=None, components=None, limit=10, offset=0):
         direct, more = self.search(query, kinds, components, limit, offset)
-        if direct or more or self.manifest["provenance"]["compiler_version"] != "cortex-structural-v11":
+        if direct or more or self.manifest["provenance"]["compiler_version"] not in CONTEXT_COMPILER_VERSIONS:
             return direct, more
         cap = offset + limit + 1
         if " " not in query.strip() or not self.database.execute("SELECT 1 FROM chunk_context LIMIT 1").fetchone():

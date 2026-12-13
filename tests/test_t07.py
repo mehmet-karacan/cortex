@@ -17,6 +17,27 @@ from packages.knowledge.catalog import Catalog
 
 
 class CodeTests(unittest.TestCase):
+    def test_java_numeric_branch_proofs_keep_safe_operand_and_outcome(self):
+        body = """package demo;
+class Rule {
+  boolean accept(int count) {
+    if (count > 0) return true;
+    if (count == 0) throw new IllegalStateException("korunan ileti");
+    if (count < 10 || count > 20) return false;
+    return false;
+  }
+}"""
+        output = analyze_source(body, "Rule.java")
+        method = next(entity for entity in output.entities if entity.kind == "backend_method")
+        comparisons = [proof for proof in method.context_proofs
+                       if proof.locator["context_kind"] == "java_integer_comparison"]
+        self.assertEqual([proof.excerpt for proof in comparisons], [
+            "Java karşılaştırması: count > 0. Koşul doğruysa true döndürülür.",
+            "Java karşılaştırması: count == 0. Koşul doğruysa istisna fırlatılır.",
+        ])
+        self.assertEqual([(proof.locator["line_start"], proof.locator["line_end"]) for proof in comparisons],
+                         [(4, 4), (5, 5)])
+
     def test_java_if_conditions_have_distinct_source_bound_locations(self):
         body = """package demo;
 class Policy {
