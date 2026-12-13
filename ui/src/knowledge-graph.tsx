@@ -1,4 +1,4 @@
-import { Alert, Button, Spin } from 'antd'
+import { Alert, Button, Modal, Spin } from 'antd'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
@@ -12,7 +12,7 @@ export type KnowledgeRelation = {
   verification_status: string; evidence_ids?: string[];
 }
 type Evidence = { evidence_id: string; relative_path: string; excerpt: string; line_start?: number; line_end?: number; pdf_page?: number
-  json_pointer?: string; xml_class?: string; xml_field?: string }
+  json_pointer?: string; xml_class?: string; xml_field?: string; kind?: string; verification_status?: string }
 type RelationGroup = GraphEdge & { items: KnowledgeRelation[] }
 
 export function proofLocation(row: { relative_path?: unknown; line_start?: unknown; line_end?: unknown; pdf_page?: unknown
@@ -43,24 +43,52 @@ function groupRelations(relations: KnowledgeRelation[]) {
   return [...groups.values()]
 }
 
-function RelationProof({ project, jobId, relation }: { project: string; jobId?: string; relation: KnowledgeRelation }) {
+export function SourceEvidence({ project, jobId, proofIds, title }: {
+  project: string; jobId?: string; proofIds: string[]; title: string;
+}) {
+  const [open, setOpen] = useState(false)
+  const [index, select] = useState(0)
   const [result, setResult] = useState<{ proofs?: Evidence[]; error?: string }>()
-  const ids = relation.evidence_ids?.slice(0, 8).join(',')
+  const ids = proofIds.slice(0, 8).join(',')
   useEffect(() => {
-    if (!ids) return
+    if (!open || !ids) return
     const controller = new AbortController()
     api<{ items: Evidence[] }>(queryPath('/catalog/evidence', { project_id: project, ids, ...(jobId ? { job_id: jobId } : {}) }),
       { signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) setResult({ proofs: value.items }) })
       .catch((error: Error) => { if (!controller.signal.aborted) setResult({ error: error.message }) })
     return () => controller.abort()
-  }, [project, jobId, ids])
-  if (!ids || result?.proofs?.length === 0) return <p className="muted">Bu ilişki için görüntülenebilir kaynak kanıtı yok.</p>
-  if (result?.error) return <Alert type="warning" title={result.error} role="alert" />
-  if (!result) return <Spin aria-label="Kaynak kanıtı yükleniyor" />
-  return <ul className="graph-proofs" aria-label="İlişki Kaynak Kanıtları">{result.proofs?.map(proof => <li key={proof.evidence_id}>
-    <Semantic field="evidence" label={proofLocation(proof)} /><code>{proof.excerpt}</code>
-  </li>)}</ul>
+  }, [project, jobId, ids, open])
+  const proofs = result?.proofs ?? []
+  const proof = proofs[index]
+  if (!ids) return <p className="muted">Görüntülenebilir kaynak kanıtı yok.</p>
+  return <>
+    <Button onClick={() => { setResult(undefined); select(0); setOpen(true) }}>
+      <Semantic field="evidence" label={title} />
+    </Button>
+    <Modal open={open} onCancel={() => setOpen(false)} title={title} width={860} footer={null}>
+      {result?.error && <Alert type="error" title={result.error} role="alert" />}
+      {!result && <Spin aria-label="Kaynak kanıtı yükleniyor" />}
+      {result?.proofs?.length === 0 && <p className="muted">Görüntülenebilir kaynak kanıtı yok.</p>}
+      {proof && <div className="evidence-browser">
+        <ul aria-label="Kanıt Konumları">{proofs.map((item, position) => <li key={item.evidence_id}>
+          <Button aria-pressed={position === index} onClick={() => select(position)}>{proofLocation(item)}</Button>
+        </li>)}</ul>
+        <section aria-label="Seçili Kanıt">
+          <h3><Semantic field="evidence" label={proofLocation(proof)} /></h3>
+          {proof.kind && <p>{proof.kind}</p>}
+          {proof.verification_status && <Semantic field={proof.verification_status} status />}
+          <pre tabIndex={0}>{proof.excerpt}</pre>
+        </section>
+        <div className="graph-pager">
+          <Button icon={<ChevronLeft size={16} />} aria-label="Önceki kanıt" disabled={index === 0} onClick={() => select(index - 1)} />
+          <span role="status">{index + 1} / {proofs.length}</span>
+          <Button icon={<ChevronRight size={16} />} aria-label="Sonraki kanıt" disabled={index + 1 === proofs.length}
+            onClick={() => select(index + 1)} />
+        </div>
+      </div>}
+    </Modal>
+  </>
 }
 
 const edgesPerPage = 6
@@ -119,7 +147,8 @@ function KnowledgeView({ project, jobId, focus, nodes, relations, partial }: {
         {group.items.map(item => <button type="button" key={item.id} aria-pressed={item.id === relation.id}
           onClick={() => selectRelation(item.id)}>{relationLabel(item.kind)}</button>)}
       </div> : <p><Semantic field="relation" label={relationLabel(relation.kind)} /></p>}
-      <RelationProof key={JSON.stringify([relation.id, relation.evidence_ids])} project={project} jobId={jobId} relation={relation} />
+      <SourceEvidence key={JSON.stringify([relation.id, relation.evidence_ids])} project={project} jobId={jobId}
+        proofIds={relation.evidence_ids ?? []} title="İlişki Kaynak Kanıtları" />
     </section>}
     {!group && node.id !== focus.id && <div className="graph-selection" aria-live="polite">
       <Semantic field={node.kind} label={node.label} />

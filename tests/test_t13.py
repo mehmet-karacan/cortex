@@ -174,12 +174,15 @@ class ManagementTests(unittest.TestCase):
         self.assertIsNone(summary["readiness"]["candidate_summaries"])
         self.assertIsNone(summary["readiness"]["reviewed_claims"])
         self.assertIsNone(summary["readiness"]["vector_chunks"])
+        self.assertFalse(summary["readiness"]["embedding_applied"])
+        self.assertFalse(summary["readiness"]["model_applied"])
         self.assertEqual(self.client.get(overview_route, params={"project_id": self.sky}, headers=self.headers).status_code, 403)
         restricted_headers = {"authorization": "Bearer local-test-aggregate-restricted"}
         restricted = self.client.get(overview_route, params={"project_id": self.gpu}, headers=restricted_headers).json()
         self.assertEqual((restricted["sources"], restricted["kinds"], restricted["links"]), ([], [], []))
         self.assertEqual(restricted["readiness"],
-                         dict(candidate_summaries=None, reviewed_claims=None, vector_chunks=None, visible_chunks=0))
+                         dict(candidate_summaries=None, reviewed_claims=None, vector_chunks=None, visible_chunks=0,
+                              embedding_applied=None))
         rows = self.client.get("/api/v1/catalog", params={"project_id": self.gpu, "component": "db", "kind": "table"},
                                headers=self.headers).json()["items"]
         self.assertEqual([row["qualified_name"] for row in rows], ["GPU.DEMO"])

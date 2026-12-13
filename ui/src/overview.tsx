@@ -1,5 +1,5 @@
-import { Alert, Button, Empty, Select, Spin } from 'antd'
-import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { Alert, Button, Empty, Modal, Select, Spin } from 'antd'
+import { ArrowRight, ArrowUpRight, Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, queryPath } from './api'
 import { GraphCanvas, GraphLegend, countFormat as number, isDrawableStatus, objectLabel, relationLabel } from './graph'
@@ -15,7 +15,8 @@ type Technology = { component_id: string; language: string; parser: string; coun
 type Declaration = { component_id: string; technology: string; count: number }
 type Link = { origin: string; target: string; kind: string; verification_status: string; count: number; sample_entity?: string }
 type Readiness = { candidate_summaries: number | null; reviewed_claims: number | null; vector_chunks: number | null; visible_chunks: number | null;
-  model_done?: number; model_total?: number; reviews_done?: number | null; reviews_total?: number | null }
+  model_done?: number; model_total?: number; reviews_done?: number | null; reviews_total?: number | null;
+  model_applied?: boolean; reviews_applied?: boolean; embedding_applied?: boolean }
 type OverviewData = { data_status: string; active_available: boolean; updated_at?: string; sources_changed?: boolean;
   source_scope?: 'full' | 'partial' | null; partial_available?: boolean; readiness?: Readiness;
   sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
@@ -112,6 +113,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
 }) {
   const [selection, select] = useState('')
   const [selectedLink, selectLink] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const { components, groups } = useMemo(() => architecture(sources, kinds, technologies, declarations, links),
     [sources, kinds, technologies, declarations, links])
   const focused = components.find(row => row.id === selection) ?? components[0]
@@ -135,11 +137,9 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
     .filter(group => visibleIds.has(group.from) && visibleIds.has(group.to)).slice(0, diagramLinkLimit)
   const chosen = groups.find(group => group.id === selectedLink)
   const focus = (id: string) => { select(id); selectLink('') }
-  return <section className="overview-panel overview-architecture" aria-label="Mimari Harita">
-    <div className="graph-heading"><h2>Mimari Harita</h2>
-      {components.length > 1 && <Select aria-label="Bileşeni seç" showSearch value={focused.id} onChange={focus}
-        options={components.map(row => ({ value: row.id, label: row.id }))} />}
-    </div>
+  const content = <>
+    {components.length > 1 && <Select aria-label="Bileşeni seç" showSearch value={focused.id} onChange={focus}
+      options={components.map(row => ({ value: row.id, label: row.id }))} />}
     {groups.length > 0 && <GraphLegend />}
     <GraphCanvas nodes={nodes} edges={shown} focus={focused.id} activeEdge={chosen?.id} onNode={focus}
       onEdge={selectLink} label="Bileşen mimarisi grafiği" variant="architecture" />
@@ -175,23 +175,20 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
         </button>
       </li>)}</ul>
     </details>}
+  </>
+  return <section className="overview-panel overview-architecture" aria-label="Mimari Harita">
+    <div className="graph-heading"><h2>Mimari Harita</h2>
+      <Button icon={<Maximize2 size={16} />} onClick={() => setExpanded(true)}>Haritayı Genişlet</Button>
+    </div>
+    {!expanded && content}
+    <Modal open={expanded} title="Mimari Harita" width={1180} footer={null} onCancel={() => setExpanded(false)}>
+      {expanded && <div className="expanded-architecture">{content}</div>}
+    </Modal>
   </section>
 }
 
 function StructuralCoverage({ sources }: { sources: Source[] }) {
-  const known = sources.length > 0 && sources.every(source => typeof source.inspected_count === 'number')
-  const inspected = sources.reduce((sum, source) => sum + (source.inspected_count ?? 0), 0)
-  const parsed = sources.reduce((sum, source) => sum + source.parsed_files, 0)
-  return <section className="overview-panel overview-coverage" aria-label="Kaynak Kapsamı">
-    <h2>Kaynak Kapsamı</h2>
-    <p className="muted">Ayrıştırılan veya kısmen ayrıştırılan dosyalar / incelenen dosyalar</p>
-    {known && inspected > 0 ? <>
-      <progress max={inspected} value={parsed} aria-label="Yapısal ayrıştırma kapsamı" />
-      <strong>{number.format(parsed)} / {number.format(inspected)} dosya</strong>
-      {sources.every(source => source.fully_parsed_files != null && source.partially_parsed_files != null) &&
-        <small className="coverage-detail muted">{number.format(sources.reduce((sum, source) => sum + (source.fully_parsed_files ?? 0), 0))} tam · {
-          number.format(sources.reduce((sum, source) => sum + (source.partially_parsed_files ?? 0), 0))} kısmi</small>}
-    </> : <p>{known ? 'İncelenen dosya yok.' : 'Dosya kapsamı bilinmiyor.'}</p>}
+  return <section className="overview-coverage" aria-label="Kaynak Kapsamı">
     {sources.length > 0 && <details className="graph-alternative"><summary>Kaynak Ayrıntıları</summary>
       <ul className="coverage-bars">{sources.map(source => <li key={source.source_key}>
         <div><span>{source.component_id} · {sourceKinds[source.kind] ?? source.kind}</span><Semantic field={source.status} status /></div>
@@ -206,18 +203,35 @@ function StructuralCoverage({ sources }: { sources: Source[] }) {
 
 function KnowledgeReadiness({ record, showJobs }: { record: OverviewData; showJobs: () => void }) {
   const data = record.readiness
+  const sources = record.sources ?? []
+  const inspected = sources.length > 0 && sources.every(source => source.inspected_count != null)
+    ? sources.reduce((sum, source) => sum + (source.inspected_count ?? 0), 0) : null
+  const parsed = sources.reduce((sum, source) => sum + source.parsed_files, 0)
+  const partial = sources.every(source => source.partially_parsed_files != null)
+    ? sources.reduce((sum, source) => sum + (source.partially_parsed_files ?? 0), 0) : null
   const items = [
-    { label: 'AI Analizi', done: data?.model_done, total: data?.model_total, unit: 'birim' },
-    { label: 'Bağımsız Doğrulama', done: data?.reviews_done, total: data?.reviews_total, unit: 'inceleme' },
-    { label: 'Embedding İndeksi', done: data?.vector_chunks, total: data?.visible_chunks, unit: 'bilgi parçası' },
+    { label: 'Yapısal Ayrıştırma', done: parsed, total: inspected, unit: 'dosya',
+      note: partial == null ? undefined : number.format(parsed - partial) + ' tam · ' + number.format(partial) + ' kısmi' },
+    { label: 'AI Analiz Kapsamı', done: data?.model_done, total: data?.model_total, unit: 'birim', applied: data?.model_applied },
+    { label: 'İnceleme Kapsamı', done: data?.reviews_done, total: data?.reviews_total, unit: 'iddia', applied: data?.reviews_applied },
+    { label: 'Embedding İndeksi', done: data?.vector_chunks, total: data?.visible_chunks, unit: 'bilgi parçası',
+      applied: data?.embedding_applied },
   ]
   return <section className="overview-panel overview-readiness" aria-label="Bilgi Hazırlığı">
     <div className="graph-heading"><h2>Bilgi Hazırlığı</h2><Button type="link" onClick={showJobs}>Derlemeleri Aç</Button></div>
-    <ul className="coverage-bars">{items.map(item => <li key={item.label}>
-      <div><span>{item.label}</span><b>{item.done == null || !item.total ? 'Kapsam bilinmiyor' :
-        number.format(item.done) + ' / ' + number.format(item.total) + ' ' + item.unit}</b></div>
-      {item.done != null && item.total && <progress aria-label={item.label} max={item.total} value={item.done} />}
-    </li>)}</ul>
+    <ul className="readiness-grid">{items.map(item => {
+      const ratio = item.applied !== false && item.done != null && item.total && item.done <= item.total
+        ? item.done / item.total : null
+      const detail = item.applied === false ? 'Uygulanmadı' : item.done == null || item.total == null
+        ? 'Kapsam bilinmiyor' : number.format(item.done) + ' / ' + number.format(item.total) + ' ' + item.unit
+      return <li key={item.label}>
+        <div className="readiness-ring" aria-hidden="true" style={ratio === null ? undefined : {
+          background: 'conic-gradient(var(--color-teal) ' + ratio * 100 + '%, var(--line) 0)',
+        }}><span>{ratio === null ? '–' : percent.format(ratio)}</span></div>
+        <b>{item.label}</b><small>{detail}</small>{item.note && item.total != null && <small>{item.note}</small>}
+      </li>
+    })}</ul>
+    <StructuralCoverage sources={sources} />
   </section>
 }
 
@@ -318,8 +332,7 @@ function ProjectOverview({ project, jobId, showSources, showJobs, discover }: Ov
     </div>
     <div className="overview-lower">
       <ObjectKinds kinds={kinds} />
-      <div className="overview-readiness-group"><StructuralCoverage sources={sources} />
-        <KnowledgeReadiness record={record} showJobs={showJobs} /></div>
+      <KnowledgeReadiness record={record} showJobs={showJobs} />
       <SourceFreshness project={project} />
     </div>
   </div>

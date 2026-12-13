@@ -46,6 +46,8 @@ def _relation_graph(catalog, entity, direction, depth, source_allowed):
 def _source_proof(row):
     locator = parse_json(row["locator_json"])
     return dict(evidence_id=row["id"], relative_path=row["relative_path"], excerpt=row["excerpt"][:2000],
+                kind={"ddl_export": "DDL Export", "odi_export": "ODI Export", "document": "Belge",
+                      "bitbucket_git": "Bitbucket Deposu"}.get(row["kind"], "Kaynak Dosyası"),
                 pdf_page=locator.get("pdf_page"), line_start=locator.get("line_start"), line_end=locator.get("line_end"),
                 json_pointer=locator.get("json_pointer"), xml_class=locator.get("xml_class"), xml_field=locator.get("field"))
 

@@ -206,7 +206,9 @@ class Catalog:
 
     def inventory(self):
         sources = self._all(f"""
-            SELECT s.source_key,s.kind,s.component_id,v.status,v.inspected_count,v.unresolved_count,
+            SELECT s.source_key,s.kind,s.component_id,v.status,
+                   CASE WHEN v.inspected_count=count(f.id) THEN v.inspected_count END AS inspected_count,
+                   CASE WHEN v.inspected_count=count(f.id) THEN v.unresolved_count END AS unresolved_count,
                    sum(CASE WHEN f.parse_status IN ('PARSED','PARTIAL') THEN 1 ELSE 0 END) AS parsed_files,
                    sum(CASE WHEN f.parse_status='PARSED' THEN 1 ELSE 0 END) AS fully_parsed_files,
                    sum(CASE WHEN f.parse_status='PARTIAL' THEN 1 ELSE 0 END) AS partially_parsed_files
@@ -262,9 +264,12 @@ class Catalog:
             WHERE c.visibility_scope IN {ACL} AND
                   (c.entity_id IS NULL OR (e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}))
         """)[0]
+        embedding = self.manifest["provenance"]["model_profile"]["embedding"]["enabled"]
         return dict(candidate_summaries=row["candidate_summaries"] or None,
                     reviewed_claims=row["reviewed_claims"] or None,
-                    vector_chunks=row["vector_chunks"] or None, visible_chunks=row["visible_chunks"])
+                    vector_chunks=(row["vector_chunks"] or 0) if embedding and row["visible_chunks"] else None,
+                    visible_chunks=row["visible_chunks"],
+                    embedding_applied=embedding if row["visible_chunks"] else None)
 
     def browse(self, components=None, kinds=None, limit=30):
         return self._all(f"""

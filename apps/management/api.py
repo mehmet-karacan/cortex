@@ -935,18 +935,23 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 selected, status = active, "active"
             if selected:
                 result = read_catalog(selected, user, status, summary=summary, **options)
-                if summary and candidate and {"job:read", "catalog:source.read"} <= user.scopes:
+                complete_visibility = all(set(policy["requires_all"]) <= user.scopes
+                                          for policy in selected[0]["security"]["visibility_policies"])
+                if summary and candidate and complete_visibility and {"job:read", "catalog:source.read"} <= user.scopes:
                     with read_db() as db:
                         plan = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-plan'",
                                           (candidate["job_id"],)).fetchone()
                     if plan:
                         report = json.loads(plan[0])
                         if report.get("mode") == "model":
-                            states, claims = report.get("unit_states", {}), report.get("claims", {})
+                            states, claims = report.get("unit_states"), report.get("claims", {})
                             result["readiness"].update(
-                                model_done=states.get("COMPLETE", 0), model_total=sum(states.values()),
+                                model_done=states.get("COMPLETE", 0) if states is not None else None,
+                                model_total=sum(states.values()) if states is not None else None,
                                 reviews_done=claims.get("validated_reviews"), reviews_total=claims.get("review_required"),
                             )
+                        elif report.get("mode") == "structural":
+                            result["readiness"].update(model_applied=False, reviews_applied=False)
                 changed = bool(candidate and candidate["sources_changed"])
                 if active and candidate is None:
                     with read_db() as db:
