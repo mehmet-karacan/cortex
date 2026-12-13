@@ -1,5 +1,15 @@
 # Karar Kaydı
 
+## Aşama 08 · Nihai MCP ve yerel işletim kabulü
+
+13.12.2026 tarihli TLCSKY-11585 talimatı 08'i açtı. Doğrulanan Cortex değişiklikleri yalnız mevcut `origin/main` ucuna normal push ile gönderilir. Kullanıcının çalışma ağacı ayrı tutulur. 07 yol haritası dışında, 02C `PAUSED_BY_USER` durumundadır. ODI girişi Smart Export XML ile sınırlıdır. Kurumsal güvenlik ve dağıtım kararları kendi kurum kanıtlarını gerektirir.
+
+Oracle için kaynak, Oracle profil sürümü, proje, izinli ortam ve içerik özeti aynı olan önceki snapshot açıkça seçilebilir. Geçersiz snapshot işi durdurur. Oracle DEV ve Git DDL kapsamı kesiştiğinde yönetim ayrı kaynak kanıtlarını gösterir ve paket yayın ile model işlemleri engellenir.
+
+Artımlı analiz tüm güncel birimleri ve sentez kapsamını muhasebeleştirir. Model isteği, kanıt kimlikleri, kapsam, derleyici, model ve talimat eşleştiğinde daha önce doğrulanmış görev çıktısı güncel snapshot kimlikleriyle tekrar bağlanır. Önceki doğrulama bulunmadığında yeni sonuç normal doğrulama kapılarından geçer. Küçük artımlı işler için mevcut sınır korunur ve kapsanmayan birimler açık kalır.
+
+Gateway yönetim ve sorgu profillerinde aynı dağıtım kimliğini gösterdi. 1.024 boyut ve beş girdili batch ölçüldü. Alt model revizyonu veya değişmez sürüm eşlemesi olmadan toplu indeks ve gerçek hibrit kabulü açılmaz. Yalnız yapısal, geçerli kaynak kesitleri ayrı yerel pilotlarda test makbuzuyla etkinleştirildi. [08 kanıtları](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım)
+
 ## Aşama 06 · Artımlı güncelleme ve yürütme sınırı
 
 Manuel Artımlı Güncelle, istek anında sabitlenen önceki tam paket ve yeni kaynak snapshot'ı üzerinden yürür. Aynı girdi ve politika yeni paket veya model isteği üretmez. Tam değişmez aday, değişen kaynakların ayrıştırması ve doğrulanmış önceki çıktıların yeniden kullanımıyla oluşturulur. Model ve talimat değişikliği, erişim kaybı veya geniş etki kapsamı yapısal güvenli durumu ve inceleme ihtiyacını açık tutar. Aktif runtime paketinin değiştirilmesi mevcut operatör yayın kapısına bağlıdır. [06 kabulü](16_DOGRULAMA_SONUCLARI.md#aşama-06--artımlı-güncelleme-kabulü)

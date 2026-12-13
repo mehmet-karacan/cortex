@@ -124,7 +124,13 @@ class IncrementalTests(unittest.TestCase):
             patch.dict("os.environ", {"CORTEX_BUILD_MODEL_REVISION": "incremental-semantic-fixture"}),
             patch("apps.management.pipeline.from_environment", gateway),
         ):
-            self.run_build("reuse_validated_cache", semantic=True)
+            baseline = self.run_build("reuse_validated_cache", semantic=True)
+            calls.clear()
+            unchanged = self.run_build("incremental", semantic=True)
+            self.assertEqual(unchanged["incremental"]["status"], "NO_CHANGE")
+            self.assertEqual(unchanged["incremental"]["previous_job"], baseline["id"])
+            self.assertIsNone(unchanged["package_id"])
+            self.assertEqual(calls, [])
             handle = self.client.post(
                 "/api/v1/imports", headers=self.headers, data={"project_id": self.gpu, "kind": "ddl_export"},
                 files={"file": ("ddl.sql", b"CREATE TABLE GPU.CURRENT_DATA (VALUE_ID NUMBER);", "text/plain")},

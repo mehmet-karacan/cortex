@@ -1,5 +1,63 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 08 · Yerel kullanım
+
+### Yönetim ve kaynaklar
+
+1. Windows'ta Python 3.13 yönetim ve runtime ortamlarını ayrı kurun. UI için `npm --prefix ui ci` ve `npm --prefix ui run build` çalıştırın. [Kurulum komutları](#yeniden-çalıştırma)
+2. Yönetim API'sini ve worker'ı aynı yerel SQLite dosyası ve çalışma alanıyla ayrı süreçlerde başlatın. Yönetim ve sorgu kimlik bilgileri mevcut güvenli kurulumdan çözülür. Paketi veya ham kaynak dosyalarını Git'e eklemeyin. [Yönetim ve worker girişleri](#yönetim-ve-worker-girişleri)
+3. Üstte GPU veya SKY seçin. Kaynaklar ekranında Bitbucket dalı ve alt dizini, onaylı Oracle metadata hedefi ve kapsamı, ODI Smart Export 11g/12c XML ya da belge yüklemesi tanımlayın. Bağlantı veya hash doğrulamasını kontrol edin. Aynı Oracle nesnesi için Git DDL ve DEV metadata aynı derleme kapsamına girerse kapsamı kaynak seçimiyle ayırın. Partner GPU kapsamındadır.
+4. Derlemeler ekranındaki Derle penceresinde yapısal, embedding-only veya yapılandırılmış uzman analizini seçin. Oracle için **Son doğrulanmış Oracle snapshot’ını kullan** seçeneği aynı kaynak ve profil sürümünün doğrulanmış kopyasını sabitler. Seçenek kapalıysa onaylı kaynaktan yeni metadata edinilir. Kaynak kapsamı zaten biliniyorsa Artımlı Güncelle ile önceki tam paketin üstüne yeni snapshot üretin. Değişikliksiz iş geçmişteki pakete bağlanır.
+5. Genel Bakış'ta parser ve kapsam sayaçlarını, Bilgi Keşfi'nde nesne ve ilişki kanıtını inceleyin. Derlemeler ekranında gerçek çağrı, token, süre ve kapsamı kontrol edin. Eksik token veya fatura bilgisi bilinmeyen olarak kalır. `ANALYSIS_INCOMPLETE` veya eksik vektör kapsamı olan adayın yayın kapısı kapalıdır. Kesintiden sonra aynı işe ait iş kaydı ve lease durumunu inceleyin. Belirsiz çağrı sonucu olan bir işi tamamlanmış kabul etmeyin.
+
+### Yerel pilot ve MCP istemcisi
+
+Canlı kullanım için her proje için ayrı etkin paket kökü, imzalı makbuz ve kullanıcı JWT audience tanımlayın. Yayın başarısızlığında önceki pointer ve paket çalışmaya devam eder. Geri dönüşte eski geçerli makbuz, güncel uygulama sürümüyle eşleşiyorsa aynı normal yayın kapısından geçirilir. GPU ve SKY için örnekteki portları iki ayrı runtime sürecine verin. [Paket yayın ve runtime komutları](#runtime-ve-yayın-kanıtı)
+
+```powershell
+./.cortex-runtime/Scripts/python -m apps.runtime --project gpu --package local/runtime-gpu --serve --port 8766
+./.cortex-runtime/Scripts/python -m apps.runtime --project sky --package local/runtime-sky --serve --port 8767
+```
+
+OpenCode 2 için proje yapılandırması. Yerel süreçte `CORTEX_GPU_MCP_TOKEN` ve `CORTEX_SKY_MCP_TOKEN` değişkenlerine ilgili audience ve proje yetkisini taşıyan kullanıcı erişim belirteçleri sağlanır. [OpenCode Streamable HTTP yapılandırması](https://opencode.ai/docs/mcp-servers/)
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "cortex-gpu": {
+        "type": "remote",
+        "url": "http://127.0.0.1:8766/mcp",
+        "oauth": false,
+        "headers": { "Authorization": "Bearer {env:CORTEX_GPU_MCP_TOKEN}" }
+      },
+      "cortex-sky": {
+        "type": "remote",
+        "url": "http://127.0.0.1:8767/mcp",
+        "oauth": false,
+        "headers": { "Authorization": "Bearer {env:CORTEX_SKY_MCP_TOKEN}" }
+      }
+    }
+  }
+}
+```
+
+Codex CLI için aynı iki yerel URL'yi ayrı sunucu olarak ekleyin. Mevcut kurulumun kullanıcı belirteci referansını ortam değişkeninden alın. [Codex MCP](https://developers.openai.com/codex/mcp)
+
+```toml
+[mcp_servers.cortex-gpu]
+url = "http://127.0.0.1:8766/mcp"
+bearer_token_env_var = "CORTEX_GPU_MCP_TOKEN"
+
+[mcp_servers.cortex-sky]
+url = "http://127.0.0.1:8767/mcp"
+bearer_token_env_var = "CORTEX_SKY_MCP_TOKEN"
+```
+
+Soruya paket durumuyla başlayın. Bir tablo için `get_catalog_status` ile güncel paketi alın, `search_catalog` ile tam adlı tabloyu bulun, `get_entity` ile nesneyi doğrulayın, `get_relations` ile `contains` ilişkilerinin yönünü okuyun ve `get_evidence` ile istenen kapsamda ilgili kaynak kanıtını alın. Araçlar arasında `expected_package_id` kullanarak tutarlı sürümü sabitleyin. Sorgu modeline erişim kesilirse `auto` sözcüksel erişime iner. Yalnız hybrid istenirse `DEPENDENCY_UNAVAILABLE` görünür.
+
+Aşama 08'in yerel pilotu ve gerçek yönetim adayları `%LOCALAPPDATA%/cortex/kanit/08-final-20261213` içindedir. Test pilotunun paket ve makbuz alanı `pilot-run-02/runtime-final-gpu` ile `pilot-run-02/runtime-final-sky`. Gerçek adaylar `git-katalog/packages` ve `oracle-karma/packages` altında yönetim incelemesi için korunur. Test makbuzu doğrulama anahtarı aynı kanıt dizininde `yerel-mcp-pilot/receipt-public.pem` yolundadır. Yeni yerel oturumda seçili proje ve audience için kendi güvenilir test kimlik sağlayıcınızı ayarlayın. [Açık kabul ve sonuçlar](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım)
+
 ## Aşama 06 · Artımlı güncelleme işletimi
 
 Derlemeler ekranındaki Artımlı Güncelle seçeneği, elle seçilen veya tüm etkin kaynakları normal worker ile kontrol eder. Kaynak sürümü, önceki tam aday ve iş politikası sabitlenir. Değişiklik yoksa operatör önceki adayın Bilgi Keşfi ekranını açabilir. Değişiklikte kaynak, etki ve yeniden kullanılan ayrıştırma/vektör sayıları iş kaydında görünür.

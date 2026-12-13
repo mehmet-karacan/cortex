@@ -232,6 +232,8 @@ class OracleAcceptance(unittest.TestCase):
                 row = next(item for item in manifest["source_snapshot"]["items"] if "oracle_metadata" in item)
                 self.assertEqual(row["content_sha256"], original["source_snapshot"]["items"][0]["content_sha256"])
                 self.assertEqual(row["revision"], original["source_snapshot"]["items"][0]["revision"])
+                self.assertEqual(row["oracle_metadata"]["frozen_at"],
+                                 original["source_snapshot"]["items"][0]["oracle_metadata"]["frozen_at"])
                 self.assertEqual(len(manifest["source_snapshot"]["items"]), 3)
 
             stored = self.root / "snapshots" / (original["source_snapshot"]["items"][0]["content_sha256"] + ".jsonl")

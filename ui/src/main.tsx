@@ -50,6 +50,11 @@ function BuildDialog({ project, close, onJobStarted }: {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const selectedSources = Form.useWatch('source_ids', form) as string[] | undefined
   const withOracle = sources.data?.items.some(row => row.kind === 'oracle_metadata' && selectedSources?.includes(String(row.id)))
+  useEffect(() => {
+    if (!form.isFieldTouched('analysis_mode')) {
+      form.setFieldValue('analysis_mode', withOracle ? 'structural' : 'configured')
+    }
+  }, [form, withOracle])
   const submit = async (values: {
     source_ids: string[]; build_mode: string; analysis_mode: 'structural' | 'configured' | 'embedding'; reuse_oracle_snapshot?: boolean
   }) => {
@@ -71,7 +76,7 @@ function BuildDialog({ project, close, onJobStarted }: {
     onCancel={busy ? undefined : close} onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden>
     {(error || sources.error) && <Alert type="error" title={error || sources.error} role="alert" />}
     <Form form={form} layout="vertical" onFinish={submit} onValuesChange={() => { requestKey.current = undefined }}
-      initialValues={{ build_mode: 'reuse_validated_cache', analysis_mode: 'structural' }}>
+      initialValues={{ build_mode: 'reuse_validated_cache', analysis_mode: 'configured' }}>
       <Form.Item name="source_ids" label="Kaynaklar" rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
         <Select mode="multiple" listHeight={112} optionFilterProp="label" options={sources.data?.items.map(row => ({
           value: String(row.id), label: `${row.source_name} · ${sourceKinds[String(row.kind)] ?? row.kind}`,

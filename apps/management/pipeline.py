@@ -278,6 +278,7 @@ def _previous_oracle_snapshot(db, project, source):
              AND json_extract(selected.value,'$.id')=i.source_config_id
              AND json_extract(selected.value,'$.resource_version')=?
              AND json_extract(selected.value,'$.oracle_profile_version')=?
+             AND json_extract(selected.value,'$.oracle_snapshot') IS NULL
            ORDER BY ss.created_at DESC,ss.id DESC LIMIT 1""",
         (source["id"], project, source["resource_version"], source["oracle_profile_version"]),
     ).fetchone()
@@ -289,13 +290,13 @@ def _previous_oracle_snapshot(db, project, source):
 def _reused_oracle_input(path, root, project, snapshot, source, target):
     with transaction(path) as db:
         row = db.execute(
-            """SELECT ss.config_sha256,i.revision,i.content_sha256 FROM source_snapshot ss
+            """SELECT ss.config_sha256,i.revision,i.content_sha256,ss.created_at FROM source_snapshot ss
                JOIN source_snapshot_item i ON i.source_snapshot_id=ss.id
                WHERE ss.id=? AND ss.project_id=? AND i.source_config_id=?""", (snapshot, project, source["id"]),
         ).fetchone()
     if row is None or not re.fullmatch(r"[a-f0-9]{64}", row[0]):
         raise ValueError("ORACLE_SNAPSHOT_UNAVAILABLE")
-    config, revision, checksum = row
+    config, revision, checksum, acquired_at = row
     try:
         path = root / "snapshot-policies" / f"{config}.json"
         if path.is_symlink() or path.stat().st_size > 1_048_576:
@@ -306,7 +307,7 @@ def _reused_oracle_input(path, root, project, snapshot, source, target):
         metadata = saved["oracle_inputs"][source["id"]]
         if metadata["adapter"] != oracle_sources.oracle.ADAPTER or metadata["environment"] != target.environment:
             raise ValueError("SNAPSHOT_POLICY_INVALID")
-        return revision, _read_snapshot(root / "snapshots", checksum), metadata["coverage"]
+        return revision, _read_snapshot(root / "snapshots", checksum), metadata["coverage"], metadata.get("frozen_at", acquired_at)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ValueError("ORACLE_SNAPSHOT_INTEGRITY_FAILED") from error
 
@@ -456,7 +457,7 @@ def _acquire_snapshot(queue, root, lease, stopped):
             records.append(row)
         db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
                    (now(), intake["id"]))
-    acquisitions, oracle_coverage, unavailable = {}, {}, set()
+    acquisitions, oracle_coverage, oracle_frozen_at, unavailable = {}, {}, {}, set()
     selected_by_id = {entry["id"]: entry for entry in selection["sources"]}
     incremental_mode = selection["mode"] == "incremental"
     saved_sources = selection.get("source_checkpoints", {}) if incremental_mode else {}
@@ -475,8 +476,11 @@ def _acquire_snapshot(queue, root, lease, stopped):
                 oracle_snapshot = selected_by_id[row["id"]].get("oracle_snapshot")
                 if oracle_snapshot:
                     target = oracle_sources.target_for_profile(profile, project_code)
-                    revision, files, coverage = _reused_oracle_input(queue.path, root, project, oracle_snapshot, row, target)
+                    revision, files, coverage, acquired_at = _reused_oracle_input(
+                        queue.path, root, project, oracle_snapshot, row, target,
+                    )
                     oracle_coverage[row["id"]] = coverage
+                    oracle_frozen_at[row["id"]] = acquired_at
                 else:
                     checkpoint = OracleCheckpoint(queue, lease, root, intake["id"], row, profile, details)
                     revision, files = _acquire(root, row, profile, project_code, stopped, checkpoint=checkpoint)
@@ -566,6 +570,8 @@ def _acquire_snapshot(queue, root, lease, stopped):
                 oracle_inputs[row["id"]] = {"adapter": oracle_sources.oracle.ADAPTER, "environment": target.environment,
                                             "source_name": parse_json(row["config_json"])["display_name"],
                                             "coverage": oracle_coverage[row["id"]]}
+                if row["id"] in oracle_frozen_at:
+                    oracle_inputs[row["id"]]["frozen_at"] = oracle_frozen_at[row["id"]]
         if oracle_inputs:
             plan["oracle_inputs"] = oracle_inputs
         if unavailable:
@@ -850,7 +856,7 @@ def worker_build(queue, root, lease, cancelled):
         sources.append(Source(item["source_key"], item["kind"], item["component_id"], item["revision"], files,
                               ("catalog:read", "catalog:source.read"), plan["required"][item["source_config_id"]],
                               plan.get("namespaces", {}).get(item["source_config_id"]),
-                              oracle_input | {"frozen_at": frozen_at} if oracle_input else None))
+                              {"frozen_at": frozen_at} | oracle_input if oracle_input else None))
     cache = None
     oracle_build = False
     incremental_mode = False

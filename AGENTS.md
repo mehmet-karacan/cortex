@@ -33,7 +33,7 @@ Eksik kurum bağlantısı, kimlik/CA, uygulama dağıtım kanıtı ya da model e
 
 ### TLCSKY-11585 Aşama Kapıları
 
-Bu görev için 04A.1 → 04B → 05 → 06 sırası ve dondurulmuş kabul kapıları [aktif görevde](AI/AKTIF_GOREV.md) geçerlidir. Aktif aşamada zorunlu kapı açıkken sıradaki aşama başlamaz. Doğrulanmış aşamanın Cortex `origin/main` hedefine normal commit ve push işlemleri açıkça onaylıdır. 06 kabulüyle durulur. 08 ancak yeni kullanıcı talimatıyla açılır.
+04A.1, 04B, 05 ve 06 tarihsel kabulü korur. 13.12.2026 tarihli kullanıcı talimatıyla [Aşama 08](AI/AKTIF_GOREV.md) açıldı. Doğrulanan iç adımlar yalnız Cortex `origin/main` hedefine commit ve normal push ile gönderilir. Aşama 08'in zorunlu kapıları geçmeden görev tamamlandı yazılmaz. Yeni aşama, 07 veya PROD başlatılmaz.
 
 ## Uygulama Ve Kanıt
 

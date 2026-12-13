@@ -1,5 +1,11 @@
 # Codex Geliştirme Planı
 
+## Aşama 08 · Açık kabul
+
+13.12.2026 tarihli TLCSKY-11585 görevi, doğrulanmış 06 tabanı `873c5dc` üzerinden 08'i açtı. Sabit F01–F05 ölçütleri geçerlidir. GPU ve SKY başına 6 olumlu ve 2 olumsuz gerçek kaynak vakası, değişiklikten ve model çağrısından önce donduruldu. Eşikler her projede en az 5/6, toplam 11/12, olumsuzlarda 4/4 ve kritik hata 0 olarak kalır. Önceki 05 için exact 8/8, kanıt 24/24 ve ilk beşte en az 23/24 aranır. Gerçek hibrit ayrıca ölçülür.
+
+Oracle snapshot ve artımlı muhasebenin ürün düzeltmesi, yerel doğrulaması ve normal push kontrolü tamamlandı. Tam gerçek indeks, nihai cevap kalitesi, geniş adayların yapısal kapsamı ve kurum onayı açık olduğu için 08 `COMPLETED` durumuna geçmedi. Aynı aşamanın açık kapıları [kabul kaydında](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım) izlenir. 07, PROD ve daha önce durdurulan 02C koşumu kapsam dışı kalır.
+
 ## Onaylı güncel sıra
 
 TLCSKY-11585 için 04A.1 → 04B → 05 → 06 sırası geçerlidir. Her aşamada sabit zorunlu kabul kapıları geçtikten sonra doğrulanmış commit ve normal `origin/main` push tamamlanır. Açık FAIL, BLOCKED veya NOT_RUN varken sıradaki aşama başlamaz. 06 tamamlanınca yürütme durur. [Aktif görev ve kabul kapıları](AKTIF_GOREV.md)

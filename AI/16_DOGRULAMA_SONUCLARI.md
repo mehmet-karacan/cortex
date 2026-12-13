@@ -1,5 +1,65 @@
 # Doğrulama Sonuçları
 
+## Aşama 08 · Nihai MCP ve yerel kullanım
+
+TLCSKY-11585. Başlangıç `873c5dc2905a0f492cce877c3b57d681ec8bb1db`. Oracle snapshot ve artımlı analiz değişiklikleri `0f413c67b1e538049e5df721aeafa7b0b59124f8` üzerinden `origin/main`'e gönderildi. 04A.1, 04B, 05 ve 06 başlangıç kanıtları tarihsel sonuç olarak korunur. Bu aşamanın çalışma durumu **AÇIK**.
+
+Dondurulmuş 12 olumlu ve 4 olumsuz vakanın SHA-256 değeri `b5063c612c7f182464f581872b01836944db2201a0bd88d91d5dbc1c9fca9300`. 05'in 24 olumlu ve 4 olumsuz vakalık giriş özeti `1feda75de86268aa82206908cf0bcf039ad17b9481248f31b1e03d7781d73814`. Kayıtlar proje, kaynak hash'i, kanıt konumu, yön veya koşul, izin bağlamı ve kabul eşiğini içerir. Beklenenler sabit Git nesneleri, bağımsız kaynak incelemesi ve GPU ODI XML'in yerel anahtar kontrolüyle ilişkilendirildi.
+
+| Kapı | Sonuç | Gözlem ve açık koşul |
+|---|---|---|
+| F01 | BLOCKED | GPU Oracle DEV snapshot'ı, uygulama kodu ve gerçek ODI XML ile normal API/worker akışında yeniden kullanıldı. Yapısal aday üç gerçek kaynak grubunu içeriyor. Oracle edinimi ve model çağrısı 0. Aynı akıştaki embedding-only ve uzman analizi kontrollü fixture ile geçti. Gerçek karma kaynak model koşumu, sabit model revizyonu ve uygun analiz kapsamı gerektiriyor. |
+| F02 | BLOCKED | Artımlı uzman adayı temiz tam referansın uzman iddialarıyla eşleşti ve iki aday aynı normal onay kapısından geçti. Değişikliksiz uzman işinde önceki paket kullanıldı, yeni paket ve çağrı 0. Tam gerçek vektör ve tam anlamsal kapsam açık. |
+| F03 | BLOCKED | Gerçek kaynak kesitlerinde iki ayrı CLI runtime ve beş araçla üç ardışık yerel HTTP koşumu geçti. Güncel 05 exact 8/8, ilk beş 23/24, negatif 4/4. 24 vakanın eski kanıtları korunuyor. Bir vakada ek parser kanıtı nedeniyle kanıt listesi birebir 23/24. Kontrollü vektör 24/24. Gerçek Codex istemcisi her proje için beş çağrıyı tamamladı. Geniş adayların gerçek hibriti ve 12/4 cevap kabulü açık. |
+| F04 | BLOCKED | Ayrı GPU ve SKY yapısal kesitleri, yerel test imzası ve normal aktivasyon kapısıyla pilot edildi. Kapsam engelli geniş adaylar aday kaldı. Kurumun izinli non-PROD sürüm makbuzu ve kurum güvenlik kararı mevcut koşumda doğrulanmadı. |
+| F05 | BLOCKED | Yönetim ve ayrı runtime testleri, Vite/TypeScript, Edge ve bağımlılık kontrolleri kaydedildi. Tam kabul üçlemesi için F02–F04 bekleniyor. |
+
+### Gerçek paket ve model muhasebesi
+
+| Kapsam | Aday manifest SHA-256 | Kaynak | Nesne | İlişki | Kanıt | Uygun parça | Eşsiz embedding girdisi | Yapısal engel |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GPU Git DDL, uygulama ve ODI | `d22d899587b0a5a660830fd50b244c2701adf5ab0ac66d7b851feecf0d9a5c` | 7 | 61.394 | 82.299 | 116.167 | 61.482 | 61.473 | 6 |
+| GPU Oracle DEV, uygulama ve ODI | `5b32f8218275c7daabd6a8491d6daac8530f41a3c340c6cca2b9c37fa2df12439` | 7 | 62.733 | 88.562 | 160.460 | 62.893 | 62.880 | 6 |
+| SKY Git DDL ve uygulama | `0dfd1c24179452300b0411b7f1f164a4685c0a2397e6af29c814949ac8652e9c` | 3 | 46.759 | 61.880 | 80.740 | 46.833 | 46.802 | 3 |
+
+GPU Git koşumu 95,016 saniye, GPU Oracle karma koşumu 105,926 saniye ölçüldü. SKY adayı ve sayaçları yönetim kayıtlarından yeniden doğrulandı. İlk katalog denetimindeki alan hatası nedeniyle SKY için güvenilir duvar süresi çıkarılmadı. Oracle karma tekrarında ilk edinim zamanı pakette korundu. Üç yapısal işte model isteği 0. 04A.1'deki 751 kısmi DDL, 04B'deki 274 açık ODI kaydı ve onaylı tek Oracle gövde dışlaması açıklanan kapsam sınırlarıdır. SKY ODI export'u ve ayrı belge kapsamı için yeni girdi yok. SKY ODI `NOT_RUN`. GPU ODI 11g ve 12c hash'leri, seçilen 5 checkout revizyonu, aday kaynak hash'leri ve ayrıştırma sayaçları yerel kanıtta bulunur.
+
+LiteLLM `Embedding-IT`, yönetim ve sorguda aynı gateway dağıtım kimliğini bildirdi. Yönetim 5 sentetik metni tek çağrıda 1.024 boyutla döndürdü, 36 giriş tokenı ve 337,2 ms ölçüldü. Sorguda 1 girdi, 8 token ve 192,5 ms ölçüldü. Alt model revizyonu ve sağlayıcı fatura tutarı bildirilmedi. Sabit revizyonla uyumlu yeniden kullanılabilir vektör kanıtı mevcut adaylarda yok. Ölçülen batch 5 ile GPU karma adayında 12.576 ve SKY adayında 9.361 yeni çağrı planlanır. GPU Git DDL alternatifi tek başına 12.295 çağrı gerektirir. Bu sayılar ölçülen batch üzerinden plan tahminidir. Toplu iş ve canlı completion başlatılmadı.
+
+### Protokol, aday araması ve arayüz
+
+İki küçük gerçek DDL kesiti normal yönetim API/worker ile derlendi, ayrı test imzasıyla normal kapıdan etkinleştirildi ve ayrı runtime CLI süreçlerinde çağrıldı. Üç yeni HTTP oturum çiftinde beş araç, exact bulma, ilişki yönü, kanıt, yanlış proje/paket ve kaynak kapsamı reddi tekrarlandı. Süre proje başına 90–125 ms. Model çağrısı 0. Yerel test makbuzuyla üç ardışık protokol koşumu, yayıma uygun küçük DDL kesitlerini kapsar. Codex CLI 0.177.4 app-server, aynı iki yerel runtime'ı kendi yapılandırmasından açtı. Her projede beş aracı listeledi ve beş gerçek çağrı zinciri yürüttü. Model çağrısı 0. OpenCode 2.5.1 ise iki yapılandırılmış sunucuyu listelemedi.
+
+05 regresyonunda yeni GPU ve SKY yapısal adayları ile sabit gerçek Oracle ve ODI alt korpusları kullanıldı. Exact 8/8, FTS+graph Recall@5 23/24, dört negatif 4/4 ve p95 142,619 ms. Bir GPU sınıfına eklenen parser kanıtı, eski iki kanıtın kimliğini veya içeriğini değiştirmedi. Kontrollü deterministik vektör ile ilk beş 24/24. 08'in aday tanısında GPU ODI yazım bağı ve SKY HTTP işlemi kaynakla eşleşti. Kalan 10 olumlu vakada beklenen koşul, hesap veya kaynak bağı statik adaydan kanıtlanamadı. Nihai cevaplar puanlanmadı. İki şema ayrımı negatifi geçti. İki dinamik vakada kapsam uyarısı görüldü. Uyarı cevabın doğruluğu yerine sayılmadı.
+
+Yönetim `python -m unittest discover` 211 koşum, 205 başarılı ve 6 koşul dışı. Ayrı runtime `python -m unittest tests.test_t01 tests.test_t10` 13/13. Oracle, artımlı derleme ve yarışan yayın/geri dönüş son regresyonu 30/30. TypeScript ve Vite derlemesi geçti. Edge'de standart yönetim 13/13, sürüm akışı 1/1 ve Oracle/analiz fixture 3/3 ayrı test sunucularında geçti. İki gerçek projede beş ekran, 1440/1920/320 genişlik ve açık/koyu tema için 60 görüntü, klavye ile tema değiştirme ve yatay sayfa kaydırması denetlendi. Yönetim ve runtime `pip check`, sabit Python bağımlılıklarında `pip-audit` ve UI için `npm audit` çalıştı. Taranan sürümler için araçlar bilinen açık bildirmedi. Yönetim, runtime ve UI CycloneDX kayıtları yerel kanıta yazıldı. Container, kurum CI, güvenlik komitesi ve gerçek sürüm makbuzu `NOT_RUN`.
+
+### K01–K22 ve G01–G13 izlenebilirliği
+
+| Kimlik | Durum | Güncel dayanak |
+|---|---|---|
+| K01, K02, K03, K04 | Yerel PASS | Beş araç, iki bağımsız süreç, yabancı paket reddi ve current-only testleri. Partner bileşenleri GPU adayında yer aldı. |
+| K05, K06, K07, K08 | Yerel PASS | İmzalı yerel makbuz, paket hash/SQLite/FTS doğrulaması ve runtime import denetimi. Yeni canlı Oracle edinimi veya iş verisi erişimi yapılmadı. |
+| K09 | Yerel PASS / kurum NOT_RUN | Ayrı FastMCP HTTP kimlik, Host, Origin ve araç şema testleri. Kurum taşıma/kimlik altyapısı sınanmadı. |
+| K10, K11, K12, K13, K14 | Yerel PASS | Edge, hash'e sabitlenmiş checkout, tekrar eden iş, lease/ilerleme ve model çağrı muhasebesi testleri. Gerçek fatura uzlaştırması açık. |
+| K15 | KISMİ | Yönetim ve sorgu LiteLLM smoke PASS. Bağlı modelin değişmez revizyonu açık. |
+| K16 | KISMİ | DDL ve ODI yapı/kanıt sayaçları, 05 kaynak kanıtı. 751 kısmi DDL ve 274 ODI açık kayıt korunuyor. |
+| K17, K18 | Yerel PASS / kurum NOT_RUN | Yetki ve kapsam, SQLite/FTS, ZIP/XML/path, geçit, kaynak girişi ve sır sızıntısı negatifleri. Kurum ağ ve işletim politikası doğrulaması açık. |
+| K19, K20 | Yerel PASS | Türkçe kabul kaydı, normal girişlerin kullanım ve duruş koşulları. |
+| K21 | NOT_RUN | Kurum güvenlik komitesi kararı görülmedi. |
+| K22 | Yerel PASS | Query kesintisi fixture, açık hybrid isteğinde bağımlılık hatası ve iki süreçte modelden bağımsız arama. |
+| G01, G02, G03 | Yerel PASS | Hash/FK/FTS, artımlı eşdeğerlik ve silme, proje/rol/kanıt/cursor izolasyonu. |
+| G04 | KISMİ | Yerel güvenlik negatifleri geçti. [Güvenlik vakalarının](../sozlesmeler/guvenlik-kabul.csv) bütününün tek aynı koşumda çalıştığı kanıtlanmadı. |
+| G05 | KISMİ | Gerçek kaynak envanteri ve yapısal adaylar işlendi. Kaynak kapsamı ve çıkarım boşlukları var. |
+| G06 | Yerel PASS | 05 exact 8/8, 24/24 beklenen kanıt korundu. |
+| G07 | KISMİ | FTS+graph 23/24, kontrollü vektör 24/24. Gerçek tam model indeksi ve canlı hibrit açık. |
+| G08 | NOT_RUN | 08 nihai cevap koşumu açık. 02C `PAUSED_BY_USER`. |
+| G09, G10, G11 | Yerel PASS | Kullanım/eksik sayaç, lease/fencing ve Edge kontrolleri. Kurum fatura ve tarayıcı matrisi açık. |
+| G12 | KISMİ | Yetkili LiteLLM smoke ve sabit gerçek yerel kaynaklar. Yeni Bitbucket canlı smoke ve kurum ağ denetimi `NOT_RUN`. LDAP/SSO kapsam dışı. |
+| G13 | Yerel PASS / kurum NOT_RUN | Ayrı test imzası, önceki paket koruması, yanlış paket ve eksik kanıt retleri. Kurum makbuzu ve PROD kapsam dışı. |
+
+Aşama 08'in repo dışı kanıt dizini `%LOCALAPPDATA%/cortex/kanit/08-final-20261213`. Dondurulmuş set, gerçek kaynak revizyonları, aday paketleri, ayrı runtime pilotu, ekran görüntüleri, benchmark ve bağımlılık sonuçları orada korunur. Ortak standart kaynak kopyası yerel kurulumdan okundu. Kurulum bir Git çalışma ağacı olarak sunulmadığından ortak skill commit'i bağımsız doğrulanamadı.
+
 ## Aşama 04A.1 · Tam şema kabulü
 
 TLCSKY-11585, 13.12.2026. Ürün tabanı a6ed5c0 ve bağlı çalışma ağacındaki 04A.1 kod/sözleşme farkı. Canlı edinim farkının SHA-256 değeri eddc7deff01394442a3b0e73e94afb166792f67f19b58b13581e4a06073c1690. İlk yerel ayrıştırma turunun kod ve sözleşme farkı 9fe4269ea08e00c0a57814946f13341a68c3333b0a4871223ee20210ef8d2173. Bu inceleme sonunda kod ve sözleşme farkının SHA-256 değeri 5fe32d5899118299a0e1af0cf41ef61805ba12b1cd86b9f37b499f642c109ead.

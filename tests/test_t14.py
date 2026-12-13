@@ -74,6 +74,26 @@ class PublicationTests(unittest.TestCase):
         recovered = activate(self.current.root, second, receipt_bytes=self.sign(receipt), **options)
         self.assertEqual(recovered["activation_sequence"], 2)
 
+    def test_competing_publisher_and_rollback_keep_current_release_coherent(self):
+        first, first_receipt, first_options = self.candidate("FIRST")
+        second, second_receipt, second_options = self.candidate("SECOND", "FIRST")
+        activate(self.current.root, first, receipt_bytes=self.sign(first_receipt), **first_options)
+        lock = self.current.root / ".publish.lock"
+        with lock.open("xb"):
+            with self.assertRaisesRegex(ValueError, "PUBLICATION_BUSY"):
+                activate(self.current.root, second, receipt_bytes=self.sign(second_receipt), **second_options)
+            self.assertEqual(read_pointer(self.current.root)["package_id"], "FIRST")
+        lock.unlink()
+        activate(self.current.root, second, receipt_bytes=self.sign(second_receipt), **second_options)
+        rollback = activate(self.current.root, first, receipt_bytes=self.sign(first_receipt),
+                            **(first_options | {"expected_previous": "SECOND"}))
+        self.assertEqual(rollback["activation_sequence"], 3)
+        restarted = CurrentPackage(self.current.root, "gpu", "synthetic-app", "local-test", self.key.public_key())
+        manifest, database = restarted()
+        with closing(database):
+            self.assertEqual(manifest["package_id"], "FIRST")
+            self.assertEqual(database.execute("SELECT count(*) FROM entity WHERE qualified_name='GPU.SECOND'").fetchone(), (0,))
+
     def test_requires_activation_proof_and_expected_application_release(self):
         with self.assertRaises((OSError, ValueError)):
             self.current()
