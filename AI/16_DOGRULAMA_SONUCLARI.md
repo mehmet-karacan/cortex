@@ -53,6 +53,30 @@ Paket doğrulanmış 33.862 nesne, 46.305 ilişki ve 30.535 DDL kanıtı taşıy
 
 Son yönetim regresyonunda 196 testin 191'i geçti. İzole runtime'a ait beş test kendi ortamında geçti. Onaylı dışlama ve yorum güvenliği vakaları üç bağımsız süreçte 3/3, Edge Oracle akışı 1/1 ve TS/Vite geçti. Gerçek model çağrısı sıfır. Ürün kodu ve sözleşme farkının SHA-256 değeri e884fa96f9f03d0a2586e0ec5c1d317eb3e7c01b6fca9517aa82dc85a833e8ef. Kanıt ve aday %LOCALAPPDATA%/cortex/kanit/04a1-gpu-dev-20261213 altında s03-onayli-kapsam-kabul.json ve workspace-s03-kabul dizininde.
 
+## Aşama 04B · ODI Smart Export ve lineage kabulü
+
+13.12.2026 · TLCSKY-11585 · Taban aff6205. Başlangıç ve son ölçüm aynı GPU 11g Smart Export dosyasına aittir. SHA-256 b760c6f6d04bc2b1c5b51cecb2161180d116f6a2dc7ded2781e6113767c8f95e. GPU 12c Smart Export SHA-256 a29eee08d76d248748a6b4736f620d43cbdf8eeafdbc4d7cf241d2a3a6eaf5c7. İki girdi de yerel ve onaylı. SKY ODI dosyası sağlanmadığından SKY ODI ayrı kapsam kaydında NOT_RUN.
+
+| GPU 11g ölçümü | Başlangıç | Son |
+| --- | ---: | ---: |
+| Nesne kimliği | 14.447 | 14.745 |
+| Ayrıştırıcı ilişki ve kaynak konumu çifti | 25.615 | 26.960 |
+| Eksik join hedefi | 35 | 35 |
+| Doğrulanmamış ifade bağı | 391 | 227 |
+| Doğrulanmamış fiziksel bağ | 666 | 12 |
+| Toplam açık kayıt | 1.092 | 274 |
+
+818 açık kayıt giderildi. Önceki nesne ve ilişki-kanıt kümelerinde kayıp sıfır. İlişki ve kaynak konumu çiftleri aynı ilişkinin farklı kanıtlarını ayrı sayar. 1.092 başlangıç kaydı kaynak kimliğinin özetiyle tek tek muhasebeleştirildi. Açık 35 join hedefinin 17'si tablo, 18'i kolon kimliği içermiyor. 227 açık ifade bağında 119 güvenlik işareti, 80 desteklenmeyen AST biçimi, 23 çözülemeyen kolon veya scope, iki eksik dataset bağı, iki tamamlanmamış eksi işleci ve bir boyut sınırı bulundu. Fiziksel 12 açık, 11 bağlam uyuşmazlığı ve bir FILE topology bağından oluşur. 11g adayında 13 FILE veri deposunun kaynak yolu yalnız simgesel, dosya içeriği okunmadı. Kaynak ayrıştırma kapsamı iki profilde de PARTIAL.
+
+| Kapı | Durum | Kanıt |
+| --- | --- | --- |
+| D01 | PASS | Sabit 11g hash'i, 1.092 kayıt için önce/sonra muhasebesi ve 11g/12c güvenli XML importu. Önceki nesne ve kaynak konumu çiftlerinin tamamı korundu. |
+| D02 | PASS | 11g mapping için ayrı hedef ve ara şema eşlemesi. Topology ile doğrulanmış FILE bağı, güvenli Oracle kolon/alias ve DISTINCT ayrıştırması, ODI değişkeninin değersiz yer tutucusu. Eksik, çelişkili, uzak ve çapraz kapsam adayları doğrulanmış ilişki üretmedi. |
+| D03 | PASS | GPU 11g ve 12c normal yönetim yükleme, snapshot, worker ve aday zincirinden geçti. 11g için 290 fiziksel okuma, 153 fiziksel yazma, 26 ara şema ilişkisi ve 3.076 dönüşüm ilişkisi. Ham XML bağlarının denetiminde 2.136 fiziksel kolon kanıtı eşleşti. 12c için 300 fiziksel kolon kanıtı eşleşti. Yönetim, Edge ve MCP aynı seçili 11g XML kanıtını döndürdü. Yetkisiz proje ve kaynak okuma reddedildi. Gerçek model çağrısı sıfır. |
+| D04 | PASS | Yönetim regresyonunda 201 testin 196'sı geçti ve runtime'a ayrılan beş test izole ortamda 5/5 geçti. 13 küçük ODI vakası üç bağımsız süreçte 13/13. TS/Vite ve gerçek GPU Edge 1/1. Oracle ve yönetim Edge kontrolleri 13/13. Aşama 03 sabit Edge kontrolü, ortak koşumda başka testin değiştirdiği kaynak listesinden etkilendi ve taze fixture deposunda 1/1 geçti. |
+
+Kanıt dizini %LOCALAPPDATA%/cortex/kanit/04b-odi-20261213. Başlangıç ve kayıt denetimi d01-baseline.json ve d01-acik-kayit-denetimi.json dosyalarında. Son normal akış, bağımsız XML kontrolü, MCP ve Edge kanıtları d03-tam-akis.json, d03-native-lineage.json, d03-mcp-wire.json ve d03-edge-mcp-proof.json dosyalarında. XML dosyaları ve gerçek paketler yerel kanıt alanında kaldı. [Oracle ODI 11g interface](https://docs.oracle.com/cd/E29505_01/integrate.1111/e12643/interfaces.htm) · [Oracle ODI 12c mapping](https://docs.oracle.com/middleware/12212/odi/develop/mappings.htm) · [Oracle ODI export ve import](https://docs.oracle.com/en/middleware/fusion-middleware/data-integrator/12.2.1.4/odidg/exporting-and-importing.html)
+
 ## Aşama 04A · Oracle metadata kabulü
 
 Ürün revizyonu `788d2d50a2aba32ab8cd133675ef8a0576c5055d`. Başlangıç `daa556a1d5c889bbda53dbe2a2e6ec35c034dc14`. 13.12.2026 ilk yerel doğrulaması ve aynı günkü canlı tekrar aşağıda kayıtlıdır.

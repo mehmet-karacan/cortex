@@ -11,7 +11,7 @@ const relationLabels: Record<string, string> = {
   joins: 'Birleştirir', transforms: 'Dönüştürür', implements: 'Uygular', imports_type: 'Türü içe aktarır',
   transforms_to: 'Dönüştürür', maps_to: 'Eşler', joins_column: 'Kolonu birleştirir',
   filters_column: 'Kolonla filtreler', reads_column: 'Kolonu okur', writes_column: 'Kolona yazar',
-  reads_physical: 'Fiziksel kaynağı okur', writes_physical: 'Fiziksel kaynağa yazar',
+  reads_physical: 'Fiziksel kaynağı okur', writes_physical: 'Fiziksel kaynağa yazar', stages_in: 'Ara şemada hazırlar',
   used_in_condition: 'Koşulda kullanılır', uses_condition: 'Koşulu kullanır', uses_expression: 'İfadeyi kullanır',
 }
 export const relationLabel = (kind: string) => relationLabels[kind] ?? kind.replaceAll('_', ' ')

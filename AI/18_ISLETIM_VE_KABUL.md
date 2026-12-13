@@ -1,5 +1,11 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 04B · ODI kaynak işletimi
+
+ODI kaynak girişi 11g ve 12.2.1 Smart Export XML ve güvenli ZIP ile çalışır. Ayrıştırıcı v4, geçmiş parser önbelleğini geçersiz kılar. Aday paket yeni bir kaynak taramasıyla oluşur. Uygulama XML'deki context, logical schema ve physical schema bağlarını kullanır. Interface ara şeması ayrı kanıtla gösterilir. Simgesel FILE kaynağı dosya sistemine erişilmeden temsil edilir. Canlı ODI bağlantısı işletim kapsamı dışında.
+
+GPU 11g ve 12c adayları normal yönetim hattında üretildi. 11g lineage kanıtı Edge ve MCP üzerinden eşleşti. Eksik hedefler, desteklenmeyen ifadeler ve çözülemeyen topology nedeniyle kaynak ayrıştırma durumu PARTIAL görünür. SKY ODI gerçek koşumu NOT_RUN. Adayın yayın ve etkinleştirme kapıları yürürlükte. [Ölçümler ve kanıt](16_DOGRULAMA_SONUCLARI.md#aşama-04b--odi-smart-export-ve-lineage-kabulü)
+
 ## Aşama 04A.1 · Tam şema işletimi
 
 Kaynaklar ekranında mevcut onaylı Oracle profilini ve izinli şemaları seçin. Nesne adını boş bırakarak desteklenen türler için yapısal taramayı başlatın. Derlemeler ekranında seçili nesnelerin kaçının işlendiği, edinildiği ve edinilemediği görülür. Genel Bakış kaynak ayrıntısında edinim muhasebesi ve ayrıştırılan dosya sayısı yer alır. Bilgi Keşfi aynı işin adayını açar.

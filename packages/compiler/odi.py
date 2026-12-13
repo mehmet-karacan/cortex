@@ -7,12 +7,12 @@ from collections import Counter
 
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
-from sqlglot import exp, parse_one
+from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from packages.compiler.ingest import SIGNATURE
 from packages.compiler.model import Analysis, Entity, Proof, Reference
-from packages.compiler.odi_lineage import add_lineage
+from packages.compiler.odi_lineage import add_lineage, file_resource_name, parse_expression
 
 
 SPECS = {
@@ -62,7 +62,7 @@ SPECS_12 = SPECS | {
 LEGACY_ONLY = {"SnpPop", "SnpSourceTab", "SnpDataSet", "SnpPopCol", "SnpPopMapping"}
 NUMBERS = {"ITable", "IDataSet", "IPop", "IPackage", "ScenNo", "OkNextStep", "KoNextStep",
            "ICol", "IPopCol", "ISourceTab", "ITxtMap", "ITableFk", "ITablePk", "IColFk", "IColPk",
-           "IConnect", "IContext", "ILschema", "IPschema", "IAgent", "ILagent", "ITrt", "DefITxt", "ColITxt",
+           "IConnect", "IContext", "ILschema", "IndWorkTarg", "IPschema", "IAgent", "ILagent", "ITrt", "DefITxt", "ColITxt",
            "IOwnerMapping", "IOwnerMapComp", "IOwnerMapCp", "IStartMapCp", "IEndMapCp", "IOwnerMapAttr",
            "IMod", "ISrcSet", "ITable1", "ITable2", "ITxtSql", "IMapRef", "IRefId", "IOwnerMapExpr", "IRefMapAttr",
            "IScopingMapCp", "IExecUnit", "IOwnerDs", "ILschemaRef", "IMapComp", "IMapCp", "IMapExpr", "IOwnerPhyNode"}
@@ -91,14 +91,34 @@ def _profile(node):
     raise UnsupportedOdiVersion()
 
 
+_EXPRESSION_QUOTES = re.compile(r""" "(?:""|[^"])*" | (?<![A-Za-z0-9_$#])(?:n)?'(?:''|[^'])*' """, re.IGNORECASE | re.VERBOSE)
+_EXPRESSION_CHARACTERS = re.compile(r"""[A-Za-z0-9_.$#\s,+*/%<>=!?()'"|:-]+""")
+_ODI_VARIABLE = re.compile(r"(?<![A-Z0-9_.$#])#[A-Z][A-Z0-9_]*(?:\.[A-Z][A-Z0-9_]*)?(?![A-Z0-9_.$#])", re.IGNORECASE)
+
+
+def _mask_odi_variables(text):
+    if "#" not in text or re.search(r"(?<![A-Z0-9_$#])n?q'", text, re.IGNORECASE):
+        return text
+    parts, start = [], 0
+    for quoted in _EXPRESSION_QUOTES.finditer(text):
+        parts.append(_ODI_VARIABLE.sub("?", text[start:quoted.start()]))
+        parts.append(quoted[0])
+        start = quoted.end()
+    parts.append(_ODI_VARIABLE.sub("?", text[start:]))
+    return "".join(parts)
+
+
 def _safe_expression(text):
-    if not 1 <= len(text) <= 2000 or not re.fullmatch(r"[A-Za-z0-9_.$#\s,+*/%<>=!?()'\"|:-]+", text):
+    if not 1 <= len(text) <= 2000 or SIGNATURE.search(text) or any(
+        token in text for token in ("--", "/*", "://", "@", "<%")
+    ):
         return None
-    if SIGNATURE.search(text) or any(token in text for token in ("--", "/*", "://", "@", "<%")):
+    checked = _EXPRESSION_QUOTES.sub(lambda match: match[0] if match[0].startswith('"') else "?", text)
+    if not _EXPRESSION_CHARACTERS.fullmatch(checked):
         return None
     try:
-        parsed = parse_one(text, read="oracle")
-        if isinstance(parsed, (exp.Command, exp.DDL, exp.Transaction)):
+        parsed = parse_expression(_mask_odi_variables(text))
+        if parsed is None or isinstance(parsed, (exp.Command, exp.DDL, exp.Transaction)):
             return None
         safe = parsed.transform(lambda node: exp.Placeholder() if isinstance(node, exp.Literal) else node)
         normalized = safe.sql(dialect="oracle")
@@ -164,6 +184,12 @@ def _collect(source):
         node.clear()
     for key in duplicate:
         rows.pop(key)
+    for key, fields in rows.items():
+        if key[0] != "SnpTable":
+            continue
+        model = rows.get(("SnpModel", fields.get("IMod")), {})
+        if model.get("TechIntName") == "FILE" and fields.get("ResName") and not file_resource_name(fields["ResName"]):
+            fields["ResName"] = "#UNRESOLVED_FILE_RESOURCE"
     return profile, rows, len(duplicate)
 
 
@@ -182,7 +208,7 @@ def analyze_stream(source):
         result.gaps.append("ODI_DUPLICATE_IDENTITIES")
     entities = {}
     specs = SPECS_12 if profile == "12c" else SPECS
-    result.parser = f"odi-{profile}-v3"
+    result.parser = f"odi-{profile}-v4"
 
     def proof(key, excerpt, field=None):
         locator = {"xml_class": key[0], "native_key": list(key[1:])}

@@ -9,7 +9,7 @@ Kullanıcı, 06 dahil kalan geliştirme aşamalarının tek aktif görev dosyas�
 | Sıra | Aşama | Zorunlu çıktı | Başlangıç durumu |
 |---|---|---|---|
 | 1 | 04A.1 | GPU DEV tam yetkili uygulama metadata edinimi ve ölçeklenebilirlik | COMPLETED · S01–S04 PASS |
-| 2 | 04B | ODI Smart Export XML ayrıştırma ve lineage kalitesi | PENDING |
+| 2 | 04B | ODI Smart Export XML ayrıştırma ve lineage kalitesi | COMPLETED · D01–D04 PASS |
 | 3 | 05 | Contextual Embedding ve akıllı bilgi erişimi | PENDING |
 | 4 | 06 | Artımlı analiz, invalidation ve doğrulanabilir bilgi güncelleme | PENDING |
 | Sonraki | 08 | Nihai MCP ve kurumsal kullanım kabulü | Bu dosyanın dışında; yeni kullanıcı talimatı gerekir |
@@ -35,6 +35,12 @@ Zorunlu S03 açık olduğundan çalışma 04A.1'de durdu. Commit ve push tamamla
 ### S03 onaylı kapsam
 
 Kullanıcı uzak veritabanı bağlantısı içeren tek paket gövdesini açıkça kapsam dışında bıraktı. Nesne sürümüne bağlı onay kaydı oluşturuldu. Güncel normal yönetim işi 2.568 kapsam içi DDL'in tamamını edindi. Dışlanan gövde pakette yer almadı. Sıfır model çağrısı, doğrulanmış paket ve 12 katalog örneğiyle S03 PASS. [Son kabul](16_DOGRULAMA_SONUCLARI.md#s03-onaylı-kapsam-kabulü)
+
+### 04B başlangıcı
+
+04A.1 commit'i aff62056514931e78aa77eaed8715db21ce583f3 olarak origin/main üzerinde doğrulandı. 04B, GPU 11g Smart Export başlangıç ölçümü ve dondurulmuş D01–D04 kapılarıyla başladı. Sonraki kabul için model çağrısı yok.
+
+GPU 11g başlangıcındaki 1.092 açık kaydın 818'i giderildi. Nesne ve ilişki kanıtı kaybı sıfır. Gerçek 11g ve 12c XML normal yönetim hattında ve MCP'de, 11g ayrıca Edge'de doğrulandı. 274 açık kayıt gerekçeli kaynak, güvenlik ve kapsam sınırlarıyla izleniyor. [04B kabul kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-04b--odi-smart-export-ve-lineage-kabulü)
 
 ### Ortak çalışma ve kabul disiplini
 

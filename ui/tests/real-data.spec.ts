@@ -105,26 +105,33 @@ test('GPU gerçek ODI 11g exportu paket ve yetkili kanıt üretir', async ({ pag
   const response = await page.request.get('/api/v1/catalog' + projectQuery + '&component=odi&kind=odi_mapping')
   expect(response.ok()).toBe(true)
   const { items } = await response.json() as { items: { entity_id: string }[] }
-  let sample = ''
+  let sample: { entity: string; relation: string; evidence: string } | undefined
   for (const item of items.slice(0, 8)) {
     const relations = await (await page.request.get('/api/v1/catalog/relations' + projectQuery +
       '&entity_id=' + item.entity_id)).json()
-    if (relations.items.some((edge: { verification_status: string; evidence_ids: string[] }) =>
-      edge.verification_status === 'VERIFIED' && edge.evidence_ids.length > 0)) {
-      sample = item.entity_id
+    const edge = relations.items.find((link: { kind: string; verification_status: string; evidence_ids: string[] }) =>
+      link.kind === 'reads_physical' && link.verification_status === 'VERIFIED' && link.evidence_ids.length > 0)
+    if (edge) {
+      sample = { entity: item.entity_id, relation: edge.id, evidence: edge.evidence_ids[0] }
       break
     }
   }
-  expect(Boolean(sample)).toBe(true)
+  if (!sample) throw new Error('Doğrulanmış fiziksel ODI okuması bulunamadı.')
 
-  await page.goto('/#catalog?component=odi&kind=odi_mapping&entity=' + sample)
+  await page.goto('/#catalog?component=odi&kind=odi_mapping&entity=' + sample.entity + '&relation=' + sample.relation)
   const graph = page.getByRole('article', { name: 'Seçili Nesne' })
   await expect(graph.locator('[data-graph]')).toBeVisible()
-  const edge = graph.locator('.graph-edge-control').first()
-  await edge.focus()
-  await edge.press('Enter')
-  const proof = graph.getByRole('list', { name: 'İlişki Kaynak Kanıtları' })
+  const proofId = sample.evidence
+  const responseForProof = page.waitForResponse(value => {
+    const url = new URL(value.url())
+    return url.pathname.endsWith('/catalog/evidence') && (url.searchParams.get('ids') ?? '').split(',').includes(proofId)
+  })
+  const proofButton = graph.getByRole('button', { name: 'İlişki Kaynak Kanıtları' })
+  await proofButton.focus()
+  await proofButton.press('Enter')
+  const proof = page.getByRole('dialog', { name: 'İlişki Kaynak Kanıtları' })
   await expect(proof).toContainText(/XML/)
+  expect((await (await responseForProof).json()).items.some((item: { evidence_id: string }) => item.evidence_id === proofId)).toBe(true)
   const objects = overview.kinds.filter((row: { component_id: string }) => row.component_id === 'odi')
     .reduce((sum: number, row: { count: number }) => sum + row.count, 0)
   const links = overview.links.filter((row: { origin: string; target: string; verification_status: string }) =>

@@ -58,6 +58,8 @@ class ParserCache:
                               source.kind, source.component, source.key, sorted(source.scopes))
         if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
             dependency = identity(dependency, ORACLE_TRIGGER_CACHE_REVISION)
+        if source.kind == "odi_export":
+            dependency = identity(dependency, "odi-structural-lineage-v4")
         if source.oracle_metadata:
             dependency = identity(dependency, source.oracle_metadata["adapter"], ORACLE_LIVE_CACHE_REVISION, file.status)
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))

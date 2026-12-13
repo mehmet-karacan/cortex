@@ -1,6 +1,7 @@
 """ODI bağlam, veri deposu ve kolon akışının yerel kanıtları."""
 
 from collections import defaultdict
+import re
 
 from sqlglot import exp, parse_one
 from sqlglot.errors import SqlglotError
@@ -17,6 +18,12 @@ def present(value):
 def simple_name(value):
     if value and "." not in value:
         return oracle_key(value)
+    return None
+
+
+def file_resource_name(value):
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", value):
+        return value
     return None
 
 
@@ -77,21 +84,30 @@ class Lineage:
         model_id = row.get("IMod")
         model = self.row("SnpModel", model_id)
         logical = self.models.get(model_id)
-        name = simple_name(row.get("ResName"))
-        if (model.get("TechIntName") != "ORACLE" or not name or not logical
+        technology = model.get("TechIntName")
+        if (technology not in {"ORACLE", "FILE"} or not row.get("ResName") or not logical
             or logical_hint and logical_hint != logical or not (resolved := self.bind_schema(context, logical))):
             return None
         binding, schema = resolved
-        schema_name = simple_name(self.rows[schema].get("SchemaName"))
-        if not schema_name:
-            return None
+        properties = {"context_id": context, "physical_schema_id": schema[1], "datastore_id": table}
+        if technology == "ORACLE":
+            name = simple_name(row["ResName"])
+            schema_name = simple_name(self.rows[schema].get("SchemaName"))
+            if not name or not schema_name:
+                return None
+            label = f"{schema_name}.{name}"
+        else:
+            resource_name = file_resource_name(row["ResName"])
+            label = resource_name or "Dosya veri deposu"
+            properties.update(technology="FILE", resource_name_resolved=resource_name is not None)
         key = ("physical_table", context, schema[1], table)
         if key not in self.entities:
             native = ("SnpTable", table)
-            label = f"{schema_name}.{name}"
             entity = Entity("odi_physical_datastore", ".".join(key), label,
                             xml_proof(native, label, "ResName", ("SnpModel", model_id), binding, schema),
-                            {"context_id": context, "physical_schema_id": schema[1], "datastore_id": table})
+                            properties)
+            if technology == "FILE" and not properties["resource_name_resolved"]:
+                self.counts["file_resource_unresolved"] += 1
             self.entities[key] = entity
             self.result.entities.append(entity)
             self.edge(schema, key, "contains", native, "ResName", binding)
@@ -118,37 +134,64 @@ class Lineage:
         return key
 
 
+def parse_expression(text):
+    distinct = re.match(r"(?i)^DISTINCT(?=\s|\()\s*", text)
+    if distinct:
+        selected = parse_one(text[distinct.end():], read="oracle")
+        if isinstance(selected, exp.Paren):
+            selected = selected.this
+        if isinstance(selected, exp.Column) and isinstance(selected.this, exp.Identifier) and not selected.catalog:
+            return exp.Distinct(expressions=[selected])
+        return None
+    return parse_one(text, read="oracle")
+
+
 def _columns(expression):
     if not expression:
         return None
     try:
-        tree = parse_one(expression, read="oracle")
+        tree = parse_expression(expression)
         if tree is None or any(isinstance(node, (exp.Query, exp.DML, exp.DDL, exp.Star, exp.Dot)) for node in tree.walk()):
             return None
         parts = []
         for column in tree.find_all(exp.Column):
-            if column.db or column.catalog:
+            if column.catalog:
                 return None
+            schema = identifier(column.args["db"]) if column.db else None
             alias = identifier(column.args["table"]) if column.args.get("table") else None
-            parts.append((alias, identifier(column.this)))
+            parts.append((schema, alias, identifier(column.this)))
         return list(dict.fromkeys(parts)) if len(parts) <= 32 else None
     except (SqlglotError, ValueError, RecursionError):
         return None
 
 
-def _legacy_input(lineage, dataset_sources, scope, alias, column, direct):
+def _legacy_input(lineage, dataset_sources, scope, schema, alias, column, direct, context):
     sources = []
     for key, row in dataset_sources:
         if present(scope) and present(row.get("ISrcSet")) and row["ISrcSet"] != scope:
             continue
-        if alias is not None and simple_name(row.get("SrcTabAlias")) != alias:
+        table = row.get("ITable")
+        support = ()
+        if schema is not None:
+            datastore = lineage.row("SnpTable", table)
+            model_id = datastore.get("IMod")
+            model = lineage.row("SnpModel", model_id)
+            logical = lineage.models.get(model_id)
+            binding = lineage.bind_schema(context, logical) if logical and context else None
+            if (not binding or model.get("TechIntName") != "ORACLE"
+                or (present(row.get("LschemaName")) and row["LschemaName"] != model.get("LschemaName"))
+                or simple_name(datastore.get("ResName")) != alias
+                or simple_name(lineage.rows[binding[1]].get("SchemaName")) != schema):
+                continue
+            support = (("SnpTable", table), ("SnpModel", model_id), *binding)
+        elif alias is not None and simple_name(row.get("SrcTabAlias")) != alias:
             continue
         if alias is None and present(direct) and key[1] != direct:
             continue
-        sources.append((key, row.get("ITable")))
+        sources.append((key, table, support))
     if alias is not None and len(sources) != 1:
         return None
-    pool = [(key, item) for key, table in sources for item in lineage.columns[table, column]]
+    pool = [(key, item, support) for key, table, support in sources for item in lineage.columns[table, column]]
     return pool[0] if len(pool) == 1 else None
 
 
@@ -171,9 +214,20 @@ def _legacy(lineage):
             return lineage.physical_table(row.get("ITable"), ctx, labels[0])
         return None
 
+    def target_store(row, ctx):
+        if row.get("IndWorkTarg") == "0":
+            labels = lineage.logical[row.get("LschemaName")]
+            staging = lineage.bind_schema(ctx, labels[0]) if ctx and len(labels) == 1 else None
+            if staging:
+                return lineage.physical_table(row.get("ITable"), ctx), staging
+        return physical_store(row, ctx), None
+
     for key, row in lineage.rows.items():
         if key[0] == "SnpPop":
-            store = physical_store(row, context(row))
+            store, staging = target_store(row, context(row))
+            if staging:
+                binding, schema = staging
+                lineage.edge(key, schema, "stages_in", key, "LschemaName/IndWorkTarg/OptCtxCode", binding)
             if not lineage.edge(key, store, "writes_physical", key, "ITable/OptCtxCode"):
                 lineage.counts["physical_unresolved"] += 1
         elif key[0] == "SnpSourceTab":
@@ -192,10 +246,13 @@ def _legacy(lineage):
             if inputs is None:
                 lineage.counts["expression_unresolved"] += 1
                 continue
-            for alias, column in inputs:
-                found = _legacy_input(lineage, datasets[dataset], row.get("ISrcSet"), alias, column, None)
+            ctx = context(lineage.row("SnpPop", operator))
+            for schema, alias, column in inputs:
+                found = _legacy_input(lineage, datasets[dataset], row.get("ISrcSet"), schema, alias, column, None, ctx)
                 if found:
-                    lineage.edge(("SnpCol", found[1]), key, "used_in_condition", key, "ITxtSql", text_key, found[0], excerpt=expression)
+                    src, native_column, support = found
+                    lineage.edge(("SnpCol", native_column), key, "used_in_condition", key, "ITxtSql", text_key, src, *support,
+                                 excerpt=expression)
                 else:
                     lineage.counts["expression_unresolved"] += 1
         elif key[0] in {"SnpPopCol", "SnpPopMapping"} and present(row.get("ITxtMap")):
@@ -214,18 +271,18 @@ def _legacy(lineage):
                 or inputs is None):
                 lineage.counts["expression_unresolved"] += 1
                 continue
-            links = [_legacy_input(lineage, datasets[dataset], row.get("ISrcSet"), alias, column, row.get("ISourceTab"))
-                     for alias, column in inputs]
+            ctx = context(mapping)
+            links = [_legacy_input(lineage, datasets[dataset], row.get("ISrcSet"), schema, alias, column,
+                                   row.get("ISourceTab"), ctx) for schema, alias, column in inputs]
             if any(not item for item in links):
                 lineage.counts["expression_unresolved"] += 1
                 continue
-            ctx = context(mapping)
-            destination = lineage.physical_column(target_column, physical_store(mapping, ctx)) if links else None
-            for src, column in links:
+            destination = lineage.physical_column(target_column, target_store(mapping, ctx)[0]) if links else None
+            for src, column, support in links:
                 lineage.edge(("SnpCol", column), ("SnpCol", target_column), "transforms_to", key, "ITxtMap",
-                             text_key, src, ("SnpDataSet", dataset), excerpt=expression)
+                             text_key, src, ("SnpDataSet", dataset), *support, excerpt=expression)
                 origin = lineage.physical_column(column, physical_store(lineage.rows[src], ctx))
-                if not lineage.edge(origin, destination, "transforms_to", key, "ITxtMap", text_key, src, excerpt=expression):
+                if not lineage.edge(origin, destination, "transforms_to", key, "ITxtMap", text_key, src, *support, excerpt=expression):
                     lineage.counts["physical_unresolved"] += 1
 
 
@@ -360,3 +417,5 @@ def add_lineage(profile, records, entities, result, counters):
         result.gaps.append("ODI_EXPRESSION_LINEAGE_UNRESOLVED")
     if counters["physical_unresolved"]:
         result.gaps.append("ODI_PHYSICAL_LINEAGE_UNRESOLVED")
+    if counters["file_resource_unresolved"]:
+        result.gaps.append("ODI_FILE_RESOURCE_UNRESOLVED")

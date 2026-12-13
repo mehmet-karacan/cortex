@@ -78,7 +78,7 @@ class OdiTests(unittest.TestCase):
         sanitized = sanitize_odi(raw)
         self.assertNotIn("hidden-literal", sanitized)
         result = analyze_odi(sanitized)
-        self.assertEqual(result.parser, "odi-12c-v3")
+        self.assertEqual(result.parser, "odi-12c-v4")
         self.assertEqual(len([link for link in result.relations if link.origin == ("odi_connector_port", "SnpMapCp.30")]), 1)
         self.assertIn("ODI_REFERENCES_UNRESOLVED", result.gaps)
         expression = next(entity.proof.excerpt for entity in result.entities if entity.kind == "odi_expression")
@@ -112,6 +112,94 @@ class OdiTests(unittest.TestCase):
                 self.assertTrue(any(r.origin == ("odi_column", "SnpCol.8") and r.target == ("odi_column", "SnpCol.9")
                                     for r in result.relations))
                 self.assertEqual(any(r.origin[0] == r.target[0] == "odi_physical_column" for r in result.relations), expected)
+        original = "<Root>" + "".join(rows) + "</Root>"
+        for qualified, expected in (("APP.T_IN.ID", True), ("OTHER.T_IN.ID", False), ("APP.T_OUT.ID", False)):
+            with self.subTest(qualified=qualified):
+                result = analyze_odi(sanitize_odi(original.replace("SRC.ID", qualified).encode()))
+                edges = [r for r in result.relations if r.origin == ("odi_column", "SnpCol.8")
+                         and r.target == ("odi_column", "SnpCol.9") and r.kind == "transforms_to"]
+                self.assertEqual(bool(edges), expected)
+                if edges:
+                    self.assertIn(["SnpPschema", "4"], edges[0].proof.locator["via"])
+
+
+    def test_11g_distinguishes_declared_staging_from_existing_target_model(self):
+        rows = [
+            object_xml("SnpContext", IContext=1, ContextCode="DEV"),
+            object_xml("SnpLschema", ILschema=2, LschemaName="TARGET"),
+            object_xml("SnpLschema", ILschema=3, LschemaName="STAGING"),
+            object_xml("SnpConnect", IConnect=4, ConName="SERVER"),
+            object_xml("SnpPschema", IPschema=5, IConnect=4, SchemaName="APPLICATION"),
+            object_xml("SnpPschema", IPschema=6, IConnect=4, SchemaName="TEMPORARY"),
+            object_xml("SnpPschemaCont", IContext=1, ILschema=2, IPschema=5),
+            object_xml("SnpPschemaCont", IContext=1, ILschema=3, IPschema=6),
+            object_xml("SnpModel", IMod=10, ModName="APP", LschemaName="TARGET", TechIntName="ORACLE"),
+            object_xml("SnpTable", ITable=11, IMod=10, ResName="T_OUT", TableName="Output"),
+            object_xml("SnpPop", IPop=12, ITable=11, LschemaName="STAGING", IndWorkTarg=0, OptCtxCode="DEV"),
+            object_xml("SnpPop", IPop=13, ITable=11, LschemaName="STAGING", OptCtxCode="DEV"),
+        ]
+        result = analyze_odi(sanitize_odi(("<Root>" + "".join(rows) + "</Root>").encode()))
+        target = next(edge for edge in result.relations if edge.kind == "writes_physical")
+        self.assertEqual(target.origin, ("odi_mapping", "SnpPop.12"))
+        self.assertEqual(target.target, ("odi_physical_datastore", "physical_table.1.5.11"))
+        stage = next(edge for edge in result.relations if edge.kind == "stages_in")
+        self.assertEqual(stage.target, ("odi_physical_schema", "SnpPschema.6"))
+        self.assertNotIn(("odi_mapping", "SnpPop.13"), {edge.origin for edge in result.relations if edge.kind == "writes_physical"})
+
+    def test_11g_file_binding_is_symbolic_and_does_not_disclose_resource_path(self):
+        rows = [
+            object_xml("SnpContext", IContext=1, ContextCode="DEV"),
+            object_xml("SnpLschema", ILschema=2, LschemaName="FILES"),
+            object_xml("SnpConnect", IConnect=3, ConName="SERVER"),
+            object_xml("SnpPschema", IPschema=4, IConnect=3, SchemaName="DIRECTORY"),
+            object_xml("SnpPschemaCont", IContext=1, ILschema=2, IPschema=4),
+            object_xml("SnpModel", IMod=5, ModName="FILES", LschemaName="FILES", TechIntName="FILE"),
+            object_xml("SnpTable", ITable=6, IMod=5, ResName="/private/#PROJECT.INPUT", TableName="Input"),
+            object_xml("SnpPop", IPop=10, OptCtxCode="DEV"),
+            object_xml("SnpDataSet", IDataSet=11, IPop=10),
+            object_xml("SnpSourceTab", ISourceTab=12, IDataSet=11, ITable=6, LschemaName="FILES"),
+        ]
+        raw = ("<Root>" + "".join(rows) + "</Root>").encode()
+        sanitized = sanitize_odi(raw)
+        self.assertNotIn("/private/", sanitized)
+        result = analyze_odi(sanitized)
+        datastore = next(e for e in result.entities if e.kind == "odi_physical_datastore")
+        self.assertEqual(datastore.properties["technology"], "FILE")
+        self.assertFalse(datastore.properties["resource_name_resolved"])
+        self.assertTrue(any(edge.kind == "reads_physical" and edge.target == datastore.key for edge in result.relations))
+        self.assertIn("ODI_FILE_RESOURCE_UNRESOLVED", result.gaps)
+        other = analyze_odi(sanitized.replace('name="OptCtxCode">DEV', 'name="OptCtxCode">OTHER'))
+        self.assertFalse(any(edge.kind == "reads_physical" for edge in other.relations))
+
+    def test_odi_masks_unicode_in_literals_without_admitting_raw_references(self):
+        from packages.compiler.odi import _safe_expression
+
+        result = _safe_expression("NVL(SRC.ID, 'ölçüm: eski değer')")
+        self.assertIsNotNone(result)
+        self.assertIn("SRC.ID", result)
+        self.assertNotIn("eski", result)
+        self.assertIsNone(_safe_expression("NVL(SRC.ID, 'value@blocked')"))
+        self.assertIsNone(_safe_expression("SRC.ID; SELECT HIDDEN.VALUE FROM HIDDEN"))
+
+    def test_odi_qualified_variables_are_values_and_never_expanded(self):
+        from packages.compiler.odi import _safe_expression
+
+        result = _safe_expression("NVL(SRC.ID, #GLOBAL.LAST_ID)")
+        self.assertIsNotNone(result)
+        self.assertIn("SRC.ID", result)
+        self.assertNotIn("LAST_ID", result)
+        self.assertEqual(_safe_expression("NVL(SRC.ID, #LAST_ID)"), result)
+        self.assertIsNone(_safe_expression("NVL(SRC.ID, #GLOBAL.LAST_ID.FIELD)"))
+        self.assertIsNone(_safe_expression("NVL(SRC.ID, <% dynamic_script %>)"))
+
+    def test_odi_distinct_projection_requires_one_column(self):
+        from packages.compiler.odi import _safe_expression
+        from packages.compiler.odi_lineage import _columns
+
+        expression = _safe_expression("DISTINCT(SRC.ID)")
+        self.assertEqual(_columns(expression), [(None, "SRC", "ID")])
+        self.assertIsNone(_safe_expression("DISTINCT(SRC.ID, SRC.VALUE)"))
+        self.assertIsNone(_safe_expression("DISTINCT(SELECT SRC.ID FROM SRC)"))
 
     def test_12c_expression_checks_datastore_owner_and_deployment(self):
         rows = ['<Admin RepositoryVersion="05.02.02.09" OdiVersion="12.2.1"/>']
