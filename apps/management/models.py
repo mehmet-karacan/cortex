@@ -20,6 +20,7 @@ from apps.management.registry import transaction
 from apps.management.settings import settings_values
 from packages.compiler.ingest import SIGNATURE
 from packages.contracts import parse_json
+from packages.knowledge.vectors import check_embedding_deployment
 from packages.compiler.model import identity
 
 
@@ -198,6 +199,7 @@ class LiteLLM:
         self._base = base.rstrip("/")
         self.gateway_id = identity(self._base)
         self.profiles = None
+        self.embedding_deployment_sha256 = None
         self._http = httpx.Client(
             headers={"Authorization": "Bearer " + key, "Accept-Encoding": "identity"},
             transport=transport, follow_redirects=False, trust_env=False, timeout=20,
@@ -222,7 +224,7 @@ class LiteLLM:
         if operation == "completion":
             timeout = httpx.Timeout(20, read=COMPLETION_READ_SECONDS)
             return self._read("POST", endpoint, reply_seconds=COMPLETION_REPLY_SECONDS, timeout=timeout, json=data)
-        return self._read("POST", endpoint, json=data)
+        return self._read("POST", endpoint, embedding_deployment_sha256=self.embedding_deployment_sha256, json=data)
 
     def available_models(self):
         try:
@@ -249,7 +251,7 @@ class LiteLLM:
             return "UNAVAILABLE", []
         return "UNAVAILABLE", []
 
-    def _read(self, method, endpoint, *, reply_seconds=30, base=None, **options):
+    def _read(self, method, endpoint, *, reply_seconds=30, base=None, embedding_deployment_sha256=None, **options):
         deadline = time.monotonic() + reply_seconds
         try:
             with self._http.stream(method, (base or self._base) + endpoint, **options) as reply:
@@ -267,6 +269,11 @@ class LiteLLM:
                     raise ModelFault("MODEL_REQUEST_REJECTED", response_status=reply.status_code)
                 if reply.headers.get("content-encoding", "identity") != "identity":
                     raise ModelFault("MODEL_ENCODING_REJECTED", unknown=True)
+                if embedding_deployment_sha256 is not None:
+                    try:
+                        check_embedding_deployment(reply.headers.get("x-litellm-model-id"), embedding_deployment_sha256)
+                    except ValueError:
+                        raise ModelFault("EMBEDDING_DEPLOYMENT_MISMATCH") from None
                 body = bytearray()
                 for block in reply.iter_bytes(65536):
                     if time.monotonic() > deadline:

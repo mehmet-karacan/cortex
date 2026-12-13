@@ -5,8 +5,10 @@ import tempfile
 import time
 import unittest
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from packages.knowledge import file_digest, open_package
 from tests.fixture_package import create_fixture
@@ -120,6 +122,38 @@ class McpTests(unittest.TestCase):
         self.assertIsNone(result["error"])
         self.assertEqual(result["data"]["mode_used"], "lexical")
         self.assertEqual(result["warnings"][0]["code"], "HYBRID_QUERY_FAILED")
+
+    def test_runtime_embedding_rejects_wrong_or_missing_deployment_before_reading_payload(self):
+        from apps.runtime.embedding_query import configured_hybrid
+
+        name = "deployment-a"
+        fingerprint = sha256(name.encode()).hexdigest()
+        settings = {
+            "CORTEX_RUNTIME_EMBEDDING_ENABLED": "1", "CORTEX_RUNTIME_EMBEDDING_API_KEY": "synthetic",
+            "CORTEX_RUNTIME_EMBEDDING_BASE_URL": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_ALLOWED_ORIGIN": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_FINGERPRINT": fingerprint,
+        }
+        catalog = SimpleNamespace(manifest={"provenance": {"model_profile": {
+            "embedding": {"preprocessing_version": "proof-title-body-utf8-v1"}}}})
+        with patch.dict("os.environ", settings, clear=True), \
+                patch("apps.runtime.embedding_query.ssl.create_default_context"), \
+                patch("apps.runtime.embedding_query.build_opener") as opener, \
+                patch("apps.runtime.embedding_query.hybrid_search",
+                      side_effect=lambda _catalog, _profile, encode, query, **_options: encode(query)):
+            hybrid = configured_hybrid()
+            for deployment in (name, "deployment-b", None):
+                with self.subTest(deployment=deployment):
+                    reply = MagicMock(status=200, headers={"x-litellm-model-id": deployment} if deployment else {})
+                    reply.read.return_value = json.dumps({"data": [{"index": 0, "embedding": [1] * 1024}]}).encode()
+                    opener.return_value.open.return_value.__enter__.return_value = reply
+                    if deployment == name:
+                        actual, vector = hybrid(catalog, "test")
+                        self.assertEqual((actual, len(vector)), (fingerprint, 1024))
+                    else:
+                        with self.assertRaisesRegex(ValueError, "^EMBEDDING_DEPLOYMENT_MISMATCH$"):
+                            hybrid(catalog, "test")
+                        reply.read.assert_not_called()
 
     def test_hybrid_cursor_keeps_mode_and_reports_failed_page(self):
         scopes = {"catalog:read", "project:gpu"}

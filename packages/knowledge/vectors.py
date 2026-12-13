@@ -1,6 +1,8 @@
 """Aynı vektör uzayına bağlı normalize float32-le değerler."""
 import json
 import base64
+import hashlib
+import hmac
 import binascii
 import math
 import struct
@@ -13,6 +15,13 @@ from packages.knowledge.catalog import ACL, oracle_key
 
 LEGACY_PREPROCESSING = "proof-title-body-utf8-v1"
 CONTEXT_PREPROCESSING = "evidence-context-title-body-utf8-v1"
+
+
+def check_embedding_deployment(observed, expected_sha256):
+    if (not isinstance(observed, str) or not observed or len(observed) > 256
+        or any(not 33 <= ord(char) <= 126 for char in observed)
+        or not hmac.compare_digest(hashlib.sha256(observed.encode("ascii")).hexdigest(), expected_sha256)):
+        raise ValueError("EMBEDDING_DEPLOYMENT_MISMATCH")
 
 
 @dataclass(frozen=True)

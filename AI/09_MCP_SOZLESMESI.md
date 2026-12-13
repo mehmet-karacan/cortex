@@ -69,7 +69,7 @@ Her yanıtın seri hale getirilmiş üst sınırı 64 KiB, araç çalışma büt
 
 `search_mode=lexical` dış embedding çağrısı yapmaz. `auto` yalnız onaylı, sabit kurum içi LiteLLM `Embedding-IT` profili kullanılabiliyorsa hybrid çalışır; ağ/model hatasında lexical cevap ve `DEGRADED_LEXICAL_ONLY` uyarısı verir. `hybrid` açıkça istenmişse uyumsuz veya erişilemeyen embedding için `DEPENDENCY_UNAVAILABLE` döner. Boş/yanlış boyutlu vektör, NaN/Infinity ve aşırı süre reddedilir.
 
-Sadece alias eşitliği yeterli değildir: model revizyonu, boyut, normalizasyon ve preprocessing sürümü paket profiliyle eşleşmelidir. Gerçek model revizyonu sabitlenemiyorsa hybrid etkinleştirme kapısı geçmez. Model değişiminde tüm ilgili vektörler yeni pakette üretilir. Runtime'a kullanıcı token'ı veya kaynak alıntısı embedding isteğiyle gönderilmez. Yalnız izinli sorgu metni, veri sınıflandırma/policy kontrolünden sonra geçer; embedding kullanımı kapatılabilir. Model yanıtı sayı dizisi olarak doğrulanır; talimat veya yeni tool olarak yorumlanmaz.
+Dağıtım kimliği, boyut, normalizasyon ve preprocessing sürümü paket profiliyle eşleşmelidir. Kurum, model sürümü değiştiğinde LiteLLM dağıtım kimliğinin yenilendiğini doğrular. Yönetim ve sorgu profillerinde katalogdaki `model_info.id` ile embedding yanıtındaki `x-litellm-model-id` eşleştiğinde kimliğin SHA-256 özeti sabitlenir. Eksik veya farklı yanıt kimliği vektörün kullanımını durdurur. Model değişiminde tüm ilgili vektörler yeni pakette üretilir. Runtime'a kullanıcı token'ı veya kaynak alıntısı embedding isteğiyle gönderilmez. Yalnız izinli sorgu metni, veri sınıflandırma/policy kontrolünden sonra geçer. Embedding kullanımı kapatılabilir. Yanıttaki vektör biçimi ve boyutu doğrulanır.
 
 ## 6. Kimlik Ve Yetki
 

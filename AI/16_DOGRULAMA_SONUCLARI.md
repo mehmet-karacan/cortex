@@ -2,7 +2,13 @@
 
 ## Aşama 08 · Model revizyonu ve 12/4 devam kontrolü
 
-13.12.2026 tarihinde `9fe494708edb6528eb24513ed38f353694b04dfe` üzerinden devam edildi. Dondurulmuş 12 olumlu ve 4 olumsuz vakanın SHA-256 değeri değişmedi. Önceki sonuçlar aşağıda korunur.
+13.12.2026 tarihinde `4848119` üzerinden devam edildi. Kullanıcı model sürümü değiştiğinde LiteLLM dağıtım kimliğinin yenilendiğini teyit etti. Yönetim ve sorgu profillerinin `/model/info` yanıtları aynı `model_info.id` değerini verdi. İki gerçek embedding çağrısının her biri `x-litellm-model-id` başlığında aynı değeri döndürdü. Yönetim bir çağrıda 32 ve sorgu bir çağrıda bir geçerli 1.024 boyutlu Base64 embedding üretti. İki istekte toplam 330 giriş tokenı ölçüldü. Yanıt kimliği eksik veya değişmişken yönetim ve runtime vektör kabul etmiyor. Testler yönetimde 217 koşumda 210 başarılı ve 7 koşul dışı, ayrı runtime'da 14/14. Repo dışı bağlantı kanıtı `onayli-dagitim-smoke.local.json`.
+
+GPU Git ve SKY adaylarının gerçek vektörleme işleri aynı doğrulanmış dağıtıma sabitlendi. Normal iş kuyruğu GPU ve SKY'ı sırayla işler. İlk GPU denemesinde 59 grup kaydedildi. Gateway 60. isteği `429` ile sınırladı. İş aynı kimlik ve kayıtlı gruplarla daha düşük istek hızında sürdürüldü. Bu aşamada tam indeks ve geniş adayda hibrit kabulü açık.
+
+### Önceki devam kontrolü
+
+13.12.2026 tarihinde `9fe494708edb6528eb24513ed38f353694b04dfe` üzerinden devam edildi. Dondurulmuş 12 olumlu ve 4 olumsuz vakanın SHA-256 değeri değişmedi.
 
 | Kontrol | Durum | Kanıt |
 |---|---|---|

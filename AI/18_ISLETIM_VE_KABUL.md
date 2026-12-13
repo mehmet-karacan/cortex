@@ -509,6 +509,8 @@ Sır yükleyici süreç ortamını ve yalnız kurulumun `%LOCALAPPDATA%/cortex/.
 
 ## Runtime ve yayın kanıtı
 
+Model sürümüyle yenilendiği doğrulanan dağıtım kimliğinin SHA-256 özetini worker için `CORTEX_BUILD_EMBEDDING_DEPLOYMENT_SHA256`, hybrid runtime için `CORTEX_RUNTIME_EMBEDDING_FINGERPRINT` olarak kullan. Yeni iş bu özeti model politikasına kaydeder. Yönetim ve sorgu profilleri kendi anahtarlarını kullanır ve her embedding yanıtında aynı dağıtım özetini denetler. Kimlik uyumsuzsa derleme vektörü kaydetmez. Runtime `auto` kipinde sözcüksel aramaya iner, açık `hybrid` isteğinde `DEPENDENCY_UNAVAILABLE` döndürür. Dağıtım değiştiğinde yeni özetle aday indeksini üret.
+
 GPU ve SKY için ayrı dağıtım kökü, audience ve beklenen uygulama release kimliği kullan. Runtime `CORTEX_EXPECTED_RELEASE`, `CORTEX_ENVIRONMENT`, `CORTEX_RECEIPT_PUBLIC_KEY_FILE`, `CORTEX_JWT_PUBLIC_KEY_FILE`, `CORTEX_JWT_ISSUER` ve `CORTEX_JWT_AUDIENCE` ayarlarını doğrular. Gerekirse tam Host ve Origin allowlist değerleri `CORTEX_ALLOWED_HOSTS` ve `CORTEX_ALLOWED_ORIGINS` ile verilir. Aktif pointer, güvenilir makbuz ve paket eşleşmesi yoksa servis bağlanmadan durur.
 
 ```powershell

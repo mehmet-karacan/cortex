@@ -9,7 +9,10 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from packages.contracts import parse_json
-from packages.knowledge.vectors import CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING, EmbeddingProfile, decode_embedding, hybrid_search
+from packages.knowledge.vectors import (
+    CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING, EmbeddingProfile, check_embedding_deployment,
+    decode_embedding, hybrid_search,
+)
 
 
 class RejectRedirects(HTTPRedirectHandler):
@@ -53,6 +56,7 @@ def configured_hybrid():
             with opener.open(request, timeout=2) as reply:
                 if reply.status != 200 or reply.headers.get("Content-Encoding", "identity") != "identity":
                     raise ValueError("EMBEDDING_RESPONSE_REJECTED")
+                check_embedding_deployment(reply.headers.get("x-litellm-model-id"), fingerprint)
                 data = reply.read(65_537)
         except HTTPError as error:
             error.close()

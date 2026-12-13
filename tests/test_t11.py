@@ -1,6 +1,7 @@
 import httpx
 import json
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -46,6 +47,30 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(embedding_dimensions({"data": [{"embedding": [1.0, 3]}]}), 2)
         with self.assertRaises(ModelFault):
             embedding_dimensions({"data": [{"embedding": [float("nan")]}]})
+
+    def test_embedding_response_must_match_the_pinned_deployment(self):
+        pinned = sha256(b"deployment-a").hexdigest()
+        for deployment in ("deployment-a", "deployment-b", None):
+            with self.subTest(deployment=deployment):
+                headers = {"x-litellm-model-id": deployment} if deployment else {}
+                reply = httpx.Response(200, headers=headers, json={"data": []})
+                with LiteLLM(base="https://test.invalid/v1", origin="https://test.invalid", key="mock",
+                             transport=httpx.MockTransport(lambda _request: reply)) as model:
+                    model.embedding_deployment_sha256 = pinned
+                    if deployment == "deployment-a":
+                        self.assertEqual(model.call(EMBEDDING, "embedding", {"input": ["synthetic"]})["data"], [])
+                    else:
+                        with self.assertRaisesRegex(ModelFault, "^EMBEDDING_DEPLOYMENT_MISMATCH$"):
+                            model.call(EMBEDDING, "embedding", {"input": ["synthetic"]})
+
+    def test_build_policy_round_trips_the_embedding_deployment(self):
+        pinned = sha256(b"deployment-a").hexdigest()
+        settings = {"maximum_nano_usd": "20000000", "maximum_requests": "24", "revision": "fixture",
+                    "embedding_deployment_sha256": pinned}
+        policy = BuildPolicy.from_settings(settings)
+        self.assertEqual(BuildPolicy.from_settings(policy.as_settings()).embedding_deployment_sha256, pinned)
+        with self.assertRaisesRegex(ModelFault, "^EMBEDDING_DEPLOYMENT_INVALID$"):
+            BuildPolicy.from_settings(settings | {"embedding_deployment_sha256": "Embedding-IT"})
 
     def test_completion_read_window_preserves_embedding_timeout_and_unknown_outcome(self):
         reads = []

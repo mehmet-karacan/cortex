@@ -8,7 +8,7 @@ Oracle için kaynak, Oracle profil sürümü, proje, izinli ortam ve içerik öz
 
 Artımlı analiz tüm güncel birimleri ve sentez kapsamını muhasebeleştirir. Model isteği, kanıt kimlikleri, kapsam, derleyici, model ve talimat eşleştiğinde daha önce doğrulanmış görev çıktısı güncel snapshot kimlikleriyle tekrar bağlanır. Önceki doğrulama bulunmadığında yeni sonuç normal doğrulama kapılarından geçer. Küçük artımlı işler için mevcut sınır korunur ve kapsanmayan birimler açık kalır.
 
-Gateway yönetim ve sorgu profillerinde aynı dağıtım kimliğini gösterdi. 1.024 boyut ve beş girdili batch ölçüldü. Alt model revizyonu veya değişmez sürüm eşlemesi olmadan toplu indeks ve gerçek hibrit kabulü açılmaz. Yalnız yapısal, geçerli kaynak kesitleri ayrı yerel pilotlarda test makbuzuyla etkinleştirildi. [08 kanıtları](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım)
+Kullanıcı, Embedding-IT modeli değiştiğinde LiteLLM dağıtım kimliğinin yenilendiğini 13.12.2026 tarihinde teyit etti. Yönetim ve sorgu profillerinde katalog kimliği ile gerçek embedding yanıt kimliği eşleşti. Bu dağıtımın SHA-256 özeti vektör uzayının kimliği olarak kullanılır. Yönetim ve runtime her embedding yanıtında eşleşmeyi denetler. Yeni kimlik için ilgili vektörler yeniden üretilir. [08 kanıtları](16_DOGRULAMA_SONUCLARI.md#aşama-08--model-revizyonu-ve-124-devam-kontrolü)
 
 ## Aşama 06 · Artımlı güncelleme ve yürütme sınırı
 

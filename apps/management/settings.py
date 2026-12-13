@@ -25,6 +25,7 @@ BUILD_FIELDS = {
     "analysis_workers": "CORTEX_BUILD_ANALYSIS_WORKERS",
     "revision": "CORTEX_BUILD_MODEL_REVISION",
     "encoding": "CORTEX_BUILD_EMBEDDING_ENCODING",
+    "embedding_deployment_sha256": "CORTEX_BUILD_EMBEDDING_DEPLOYMENT_SHA256",
     "discovery": "CORTEX_BUILD_DISCOVERY_MODEL",
     "specialist": "CORTEX_BUILD_SPECIALIST_MODEL",
     "synthesis": "CORTEX_BUILD_SYNTHESIS_MODEL",

@@ -59,6 +59,7 @@ class BuildPolicy:
     instruction_versions: dict | None = None
     specialists: dict | None = None
     specialist_profiles: list | None = None
+    embedding_deployment_sha256: str | None = None
 
     @property
     def assignments(self):
@@ -68,6 +69,10 @@ class BuildPolicy:
     @classmethod
     def from_settings(cls, settings):
         total, attempts, revision = (settings.get(key) for key in ("maximum_nano_usd", "maximum_requests", "revision"))
+        deployment_sha256 = settings.get("embedding_deployment_sha256")
+        if deployment_sha256 is not None and (not isinstance(deployment_sha256, str)
+                                               or not re.fullmatch(r"[0-9a-f]{64}", deployment_sha256)):
+            raise ModelFault("EMBEDDING_DEPLOYMENT_INVALID")
         unlimited = settings.get("unlimited") is True
         if not any(value is not None for value in (total, attempts, revision)):
             return None
@@ -106,7 +111,7 @@ class BuildPolicy:
             raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
         return cls(budget, revision, encoding, discovery, specialist, synthesis, verification, int(workers),
                    embedding, profiles, settings.get("efforts"), settings.get("gateway"), settings.get("instruction_versions"),
-                   settings.get("specialists"), settings.get("specialist_profiles"))
+                   settings.get("specialists"), settings.get("specialist_profiles"), deployment_sha256)
 
     @classmethod
     def environment(cls):
@@ -123,6 +128,8 @@ class BuildPolicy:
                 "analysis_workers": self.analysis_workers}
         if self.budget.unlimited:
             settings["unlimited"] = True
+        if self.embedding_deployment_sha256 is not None:
+            settings["embedding_deployment_sha256"] = self.embedding_deployment_sha256
         if self.model_profiles is not None:
             settings.update(embedding=self.embedding_alias, model_profiles=self.model_profiles,
                             efforts=self.efforts, gateway=self.gateway)
@@ -186,6 +193,8 @@ class BuildModels:
                                           1024 if preprocessing == CONTEXT_PREPROCESSING else dimensions)
         if policy.model_profiles is not None:
             client.profiles = policy.model_profiles
+        if policy.embedding_deployment_sha256 is not None:
+            client.embedding_deployment_sha256 = policy.embedding_deployment_sha256
         self.batch = 0
         self.batch_total = 0
         self._legacy_vectors = None
@@ -202,6 +211,8 @@ class BuildModels:
                                   "on_plan": self.plan_vectors}
 
     def fingerprint(self, alias):
+        if alias == self.policy.embedding_alias and self.policy.embedding_deployment_sha256 is not None:
+            return self.policy.embedding_deployment_sha256
         return identity("management", self.policy.revision, alias)
 
     def load_incremental_outputs(self, job):

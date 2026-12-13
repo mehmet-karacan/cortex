@@ -22,7 +22,7 @@ from apps.management.models import EMBEDDING, ModelFault, from_environment
 from apps.management.queue import _event, job_key
 from apps.management.registry import ACTIVE_SOURCE, SOURCE_KIND, SOURCE_NAME, now, source_scope, transaction, verify_project
 from apps.management.sbom import installed_sbom
-from apps.management.settings import resolve
+from apps.management.settings import resolve, BUILD_FIELDS, settings_values
 from apps.management.snapshots import freeze
 from packages.compiler.build import Source, analyze, build_package
 from packages.compiler.embedding import PreviousVectors, _batches
@@ -254,7 +254,13 @@ def _acquire(root, row, profile, project_code, stopped=None, *, checkpoint=None,
 def new_policy(db):
     configuration = job_configuration(db)
     if configuration:
-        return BuildPolicy.from_settings(configuration | {"unlimited": True})
+        field = "embedding_deployment_sha256"
+        name = BUILD_FIELDS[field]
+        try:
+            deployment_sha256 = settings_values((name,))[name]
+        except (ValueError, OSError):
+            raise ModelFault("BUILD_MODEL_POLICY_INVALID") from None
+        return BuildPolicy.from_settings(configuration | {"unlimited": True, field: deployment_sha256})
     policy = BuildPolicy.new_environment()
     profiles = specialist_profiles.profiles(db)
     if policy is None or not profiles:
