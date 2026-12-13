@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from apps.management.api import Principal, create_app
 from apps.management.deployment import Deployment
-from apps.management.pipeline import poll_sources, worker_build
+from apps.management.pipeline import worker_build
+from apps.management.source_checks import poll_sources
 from apps.management.models import LiteLLM
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
@@ -308,7 +309,9 @@ class ManagementTests(unittest.TestCase):
         jobs = lambda: self.client.get("/api/v1/jobs", headers=self.headers, params={"project_id": self.gpu}).json()["items"]
         for _ in range(2):
             poll_sources(queue, self.root)
-        self.assertEqual(len(jobs()), 1)
+        self.assertEqual(jobs(), [])
+        build = {"project_id": self.gpu, "build_mode": "reuse_validated_cache", "selection": "all"}
+        self.assertEqual(self.client.post("/api/v1/jobs", headers=self.headers, json=build).status_code, 202)
         run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
         poll_sources(Queue(self.db), self.root)
         self.assertEqual(len(jobs()), 1)
@@ -319,14 +322,16 @@ class ManagementTests(unittest.TestCase):
         changed = self.client.put(route, headers=self.headers | {"If-Match": "2"},
                                   json=initial | {"input_handle": response.json()["input_handle"]})
         self.assertEqual(changed.status_code, 200)
-        checked = self.client.get(route + "/check", headers=self.headers, params={"project_id": self.gpu})
+        checked = self.client.post(route + "/check", headers=self.headers, params={"project_id": self.gpu})
         self.assertEqual(checked.json()["status"], "CHANGED")
         self.assertTrue(self.client.get("/api/v1/catalog/overview", headers=self.headers,
                                         params={"project_id": self.gpu}).json()["sources_changed"])
         for _ in range(2):
             poll_sources(Queue(self.db), self.root)
-        self.assertEqual(len(jobs()), 2)
+        self.assertEqual(len(jobs()), 1)
+        self.assertEqual(self.client.post("/api/v1/jobs", headers=self.headers, json=build).status_code, 202)
         run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, self.root, lease, stop))
+        self.assertEqual(len(jobs()), 2)
         answer = self.client.get("/api/v1/catalog", headers=self.headers, params={"project_id": self.gpu}).json()
         self.assertEqual({row["qualified_name"] for row in answer["items"]}, {"GPU.REPLACED", "GPU.REPLACED.ID"})
         self.assertFalse(answer["sources_changed"])

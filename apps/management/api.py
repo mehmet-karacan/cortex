@@ -32,6 +32,7 @@ from apps.management.registry import (
     new_git_source, new_project, now, source_scope, transaction,
     verify_project,
 )
+from apps.management.source_checks import OBSERVATION, check_source as observe_source, migrate_source_checks
 from apps.management.source_forms import branch_name, global_connection, preview, repository_reference
 from packages.compiler.ingest import relative_path
 from packages.contracts import read_contract, read_manifest
@@ -39,11 +40,17 @@ from packages.contracts import read_contract, read_manifest
 CONTRACT = read_contract("yonetim-api.openapi.json")
 SCHEMAS = CONTRACT["components"]["schemas"]
 AUDIT = "created_by,created_at,updated_by,updated_at"
+SOURCE_CATEGORY = (
+    "CASE s.kind WHEN 'ddl_export' THEN 'database' WHEN 'odi_export' THEN 'odi' "
+    "WHEN 'git' THEN COALESCE(json_extract(s.config_json,'$.source_category'),"
+    "CASE WHEN s.component_id IN ('db','database','oracle') THEN 'database' ELSE 'application' END) "
+    "ELSE 'document' END"
+)
 RECORDS = {
     "sources": f"s.id,s.project_id,s.source_key,s.component_id,{SOURCE_KIND} AS kind,s.connection_profile_id,s.repository_ref,"
                f"s.default_branch,s.subpath,s.input_handle,s.credential_ref,s.auto_build,s.required_for_publish,"
                f"s.resource_version,{','.join('s.' + field for field in AUDIT.split(','))},"
-               f"{SOURCE_NAME} AS source_name,"
+               f"{SOURCE_NAME} AS source_name,{SOURCE_CATEGORY} AS source_category,{OBSERVATION},"
                "json_extract(s.config_json,'$.display_name') AS display_name,"
                "json_extract(s.config_json,'$.folder_path') AS folder_path,"
                "(SELECT json_object('last_scan_status',j.status,'last_scan_at',j.updated_at) "
@@ -113,6 +120,9 @@ def as_row(row):
     if "last_scan" in value:
         scan = value.pop("last_scan")
         value.update(json.loads(scan) if scan else {"last_scan_status": "IDLE", "last_scan_at": None})
+    if "source_observation" in value:
+        observation = value.pop("source_observation")
+        value["freshness"] = json.loads(observation) if observation else None
     if "source_names" in value:
         value["source_names"] = json.loads(value["source_names"])
     return value
@@ -130,6 +140,7 @@ def _saved_budget(settings):
 
 
 def create_app(path, workspace, authenticate, *, origin, assets=None, current_catalog=None, deployment=None):
+    migrate_source_checks(path)
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -237,8 +248,13 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     f"WHERE s.project_id=? AND (s.id>? OR ? IS NULL){source_filter} ORDER BY s.id LIMIT ?",
                     (project_id, cursor, cursor, limit+1),
                 ).fetchall()
-                return {"items": [list_item(resource, row) for row in rows[:limit]],
-                        "next_cursor": rows[limit-1]["id"] if len(rows) > limit else None}
+                result = {"items": [list_item(resource, row) for row in rows[:limit]],
+                          "next_cursor": rows[limit-1]["id"] if len(rows) > limit else None}
+                if resource == "sources":
+                    result["source_counts"] = dict(db.execute(
+                        f"SELECT {SOURCE_CATEGORY},count(*) FROM source_config s WHERE s.project_id=? "
+                        f"AND {ACTIVE_SOURCE} GROUP BY 1", (project_id,)))
+                return result
         app.add_api_route("/api/v1/" + resource, get_rows, methods=["GET"], name=f"{resource}_list")
 
     for resource, permission in (
@@ -270,11 +286,16 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         repository = repository_reference(body.get("repository_ref") or "") if kind == "git" else None
         folder = await run_in_threadpool(check_folder, body["folder_path"], workspace, project_code) if kind == "local_folder" else None
         inferred = default_source_component(kind, repository, subpath)
+        if kind == "git" and body.get("source_category") == "database" and not inferred.startswith("partner"):
+            inferred = "db"
         component = body.get("component_id") or inferred
         source_key = body.get("source_key") or f"kaynak-{uuid4().hex}"
         if body.get("credential_ref") or body.get("input_handle") and kind in {"git", "local_folder"}:
             raise ValueError("SOURCE_INPUT_INVALID")
         config = {"binding_namespace": body.get("binding_namespace"), "display_name": body.get("display_name")}
+        for name in ("check_minutes", "source_category"):
+            if name in body:
+                config[name] = body[name]
         with transaction(path) as db:
             verified = verify_project(db, project, user.projects)
             if verified["code"] != "gpu" and (component.casefold().startswith("partner") or inferred.startswith("partner")):
@@ -377,6 +398,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             current_config = json.loads(existing["config_json"])
             config = dict(binding_namespace=body.get("binding_namespace", current_config.get("binding_namespace")),
                           display_name=body.get("display_name", current_config.get("display_name")))
+            for name in ("check_minutes", "source_category"):
+                if name in body or name in current_config:
+                    config[name] = body.get(name, current_config.get(name))
             branch = None
             if body["kind"] == "git":
                 profile = body.get("connection_profile_id") or existing["connection_profile_id"]
@@ -430,6 +454,11 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                        "required_for_publish=0,resource_version=resource_version+1,updated_by=?,updated_at=? "
                        "WHERE id=? AND project_id=?", (user.subject, now(), source_id, project_id))
         return {"removed": True}
+
+    @app.post("/api/v1/sources/{source_id}/check")
+    def observe(request: Request, source_id: str, project_id: str):
+        user = authorized(request, "source:manage")
+        return observe_source(path, workspace, project_id, source_id, user.projects)
 
     @app.get("/api/v1/sources/{source_id}/check")
     def check_source(request: Request, source_id: str, project_id: str):

@@ -260,59 +260,6 @@ def source_revision(row, profile, workspace, project_code):
     return row["upload_checksum"]
 
 
-def poll_sources(queue, workspace):
-    """Parolaları saklamadan gözlenen değişiklikleri proje başına bir işe dönüştürür."""
-    with closing(sqlite3.connect(queue.path)) as db:
-        db.row_factory = sqlite3.Row
-        projects = db.execute(f"SELECT DISTINCT p.id,p.code FROM project p JOIN source_config s ON s.project_id=p.id "
-                              f"WHERE s.auto_build=1 AND {ACTIVE_SOURCE} ORDER BY p.code").fetchall()
-        for project, code in projects:
-            pending = db.execute(
-                "SELECT 1 FROM job WHERE project_id=? AND created_by='cortex-source-poll' "
-                "AND status IN ('QUEUED','RUNNING','CANCELLING') LIMIT 1", (project,),
-            ).fetchone()
-            if pending:
-                continue
-            rows = db.execute("SELECT s.*,r.content_sha256 AS upload_checksum FROM source_config s "
-                              "LEFT JOIN import_receipt r ON s.input_handle=r.id AND r.project_id=s.project_id AND r.status='VALIDATED' "
-                              f"WHERE s.project_id=? AND s.auto_build=1 AND {ACTIVE_SOURCE} ORDER BY s.id", (project,)).fetchall()
-            previous = db.execute("SELECT ss.id,ss.config_sha256 FROM source_snapshot ss JOIN job j ON j.source_snapshot_id=ss.id "
-                                  f"WHERE ss.project_id=? AND j.status='SUCCEEDED' AND {source_scope('j')}='full' "
-                                  "ORDER BY j.created_at DESC,j.id DESC LIMIT 1",
-                                  (project,)).fetchone()
-            old_revisions = dict(db.execute("SELECT source_config_id,revision FROM source_snapshot_item WHERE source_snapshot_id=?",
-                                            (previous[0],))) if previous else {}
-            old_versions = {}
-            if previous:
-                checksum = previous[1]
-                if len(checksum) != 64 or any(char not in "0123456789abcdef" for char in checksum):
-                    continue
-                plan = parse_json((workspace / "snapshot-policies" / f"{checksum}.json").read_bytes())
-                if identity(plan) != checksum:
-                    continue
-                old_versions = plan.get("versions", {})
-            observed = {}
-            for row in rows:
-                profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
-                                     (row["connection_profile_id"], project)).fetchone() if row["kind"] == "git" else None
-                try:
-                    observed[row["id"]] = source_revision(row, profile, workspace, code)
-                except (ValueError, OSError):
-                    break
-            if not rows or len(observed) != len(rows):
-                continue
-            versions = {row["id"]: row["resource_version"] for row in rows}
-            if any(old_revisions.get(key) != revision or (old_versions and old_versions.get(key) != versions[key])
-                   for key, revision in observed.items()):
-                inventory = db.execute(
-                    f"SELECT s.id,s.resource_version FROM source_config s WHERE s.project_id=? AND {ACTIVE_SOURCE} ORDER BY s.id",
-                    (project,),
-                )
-                key = identity("auto-build", project, previous[0] if previous else None, observed, [tuple(row) for row in inventory])
-                queue_build(queue, project, None, "reuse_validated_cache", key,
-                            actor="cortex-source-poll", project_codes={code})
-
-
 def _continuation_policy(saved):
     try:
         new = BuildPolicy.environment()

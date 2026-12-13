@@ -4,6 +4,10 @@
 
 b3e1cc9 tabanındaki ilk değişiklik için `cd ui; npm run build` geçti. `npx playwright test management.spec.ts --grep 'sol menü|yetkili proje|proje okuyucusu|taşmaz|Ana İçeriğe' --workers=1` ile Edge'de altı sentetik kontrol geçti. Seçimden sonra eski proje kayıtları görünmedi. Proje okuyucusu yönetim aksiyonlarını görmedi ve oluşturma/düzenleme istekleri 403 döndü. 320, 390, 768, 1440 ve 1920 px genişliklerde sayfa taşması görülmedi. Bu koşumda kurum modelleri kullanılmadı. UI01 ekran görüntüsü ve bütüncül görsel kabul, UI02–UI06 kontrolleri açık.
 
+### Kaynak revizyonu kontrolü
+
+b273d50 tabanında `python -m pytest -q tests/test_sources_ui.py tests/test_t13.py -k "source or poll"` ile yedi kontrol, `npx playwright test management.spec.ts --grep 'beş kaynak|dosya, anahtar|taşmaz' --workers=1` ile dört Edge kontrolü geçti. Fixture kaynaklarında planlı kontrol yeniden başlatmadan sonra aynı takvimi izledi. Bir kaynağın hatası diğer kontrolü durdurmadı. Testte yeni derleme işi ve model çağrısı sıfırdı. Dosya güncellemesi önceki paketi korudu. Ayrı Bitbucket kimlik bilgileri ve canlı kaynak erişimi bu kontrolün kapsamında doğrulanmadı.
+
 ## Aşama 02C ilk doğrulama — 13.12.2026
 
 - Oracle, kaynak kodu ve önbellek regresyonlarında 33 test geçti. Dinamik SQL kanıtı ve Java import konumu gerçek proje planında görüldü. Önceki uygun nesne ve ilişki–kanıt çiftlerinin tamamı sabit kaynak karşılaştırmasında korundu.

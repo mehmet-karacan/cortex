@@ -82,18 +82,17 @@ test('gerçek yerel klasör girdisi arayüzden iş ve kısmi paket üretir', asy
   test.setTimeout(90_000)
   await page.goto('/#sources')
   const folder = await (await page.request.get('/__browser_test__/folder')).json()
-  await page.getByRole('button', { name: 'Kaynak Ekle', exact: true }).click()
-  const form = page.getByRole('dialog', { name: 'Kaynak Ekle' })
-  await form.getByLabel('Kaynak Türü').click()
-  await page.getByRole('option', { name: 'Yerel Klasör', exact: true }).click()
-  await form.getByLabel('Yerel Klasör Yolu').fill(folder.path)
-  await form.getByLabel('Kaynak Adı (isteğe bağlı)').fill('Tek Dosyalık Kabul Kaynağı')
-  await form.getByRole('button', { name: 'Klasöre Erişimi Kontrol Et' }).click()
-  await expect(form.getByText('Kaynağa erişildi.', { exact: true })).toBeVisible()
-  await page.screenshot({ path: info.outputPath('klasor-kaynagi.png'), animations: 'disabled' })
-  await form.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  const projects = (await (await page.request.get('/api/v1/projects')).json()).items
+  const gpu = projects.find((row: { code: string }) => row.code === 'gpu')
+  const created = await page.request.post('/api/v1/sources', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { project_id: gpu.id, kind: 'local_folder', folder_path: folder.path,
+      display_name: 'Tek Dosyalık Kabul Kaynağı', auto_build: false, required_for_publish: true },
+  })
+  expect(created.status()).toBe(201)
+  await page.reload()
   const row = page.getByRole('row').filter({ hasText: 'Tek Dosyalık Kabul Kaynağı' })
-  await expect(row).toContainText('Taranmadı')
+  await expect(row).toContainText('Bilinmiyor')
   await row.getByRole('button', { name: 'Tara', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Kısmi Tarama', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sonucu İncele' })).toBeVisible({ timeout: 60_000 })

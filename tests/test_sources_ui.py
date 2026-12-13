@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from apps.management.bitbucket import Bitbucket
 from apps.management.local_sources import ROOTS_ENV, import_folder
-from apps.management.pipeline import poll_sources, worker_build
+from apps.management.pipeline import worker_build
+from apps.management.source_checks import poll_sources
 from apps.management.publication import approve
 from apps.management.queue import Queue
 from apps.management.registry import now, require_complete_sources, transaction
@@ -212,43 +213,48 @@ class SourceWorkflowTests(TestCase):
         assert client.post("/api/v1/sources/preview", headers=headers, json=body).json()["status"] == "ROOTS_REQUIRED"
 
 
-    def test_poll_only_watched_inputs_and_builds_the_full_inventory(self):
-        client, headers, workspace, database, gpu, _, source_root = self.app_state
-        queue = Queue(database)
+    def test_poll_checks_watched_only_and_never_queues_a_build(self):
+        from datetime import UTC, datetime, timedelta
+        from unittest.mock import patch
 
-        def add(name, automatic=False):
+        client, headers, workspace, database, gpu, _, source_root = self.app_state
+        instant = datetime(2026, 12, 13, tzinfo=UTC)
+
+        def add(name, interval):
             folder = source_root / name
             folder.mkdir()
-            source_file = folder / "table.sql"
-            source_file.write_text(f"CREATE TABLE GPU.{name}(ID NUMBER);", encoding="utf-8")
+            (folder / "table.sql").write_text(f"CREATE TABLE GPU.{name}(ID NUMBER);", encoding="utf-8")
             response = client.post("/api/v1/sources", headers=headers, json={
-                "project_id": gpu, "kind": "local_folder", "folder_path": str(folder),
-                "auto_build": automatic, "required_for_publish": True,
+                "project_id": gpu, "kind": "local_folder", "folder_path": str(folder), "check_minutes": interval,
+                "auto_build": False, "required_for_publish": True,
             })
             assert response.status_code == 201, response.text
-            return source_file
+            return response.json()["id"]
 
-        def jobs():
-            return client.get("/api/v1/jobs", headers=headers, params={"project_id": gpu}).json()["items"]
+        watched, failed, manual = add("watched", 10), add("failed", 15), add("manual", None)
 
-        watched = add("watched", True)
-        assert jobs() == []
-        poll_sources(queue, workspace)
-        assert len(jobs()) == 1
-        assert run_once(queue, "fixture-worker", lambda lease, stop: worker_build(queue, workspace, lease, stop))
+        def read(row, *_):
+            if row["id"] == failed:
+                raise ValueError("FIXTURE_NETWORK_FAILURE")
+            return "synthetic-revision"
 
-        manual = add("manual")
-        poll_sources(queue, workspace)
-        assert len(jobs()) == 1
-        manual.write_text("CREATE TABLE GPU.MANUAL_UPDATED(ID NUMBER);", encoding="utf-8")
-        poll_sources(queue, workspace)
-        assert len(jobs()) == 1
-        watched.write_text("CREATE TABLE GPU.WATCHED_UPDATED(ID NUMBER);", encoding="utf-8")
-        poll_sources(queue, workspace)
-        poll_sources(queue, workspace)
-        assert len(jobs()) == 2
-        pending = next(job for job in jobs() if job["status"] == "QUEUED")
-        assert pending["source_scope"] == "full" and set(pending["source_names"]) == {"watched", "manual"}
+        with (patch("apps.management.pipeline.source_revision", side_effect=read) as acquire,
+                patch("apps.management.pipeline.from_environment") as gateway):
+            poll_sources(Queue(database), workspace, clock=lambda: instant)
+            assert sorted(call.args[0]["id"] for call in acquire.call_args_list) == sorted([watched, failed])
+            instant += timedelta(minutes=9)
+            poll_sources(Queue(database), workspace, clock=lambda: instant)
+            assert acquire.call_count == 2
+            instant += timedelta(minutes=1)
+            poll_sources(Queue(database), workspace, clock=lambda: instant)
+            assert acquire.call_count == 3 and acquire.call_args.args[0]["id"] == watched
+            gateway.assert_not_called()
+        sources = client.get("/api/v1/sources", headers=headers, params={"project_id": gpu}).json()["items"]
+        by_id = {row["id"]: row for row in sources}
+        assert by_id[manual]["freshness"] is None
+        assert by_id[failed]["freshness"]["status"] == "UNAVAILABLE"
+        assert by_id[watched]["freshness"]["status"] == "NOT_BUILT"
+        assert client.get("/api/v1/jobs", headers=headers, params={"project_id": gpu}).json()["items"] == []
 
     def test_bitbucket_preview_and_git_build_use_trusted_profile(self):
         client, headers, workspace, database, gpu, _, _ = self.app_state

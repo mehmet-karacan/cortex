@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Form, Input, Modal, Popconfirm, Radio, Select, Space } from 'antd'
+import { Alert, Button, Form, Input, Modal, Popconfirm, Radio, Select, Space } from 'antd'
 import { ChevronDown, ChevronUp, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type Key } from 'react'
 import { api, queryPath } from './api'
@@ -6,12 +6,14 @@ import { audit, DataGrid, type Row } from './grid'
 import { Semantic, sourceKinds } from './semantic'
 import { useList } from './use-list'
 
-const columns = ['source_name', 'kind', 'source_detail', 'last_scan_at', 'last_scan_status']
-const details = [...columns, ...audit]
+const columns = ['source_name', 'source_category', 'acquisition', 'source_detail', 'freshness_status', 'last_scan_at']
+const details = [...columns, 'last_scan_status', 'checked_at', 'next_check_at', ...audit]
 const sourceOptions = [
-  { value: 'git', label: 'Bitbucket Deposu' }, { value: 'local_folder', label: 'Yerel Klasör' },
-  { label: 'Dosya veya Arşiv', options: ['ddl_export', 'odi_export', 'document'].map(value => ({ value, label: sourceKinds[value] })) },
+  { value: 'git', label: 'Bitbucket Deposu' }, { value: 'ddl_export', label: 'Veritabanı' },
+  { value: 'odi_export', label: 'ODI' }, { value: 'document', label: 'Belge' },
 ]
+const sourceCategories = ['application', 'database', 'odi', 'document']
+const intervals = [10, 15, 30, 60].map(value => ({ value, label: value + ' Dakika' }))
 const checks: Record<string, string> = {
   PASS: 'Kaynağa erişildi.', AVAILABLE: 'Kaynağa erişildi.', VALIDATED: 'Kaynağa erişildi.',
   MISSING_CREDENTIAL: 'Bitbucket kimlik bilgisi eksik. Bağlantıyı Ayarlar ekranından tamamlayabilirsiniz.',
@@ -29,12 +31,14 @@ const checks: Record<string, string> = {
   INVALID_REPOSITORY: 'Depo adresi geçersiz.', UNREADABLE: 'Klasör okunamadı.',
   ENTRY_REJECTED: 'Klasörde izin verilmeyen dosya veya bağlantı var.', RATE_LIMITED: 'Bitbucket istek sınırına ulaşıldı.',
   NOT_BUILT: 'Kaynak okunabiliyor. İlk tarama bekleniyor.', UNCHANGED: 'Son taramadan bu yana kaynak değişmedi.',
-  CHANGED: 'Kaynak değişti. Yeni tarama gerekli.', UNAVAILABLE: 'Kaynağa erişim doğrulanamadı.',
+  CHANGED: 'Kaynak değişti. Yeni tarama gerekli.', UNAVAILABLE: 'Kaynağa erişim doğrulanamadı.', CHECKING: 'Kaynak kontrol ediliyor.',
+  CHECK_STALE: 'Kaynak kontrol sırasında değişti. Yeniden kontrol edin.',
 }
 const successful = new Set(['PASS', 'AVAILABLE', 'VALIDATED'])
 
 type SourceValues = {
-  kind: string; display_name?: string; folder_path?: string; auto_build?: boolean; connection_profile_id?: string
+  kind: string; display_name?: string; folder_path?: string; check_minutes?: number | 'manual'; acquisition?: 'file' | 'git';
+  source_category?: 'application' | 'database'; connection_profile_id?: string
   repository_ref?: string; default_branch?: string; directory_mode?: 'whole' | 'subpath'; subpath?: string
 }
 type Preview = { status: string; default_branch?: string; items?: { name: string }[]; next_cursor?: string | null; file_count?: number }
@@ -58,18 +62,22 @@ function SourceDialog({ project, edit, close, changed, settings }: {
   const previewGeneration = useRef(0)
   const kind = Form.useWatch('kind', form)
   const directory = Form.useWatch('directory_mode', form)
-  const git = kind === 'git'
+  const acquisition = Form.useWatch('acquisition', form)
+  const git = kind === 'git' || kind === 'ddl_export' && acquisition === 'git'
   const folder = kind === 'local_folder'
   const connections = useList(git ? queryPath('/connections', { project_id: project, limit: '100' }) : undefined, 0)
-  const sourceInput = (values: SourceValues) => ({
-    project_id: project, kind: values.kind,
-    ...(values.kind === 'git' ? {
+  const sourceInput = (values: SourceValues) => {
+    const useGit = values.kind === 'git' || values.kind === 'ddl_export' && values.acquisition === 'git'
+    return {
+    project_id: project, kind: useGit ? 'git' : values.kind,
+    ...(useGit ? {
       connection_profile_id: values.connection_profile_id || undefined,
       repository_ref: values.repository_ref?.trim(),
       default_branch: values.default_branch?.trim() || null,
       subpath: values.directory_mode === 'subpath' ? values.subpath?.trim() : '.',
-    } : values.kind === 'local_folder' ? { folder_path: values.folder_path?.trim() } : {}),
-  })
+    } : values.kind === 'local_folder' ? { folder_path: String(edit?.folder_path ?? '') } : {}),
+    }
+  }
   const check = async (more = false) => {
     const generation = ++previewGeneration.current
     setError(''); setChecking(true)
@@ -92,7 +100,8 @@ function SourceDialog({ project, edit, close, changed, settings }: {
     submitLock.current = true
     setBusy(true); setError('')
     try {
-      const upload = !['git', 'local_folder'].includes(values.kind)
+      const input = sourceInput(values)
+      const upload = !['git', 'local_folder'].includes(input.kind)
       if (upload && !files.length && !edit?.input_handle) throw new Error('En az bir kaynak dosyası seçin.')
       const pending = upload && files.length ? [...files] : [undefined]
       const multiple = pending.length > 1
@@ -107,8 +116,11 @@ function SourceDialog({ project, edit, close, changed, settings }: {
           method: edit ? 'PUT' : 'POST',
           headers: edit ? { 'If-Match': String(edit.resource_version) } : undefined,
           body: JSON.stringify({
-            ...sourceInput(values), display_name: multiple ? undefined : values.display_name?.trim() || undefined,
-            auto_build: Boolean(values.auto_build), required_for_publish: edit?.required_for_publish ?? true,
+            ...input, display_name: multiple ? undefined : values.display_name?.trim() || undefined,
+            auto_build: edit?.auto_build === true,
+            check_minutes: typeof values.check_minutes === 'number' ? values.check_minutes : null,
+            ...(input.kind === 'git' && { source_category: values.kind === 'ddl_export' ? 'database' : values.source_category }),
+            required_for_publish: edit?.required_for_publish ?? true,
             ...(upload ? { input_handle: handle, subpath: '.' } : {}),
           }),
         })
@@ -120,7 +132,8 @@ function SourceDialog({ project, edit, close, changed, settings }: {
     finally { submitLock.current = false; setBusy(false) }
   }
   const savedSubpath = typeof edit?.subpath === 'string' && edit.subpath !== '.' ? edit.subpath : ''
-  return <Modal open title={edit ? 'Kaynağı Düzenle' : 'Kaynak Ekle'} okText="Kaydet" cancelText="Vazgeç"
+  return <Modal open centered styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
+    title={edit ? 'Kaynağı Düzenle' : 'Kaynak Ekle'} okText="Kaydet" cancelText="Vazgeç"
     onOk={() => form.submit()} onCancel={busy ? undefined : close} confirmLoading={busy} closable={!busy}
     mask={{ closable: false }} destroyOnHidden cancelButtonProps={{ disabled: busy }}>
     {error && <Alert type="error" title={error} role="alert" />}
@@ -130,14 +143,25 @@ function SourceDialog({ project, edit, close, changed, settings }: {
       kind: edit?.kind ?? 'ddl_export', display_name: edit?.display_name,
       default_branch: edit?.default_branch, repository_ref: edit?.repository_ref,
       connection_profile_id: edit?.connection_profile_id, folder_path: edit?.folder_path,
-      directory_mode: savedSubpath ? 'subpath' : 'whole', subpath: savedSubpath, auto_build: edit?.auto_build ?? false,
+      directory_mode: savedSubpath ? 'subpath' : 'whole', subpath: savedSubpath,
+      source_category: edit?.source_category === 'database' ? 'database' : 'application',
+      acquisition: 'file', check_minutes: edit?.check_minutes ?? 'manual',
     }}>
       <Form.Item name="kind" label="Kaynak Türü" rules={[{ required: true }]}>
-        <Select disabled={Boolean(edit)} options={sourceOptions} virtual={false} />
+        <Select disabled={Boolean(edit)} options={folder ? [{ value: 'local_folder', label: 'Yerel Klasör' }] : sourceOptions} virtual={false} />
       </Form.Item>
       <Form.Item name="display_name" label="Kaynak Adı (isteğe bağlı)" rules={[{ max: 128 }]}>
         <Input disabled={files.length > 1} placeholder="Dosya veya depo adı kullanılır" />
       </Form.Item>
+      {kind === 'ddl_export' && <>
+        <Form.Item label="Veritabanı Motoru"><Input value="Oracle" readOnly /></Form.Item>
+        {!edit && <Form.Item name="acquisition" label="DDL Kaynağı">
+          <Radio.Group options={[{ value: 'file', label: 'Dosya veya arşiv' }, { value: 'git', label: 'Bitbucket deposu' }]} />
+        </Form.Item>}
+      </>}
+      {kind === 'git' && <Form.Item name="source_category" label="Depo İçeriği">
+        <Select options={[{ value: 'application', label: 'Uygulama Kodu' }, { value: 'database', label: 'Veritabanı DDL' }]} />
+      </Form.Item>}
       {git ? <>
         <Form.Item name="connection_profile_id" label="Bağlantı">
           <Select placeholder="Varsayılan Bitbucket bağlantısı" allowClear
@@ -158,10 +182,7 @@ function SourceDialog({ project, edit, close, changed, settings }: {
         {directory === 'subpath' && <Form.Item name="subpath" label="Depodaki Alt Klasör" rules={[{ required: true, whitespace: true }]}>
           <Input placeholder="src/main" />
         </Form.Item>}
-      </> : folder ? <Form.Item name="folder_path" label="Yerel Klasör Yolu" rules={[{ required: true, whitespace: true }]}
-        extra="Yol yönetim sunucusunun bilgisayarına ait olmalı ve izinli bir çalışma kökü içinde bulunmalı.">
-        <Input placeholder="C:\projeler\kaynak" />
-      </Form.Item> : <>
+      </> : folder ? <p className="muted">Kayıtlı yerel kaynak · {sourceLocation(edit ?? {})}</p> : <>
         <label className="upload"><Upload size={17} />Kaynak Dosyası
           <input type="file" multiple={!edit} accept=".zip,.sql,.ddl,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf"
             disabled={busy} onChange={event => setFiles(Array.from(event.target.files ?? []))} />
@@ -169,8 +190,8 @@ function SourceDialog({ project, edit, close, changed, settings }: {
         {files.length > 0 && <ul className="source-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
         {edit && !files.length && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
       </>}
-      {(git || folder) && <Space wrap className="source-controls">
-        <Button loading={checking} onClick={() => check()}>{git ? 'Depo ve Dalları Kontrol Et' : 'Klasöre Erişimi Kontrol Et'}</Button>
+      {git && <Space wrap className="source-controls">
+        <Button loading={checking} onClick={() => check()}>Depo ve Dalları Kontrol Et</Button>
         {git && <Button type="link" onClick={() => { close(); settings() }}>Bağlantı Ayarları</Button>}
         {git && preview?.next_cursor && <Button onClick={() => check(true)} loading={checking}>Daha Fazla Dal</Button>}
       </Space>}
@@ -179,7 +200,9 @@ function SourceDialog({ project, edit, close, changed, settings }: {
         description={preview.items?.length ? `${preview.items.length} dal · Varsayılan: ${preview.default_branch ?? 'Bilinmiyor'}` :
           typeof preview.file_count === 'number' ? `${preview.file_count} dosya` : undefined} /> :
         git && <p className="muted">Depo erişimi henüz doğrulanmadı.</p>}
-      <Form.Item name="auto_build" valuePropName="checked"><Checkbox>Kaynak değiştiğinde derle</Checkbox></Form.Item>
+      <Form.Item name="check_minutes" label="Güncelleme Kontrolü">
+        <Select options={[{ value: 'manual', label: 'Manuel' }, ...intervals]} />
+      </Form.Item>
     </Form>
   </Modal>
 }
@@ -200,6 +223,10 @@ export function SourcesPage({ project, openJob, settings }: { project: string; o
   const list = useList(queryPath('/sources', { project_id: project, limit: '100' }), reload)
   const rows = (list.data?.items ?? []).map(row => ({
     ...row, source_detail: sourceLocation(row),
+    acquisition: row.kind === 'git' ? 'bitbucket' : row.kind === 'local_folder' ? 'local_folder' : 'Dosya veya Arşiv',
+    freshness_status: (row.freshness as { status?: string } | null)?.status ?? 'UNKNOWN',
+    checked_at: (row.freshness as { checked_at?: string } | null)?.checked_at,
+    next_check_at: (row.freshness as { next_check_at?: string } | null)?.next_check_at,
     last_scan_status: !row.last_scan_status || row.last_scan_status === 'IDLE' ? 'NOT_SCANNED' : row.last_scan_status,
   } as Row)).filter(row => !query || [row.source_name, row.source_detail, sourceKinds[String(row.kind)]].some(
     value => String(value ?? '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
@@ -229,8 +256,9 @@ export function SourcesPage({ project, openJob, settings }: { project: string; o
         setSelected(keys => keys.filter(key => String(key) !== String(row.id)))
         close(); refresh()
       } else {
-        const result = await api<{ status: string }>(queryPath(route + '/check', { project_id: project }))
+        const result = await api<{ status: string }>(queryPath(route + '/check', { project_id: project }), { method: 'POST' })
         setMessage({ text: checks[result.status] ?? 'Kaynak durumu doğrulanamadı.' })
+        refresh()
       }
     } catch (error) { setMessage({ text: (error as Error).message, error: true }) }
   }
@@ -261,6 +289,11 @@ export function SourcesPage({ project, openJob, settings }: { project: string; o
     </section>
     {(list.error || message) && <Alert type={list.error || message?.error ? 'error' : 'info'}
       title={list.error || message?.text} role={list.error || message?.error ? 'alert' : 'status'} />}
+    {list.data?.source_counts && <section className="overview-totals" aria-label="Kaynak dağılımı">
+      <div><Semantic field="sources" label="Toplam Kaynak" /><strong>{Object.values(list.data.source_counts).reduce((sum, n) => sum + n, 0)}</strong></div>
+      {sourceCategories.filter(key => key !== 'document' || list.data?.source_counts?.[key]).map(key =>
+        <div key={key}><Semantic field={key} /><strong>{list.data?.source_counts?.[key] ?? 0}</strong></div>)}
+    </section>}
     <DataGrid rows={rows} keys={columns} detailKeys={details} loading={list.loading}
       selectedKeys={selected} onSelectionChange={setSelected} label="Proje Kaynakları"
       rowAction={row => <Button type="text" disabled={busy} onClick={() => scan([String(row.id)])}>

@@ -239,24 +239,23 @@ test('beş kaynak ekleme ile tekli, seçili ve tam tarama gerçek worker ve kata
     await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
   }
   const folder = await (await page.request.get('/__browser_test__/folder')).json()
-  for (let index = 1; index <= 5; index++) {
+  const former = await page.request.post('/api/v1/sources', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { project_id: project.id, kind: 'local_folder', folder_path: folder.path,
+      display_name: 'Tarama Kaynağı 1', auto_build: false, required_for_publish: true },
+  })
+  expect(former.status()).toBe(201)
+  await page.reload()
+  for (let index = 2; index <= 5; index++) {
     await page.getByRole('button', { name: 'Kaynak Ekle', exact: true }).click()
     const form = page.getByRole('dialog', { name: 'Kaynak Ekle' })
     await form.getByLabel('Kaynak Adı (isteğe bağlı)').fill('Tarama Kaynağı ' + index)
-    if (index === 1) {
-      await form.getByLabel('Kaynak Türü').click()
-      await page.getByRole('option', { name: 'Yerel Klasör', exact: true }).click()
-      await form.getByLabel('Yerel Klasör Yolu').fill(folder.path)
-      await form.getByRole('button', { name: 'Klasöre Erişimi Kontrol Et' }).click()
-      await expect(form.getByText('Kaynağa erişildi.', { exact: true })).toBeVisible()
-    } else {
-      await form.locator('input[type=file]').setInputFiles({
-        name: `check-${index}.sql`, mimeType: 'text/plain', buffer: Buffer.from(`CREATE TABLE GPU.CHECK_${index}(ID NUMBER);`),
-      })
-    }
+    await form.locator('input[type=file]').setInputFiles({
+      name: 'check-' + index + '.sql', mimeType: 'text/plain', buffer: Buffer.from('CREATE TABLE GPU.CHECK_' + index + '(ID NUMBER);'),
+    })
     await form.getByRole('button', { name: 'Kaydet', exact: true }).click()
     await expect(form).toHaveCount(0)
-    await expect(page.getByRole('row').filter({ hasText: 'Tarama Kaynağı ' + index })).toContainText('Taranmadı')
+    await expect(page.getByRole('row').filter({ hasText: 'Tarama Kaynağı ' + index })).toContainText('Bilinmiyor')
   }
   async function runScan(click: () => Promise<void>, count: number, partial: boolean) {
     const pending = page.waitForResponse(response => response.url().endsWith('/api/v1/jobs') && response.request().method() === 'POST')

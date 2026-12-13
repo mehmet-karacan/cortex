@@ -6,6 +6,10 @@ Aşama 02C kullanıcı kararıyla PAUSED_BY_USER durumunda. Gerçek 29 vaka içi
 
 Aşama 03 kabul ölçütleri [aktif görevde](AKTIF_GOREV.md#4-kabul-planı-başta-sabitlenir) donduruldu. UI01 kapsamında yetkili üst proje seçici sentetik Edge koşumunda doğrulandı. UI01 görsel kabulü ve UI02–UI06 için kapsamın tamamı henüz doğrulanmadı. [Kontrol komutları ve sonuçlar](16_DOGRULAMA_SONUCLARI.md#aşama-03--üst-proje-seçici)
 
+### Kaynak revizyonu kontrolü
+
+b273d50 tabanında `python -m pytest -q tests/test_sources_ui.py tests/test_t13.py -k "source or poll"` ile yedi kontrol, `npx playwright test management.spec.ts --grep 'beş kaynak|dosya, anahtar|taşmaz' --workers=1` ile dört Edge kontrolü geçti. Fixture kaynaklarında planlı kontrol yeniden başlatmadan sonra aynı takvimi izledi. Bir kaynağın hatası diğer kontrolü durdurmadı. Testte yeni derleme işi ve model çağrısı sıfırdı. Dosya güncellemesi önceki paketi korudu. Ayrı Bitbucket kimlik bilgileri ve canlı kaynak erişimi bu kontrolün kapsamında doğrulanmadı.
+
 ## Sonuç
 
 T01–T16 için yerel çalışma ve doğrulama tamamlandı. Yönetim uygulaması ile MCP ayrı Python ortamlarında çalıştı. Uçtan uca pilot, yetkili DDL yüklemesi, asenkron snapshot, worker, paket onayı, sentetik imzalı makbuzla yerel etkinleştirme ve beş MCP aracından kanıt okumayı doğruladı. Pilot geçici bir dizinde çalıştı. Kurum erişimi ve uzman kalite ölçümü açık kapılar olarak kaydedildi.

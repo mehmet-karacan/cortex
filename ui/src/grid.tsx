@@ -23,7 +23,7 @@ function valueAt(field: string, value: unknown) {
   if (Array.isArray(value)) return value.length ? value.map(String).join(', ') : '—'
   if (typeof value === 'string') {
     if (Object.hasOwn(statuses, value)) return <Semantic status field={value} />
-    if (field === 'kind' && Object.hasOwn(fields, value)) return <Semantic field={value} />
+    if (['kind', 'source_category', 'acquisition'].includes(field) && Object.hasOwn(fields, value)) return <Semantic field={value} />
     if (field === 'kind' && Object.hasOwn(sourceKinds, value)) return sourceKinds[value]
     if ((field === 'stage' || field === 'task_role') && Object.hasOwn(jobStages, value)) return jobStages[value]
     if (field.endsWith('_at') && !Number.isNaN(Date.parse(value))) return formatDateTime(value)

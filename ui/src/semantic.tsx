@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Activity, ArrowDownUp, BadgeCheck, Box, CalendarPlus, Cable, CircleAlert, Clock3,
   Columns3, Database, Eye, FileText, FolderGit2, GitBranch, Hash, KeyRound, ListOrdered,
-  ListTree, Monitor, Pencil, Plus, Search, Server, Settings2, Share2, Table2, Trash2, UserPlus, UserRoundPen, X, Zap,
+  ListTree, Monitor, Pencil, Plus, RefreshCw, Search, Server, Settings2, Share2, Table2, Trash2, UserPlus, UserRoundPen, X, Zap,
 } from 'lucide-react'
 
 type Meaning = { label: string; Icon: LucideIcon; tone: string; align?: 'center' | 'right' }
@@ -24,7 +24,14 @@ export const fields: Record<string, Meaning> = {
   source_key: meaning('Kaynak', FolderGit2), component_id: meaning('Bileşen', Box, 'violet'),
   objects: meaning('Envanter Nesnesi', Box, 'violet'), batches: meaning('İş Paketi', Box, 'violet'),
   source_name: meaning('Kaynak Adı', FolderGit2),
-  source_detail: meaning('Dal veya Konum', GitBranch, 'violet'),
+  source_detail: meaning('Dal veya Sürüm', GitBranch, 'violet'),
+  source_category: meaning('Kaynak Türü', FileText, 'soft'),
+  acquisition: meaning('Edinim', Cable),
+  freshness_status: meaning('Güncellik', RefreshCw, 'info', 'center'),
+  checked_at: meaning('Son Kontrol', Clock3, 'info', 'center'),
+  next_check_at: meaning('Sonraki Kontrol', CalendarPlus, 'info', 'center'),
+  application: meaning('Uygulama Kodu', Monitor), odi: meaning('ODI', ListTree, 'violet'),
+  document: meaning('Belge', FileText, 'soft'),
   source_scope_label: meaning('Kaynak Kapsamı', ListTree, 'violet'),
   local_folder: meaning('Yerel Klasör', FolderGit2),
   actions: meaning('İşlemler', Settings2, 'soft', 'center'),
@@ -101,6 +108,11 @@ export const sourceKinds: Record<string, string> = {
 }
 
 export const statuses: Record<string, Meaning> = {
+  CHANGED: meaning('Güncelleme Gerekli', CircleAlert, 'warning'),
+  UNCHANGED: meaning('Güncel', BadgeCheck, 'success'),
+  NOT_BUILT: meaning('İlk Tarama Bekleniyor', Clock3, 'soft'),
+  CHECKING: meaning('Kontrol Ediliyor', RefreshCw),
+  UNAVAILABLE: meaning('Kontrol Başarısız', CircleAlert, 'danger'),
   NOT_SCANNED: meaning('Taranmadı', Clock3, 'soft'),
   PASS: meaning('Başarılı', BadgeCheck, 'success'), SUCCEEDED: meaning('Tamamlandı', BadgeCheck, 'success'),
   VERIFIED: meaning('Doğrulandı', BadgeCheck, 'success'), VALIDATED: meaning('Doğrulandı', BadgeCheck, 'success'),

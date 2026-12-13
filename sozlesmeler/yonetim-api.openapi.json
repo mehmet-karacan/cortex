@@ -1607,6 +1607,19 @@
           "200": { "description": "UNCHANGED, CHANGED, NOT_BUILT veya UNAVAILABLE durum kaydı" },
           "403": { "$ref": "#/components/responses/Error" }
         }
+      },
+      "post": {
+        "operationId": "observeSourceRevision",
+        "summary": "Kaynak revizyonunu kontrol eder ve gözlemi kaydeder",
+        "x-required-permission": "source:manage",
+        "parameters": [
+          { "in": "path", "name": "source_id", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Gözlem durumu, son kontrol zamanı ve varsa sonraki kontrol zamanı" },
+          "403": { "$ref": "#/components/responses/Error" }
+        }
       }
     },
     "/api/v1/model-profiles": {
@@ -2004,6 +2017,8 @@
               "null"
             ]
           },
+          "source_category": { "enum": ["database", "application"] },
+          "check_minutes": { "enum": [null, 10, 15, 30, 60] },
           "auto_build": {
             "type": "boolean"
           },
@@ -2093,6 +2108,17 @@
               "string",
               "null"
             ]
+          },
+          "source_category": { "enum": ["application", "database", "odi", "document"] },
+          "check_minutes": { "enum": [null, 10, 15, 30, 60] },
+          "freshness": {
+            "type": ["object", "null"],
+            "properties": {
+              "status": { "type": ["string", "null"] },
+              "checked_at": { "type": ["string", "null"] },
+              "next_check_at": { "type": ["string", "null"] }
+            },
+            "additionalProperties": false
           },
           "auto_build": {
             "type": "boolean"
@@ -3067,6 +3093,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "source_counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
           "items": {
             "type": "array",
             "items": {
