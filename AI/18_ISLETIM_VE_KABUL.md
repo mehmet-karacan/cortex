@@ -1,5 +1,12 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 04A.1 · Tam şema işletimi
+
+Kaynaklar ekranında mevcut onaylı Oracle profilini ve izinli şemaları seçin. Nesne adını boş bırakarak desteklenen türler için yapısal taramayı başlatın. Derlemeler ekranında seçili nesnelerin kaçının işlendiği, edinildiği ve edinilemediği görülür. Genel Bakış kaynak ayrıntısında edinim muhasebesi ve ayrıştırılan dosya sayısı yer alır. Bilgi Keşfi aynı işin adayını açar.
+
+Zaman aşımı veya süreç kesintisinden sonra aynı işi sürdürün. Worker, kaynak ve profil sürümü ile envanter sinyali eşleşen sağlam yerel kayıtları okur. Envanter değiştiğinde veya lease kaybedildiğinde eski edinim sonucu tamamlanmış sayılmaz. Kısmi aday önceki tam adayın yayın konumunu değiştirmez. Manuel ve planlı kaynak kontrolü yalnız sözlük işaretini okur. İçerik eşliği doğrulanmadığında durum UNKNOWN kalır.
+
+S03 onaylı GPU DEV kapsamı PASS. Güncel yönetim işi kapsam içindeki 2.568 tanımın tamamını edindi ve tek paket gövdesinin onaylı dışlamasını envanterde gösterdi. Adayın ayrıştırma ve lineage kapsamı kısmi. S01, S02 ve S04 doğrulandı. [S01–S04 sonuçları](16_DOGRULAMA_SONUCLARI.md#aşama-04a1--tam-şema-kabulü)
 ## Aşama 04A · Oracle metadata işletimi
 
 Yetkili işletim kullanıcısı proje bazlı, repo dışı özel hedef JSON dosyasını yönetim ve worker süreçlerine `PI_ORACLE_TARGETS_FILE` ile tanıtır. Liste girdilerinde `key`, `project`, `label`, `environment`, `host`, `port`, `service`, `username`, `schemas`, `addresses` zorunludur. `protocol` varsayılan olarak `tcps` olur ve `cert_dn` gerektirir. Kurumun onayladığı non-PROD Oracle Net hedefi `protocol: tcp` ile tanımlanabilir. `environment` dev, test, uat veya sandbox değerlerinden biri olur. `secret_ref` gerekiyorsa güvenli depoda önceden tanımlanmış `env:CORTEX_ORACLE_…_PASSWORD` referansıdır. TCPS için kurum CA'sı gerekiyorsa yönetim ortamı `PI_ORACLE_CA_BUNDLE` ile güvenilir CA dosyasını kullanır. Uygulama DNS yanıtını onaylı IP kümesine sınırlar. Ağ sahibi listener yönlendirmeleri dahil worker çıkışını onaylı uçlara sınırlar. Wallet/Thick ve PROD bu kabul kapsamında değildir.

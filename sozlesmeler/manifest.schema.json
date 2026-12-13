@@ -76,7 +76,20 @@
                   "adapter": {"const": "oracle-metadata-v1"},
                   "environment": {"enum": ["dev", "test", "uat", "sandbox"]},
                   "source_name": {"type": "string", "minLength": 1, "maxLength": 80},
-                  "frozen_at": {"type": "string", "format": "date-time"}
+                  "frozen_at": {"type": "string", "format": "date-time"},
+                  "coverage": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["discovered", "selected", "acquired", "unavailable", "excluded"],
+                    "properties": {
+                      "discovered": {"type": "integer", "minimum": 0},
+                      "selected": {"type": "integer", "minimum": 0},
+                      "acquired": {"type": "integer", "minimum": 0},
+                      "unavailable": {"type": "integer", "minimum": 0},
+                      "excluded": {"type": "integer", "minimum": 0},
+                      "approved_exclusions": {"type": "integer", "minimum": 1}
+                    }
+                  }
                 }
               },
               "deployment_marker": {

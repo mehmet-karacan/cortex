@@ -71,6 +71,9 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                     if source["source_key"] in oracle_sources:
                         source["kind"] = "oracle_metadata"
                         source["component_label"] = labels.get(source["component_id"], "Oracle Metadata")
+                        metadata = oracle_sources[source["source_key"]]
+                        if source["inspected_count"] is not None and "catalog:source.read" in user.scopes and "coverage" in metadata:
+                            source["oracle_coverage"] = metadata["coverage"]
                 scoped_labels = {row["component_id"]: labels[row["component_id"]]
                                  for row in inventory["kinds"] if row["component_id"] in labels}
                 if scoped_labels:

@@ -31,6 +31,10 @@ UI temel sözleşmesi AKIŞ `UI_REFERANS_EKRANI_STANDARTLARI.md` ve React/TypeSc
 
 Eksik kurum bağlantısı, kimlik/CA, uygulama dağıtım kanıtı ya da model erişimi yalnız ilgili entegrasyon kontrolünü `BLOCKED`/`NOT_RUN` bırakır; bağımsız işleri ve yerel/mock doğrulamayı tamamla. Kullanıcı girdisi gerekiyorsa tek toplu engel raporu oluştur; aynı bilgiyi tekrar isteme. Başarısız güvenlik veya veri bütünlüğü kapısını atlama; sahte başarı yazma. Bu yetki yalnız onaylı geliştirme kapsamındadır: PROD etkinleştirme, kurum güvenlik onayı, görevde açıkça onaylanan Cortex hedefi dışında push, izin kapsamını genişletme, gerçek sırları açığa çıkarma veya uygulama DB'sinde işlem yapma yetkisi vermez. Araç/işletim sistemi tarafından zorunlu kılınan izin istemleri bu dosyayla devre dışı bırakılamaz.
 
+### TLCSKY-11585 Aşama Kapıları
+
+Bu görev için 04A.1 → 04B → 05 → 06 sırası ve dondurulmuş kabul kapıları [aktif görevde](AI/AKTIF_GOREV.md) geçerlidir. Aktif aşamada zorunlu kapı açıkken sıradaki aşama başlamaz. Doğrulanmış aşamanın Cortex `origin/main` hedefine normal commit ve push işlemleri açıkça onaylıdır. 06 kabulüyle durulur. 08 ancak yeni kullanıcı talimatıyla açılır.
+
 ## Uygulama Ve Kanıt
 
 Hazırlıktaki `dogrulama/` betikleri ürün kodu değildir. Bunları çalıştırmak canlı MCP veya üretim parser kabulü sayılmaz. Örnek manifest üretime etkinleştirilemez. HTML ekran taslağının verileri sentetiktir.

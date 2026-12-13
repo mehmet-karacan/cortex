@@ -23,6 +23,7 @@ MESSAGES = {
 }
 PROGRESS_MESSAGES = {
     "SOURCE_STARTED": "Kaynak alınıyor ve dosyalar kontrol ediliyor.",
+    "ORACLE_OBJECTS_ACQUIRED": "Oracle nesneleri ve edinim sonuçları kaydedildi.",
     "SOURCE_READY": "Kaynak dosyaları envantere alındı.",
     "MODEL_CACHE_REUSED": "Doğrulanmış model görevi yeniden kullanıldı.",
     "SNAPSHOT_READY": "Kaynakların sabit kopyası hazır.",

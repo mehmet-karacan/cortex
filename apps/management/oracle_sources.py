@@ -83,9 +83,9 @@ def read_revision(row, profile, project_code):
     return oracle.observation(target, password, *_scope(parse_json(row["config_json"])))
 
 
-def acquire(row, profile, project_code, stopped):
+def acquire(row, profile, project_code, stopped, *, checkpoint=None):
     target, password = resolve_profile(profile, project_code)
-    return oracle.acquire(target, password, *_scope(parse_json(row["config_json"])), stopped)
+    return oracle.acquire(target, password, *_scope(parse_json(row["config_json"])), stopped, checkpoint=checkpoint)
 
 
 def _save_profile(path, actor, projects, project, body, key=None):

@@ -55,8 +55,8 @@ class Lob:
         return len(self.text)
 
     def read(self, offset, maximum):
-        assert offset == 1 and maximum == oracle.MAX_DDL + 1
-        return self.text[:maximum]
+        assert 1 <= maximum <= oracle.LOB_CHUNK
+        return self.text[offset - 1:offset - 1 + maximum]
 
 
 class OracleFixture:
@@ -64,6 +64,8 @@ class OracleFixture:
 
     def __init__(self, definitions=None):
         self.definitions = dict(DDL if definitions is None else definitions)
+        self.extra_schemas = {}
+        self.target = TARGET
         self.calls = []
         self.exited = 0
         self.connection_count = 0
@@ -74,7 +76,7 @@ class OracleFixture:
         self.inventory_count = 0
 
     def connect(self, target, password):
-        assert target == TARGET and password == PASSWORD
+        assert target == self.target and password == PASSWORD
         self.connection_count += 1
         if self.fault:
             raise oracledb.DatabaseError(SimpleNamespace(full_code=self.fault))
@@ -91,21 +93,22 @@ class OracleFixture:
 
     def execute(self, sql, binds):
         self.calls.append((sql, binds))
+        self.offset = 0
         if sql in {oracle.INVENTORY, oracle.SCHEMA_VISIBLE, oracle.GET_DDL, oracle.DEPENDENCIES, oracle.COMMENTS}:
-            assert binds["owner"] == "FIXTURE"
+            assert binds["owner"] in self.target.schemas
+        definitions = self.extra_schemas.get(binds.get("owner"), self.definitions)
         if sql == oracle.INVENTORY:
             self.inventory_count += 1
-            kinds = {value for key, value in binds.items() if key.startswith("kind")}
             revision = "2026-12-13T12:00:01" if self.changed or self.inconsistent and self.inventory_count % 2 == 0 else "2026-12-13T12:00:00"
             self.rows = [(kind, name, index, "VALID", revision)
-                         for index, (kind, name) in enumerate(self.definitions, 1)
-                         if kind in kinds and binds["object_name"] in {None, name}]
+                         for index, (kind, name) in enumerate(definitions, 1)
+                         if index > binds["after_id"] and binds["object_name"] in {None, name}][:oracle.PAGE_SIZE]
         elif sql == oracle.GET_DDL:
             reverse = {value: key for key, value in oracle.TYPES.items()}
             key = reverse[binds["kind"]], binds["object_name"]
             if key == self.denied:
                 raise oracledb.DatabaseError(SimpleNamespace(full_code="ORA-31603"))
-            self.rows = [(Lob(self.definitions[key]),)]
+            self.rows = [(Lob(definitions[key]),)]
         elif sql == oracle.DEPENDENCIES:
             key = binds["kind"], binds["object_name"]
             self.rows = [("FIXTURE", "Child", "TABLE", 0)] if key == ("SYNONYM", "Alias") else []
@@ -115,17 +118,19 @@ class OracleFixture:
             assert not binds
             self.rows = [("FIXTURE",)]
         elif sql == oracle.SCHEMA_VISIBLE:
-            self.rows = [(kind,) for kind in sorted({kind for kind, _ in self.definitions})]
+            self.rows = [(kind,) for kind in sorted({kind for kind, _ in definitions})]
         else:
             raise AssertionError("Oracle fixture yalnız sabit metadata sorgularını kabul eder")
 
     def fetchmany(self, size):
-        return self.rows[:size]
+        rows = self.rows[self.offset:self.offset + size]
+        self.offset += len(rows)
+        return rows
 
     def patch(self):
         stack = ExitStack()
         stack.enter_context(patch.dict(os.environ, {TARGET.secret_ref[4:]: PASSWORD}))
-        stack.enter_context(patch.object(oracle, "target_registry", return_value={TARGET.key: TARGET}))
+        stack.enter_context(patch.object(oracle, "target_registry", side_effect=lambda: {self.target.key: self.target}))
         stack.enter_context(patch.object(oracle, "_connect", side_effect=self.connect))
         return stack
 
@@ -162,7 +167,7 @@ class OracleAcceptance(unittest.TestCase):
         } | scope)
         self.assertEqual(response.status_code, 201, response.text)
         self.assertEqual(response.json()["kind"], "oracle_metadata")
-        self.assertEqual(response.json()["schemas"], ["FIXTURE"])
+        self.assertEqual(response.json()["schemas"], scope.get("schemas", ["FIXTURE"]))
         return response.json()
 
     def build(self, *sources):
@@ -281,6 +286,290 @@ class OracleAcceptance(unittest.TestCase):
         _, single = oracle.acquire(TARGET, PASSWORD, ("FIXTURE",), ("TABLE",), "Parent")
         self.assertEqual(sum(item.path.endswith("/ddl.sql") for item in single), 1)
         self.assertEqual(analyze_ddl(single[0].text, structural_metadata=True).entities[0].name, 'FIXTURE."Parent"')
+
+    def test_full_schema_paging_worker_and_poll(self):
+        self.driver.target = replace(TARGET, schemas=("FIXTURE", "SECOND"))
+        self.driver.definitions = {
+            ("TABLE", f"Object {index:04d}"): f'CREATE TABLE "FIXTURE"."Object {index:04d}" (ID NUMBER)'
+            for index in range(901)
+        } | {
+            ("PACKAGE", "Edge"): 'CREATE PACKAGE FIXTURE."Edge" AS PROCEDURE P; END;',
+            ("PACKAGE BODY", "Edge"): 'CREATE PACKAGE BODY FIXTURE."Edge" AS PROCEDURE P IS BEGIN NULL; END; END;',
+            ("TYPE", "Excluded Type"): 'CREATE TYPE FIXTURE."Excluded Type" AS OBJECT (ID NUMBER);',
+        }
+        self.driver.extra_schemas["SECOND"] = {
+            ("TABLE", f"Object {index:04d}"): f'CREATE TABLE "SECOND"."Object {index:04d}" (ID NUMBER)'
+            for index in range(599)
+        }
+        source = self.source(self.profile(), schemas=["FIXTURE", "SECOND"])
+        self.assertEqual(self.request("POST", f"/sources/{source['id']}/check").json()["status"], "NOT_BUILT")
+        self.assertFalse(any(sql == oracle.GET_DDL for sql, _ in self.driver.calls))
+        self.assertEqual(self.build(source)["status"], "SUCCEEDED")
+        record = self.request("GET", "/packages").json()["items"][0]
+        manifest, database = open_package(self.root / "packages" / record["package_id"], "gpu")
+        with closing(database) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM entity WHERE kind='table'").fetchone()[0], 1500)
+            self.assertEqual(conn.execute("SELECT count(*) FROM source_file WHERE relative_path LIKE '%/ddl.sql'").fetchone()[0], 1502)
+        self.assertEqual(sum(sql == oracle.GET_DDL for sql, _ in self.driver.calls), 1502)
+        self.assertEqual(manifest["source_snapshot"]["items"][0]["oracle_metadata"]["coverage"], {
+            "discovered": 1503, "selected": 1502, "acquired": 1502, "unavailable": 0, "excluded": 1,
+        })
+
+    def test_large_clob_and_snapshot_parse_with_end_evidence(self):
+        comment = "/*" + " Oracle metadata " * 130_000 + "*/"
+        self.assertGreater(len(comment.encode()), 2_000_000)
+        self.assertGreater(len(comment.encode()) * 25, 48 * 1024**2)
+        self.driver.definitions = {
+            ("TABLE", f"T{index}"): f'{comment}\nCREATE TABLE FIXTURE.T{index} (TAIL_COL NUMBER)'
+            for index in range(25)
+        }
+        source = self.source(self.profile())
+        self.assertEqual(self.build(source)["status"], "SUCCEEDED")
+        record = self.request("GET", "/packages").json()["items"][0]
+        _, database = open_package(self.root / "packages" / record["package_id"], "gpu")
+        self.assertGreater(sum(path.stat().st_size for path in (self.root / "snapshots").glob("*.jsonl")), 48 * 1024**2)
+        with closing(database) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM entity WHERE kind='column'").fetchone()[0], 25)
+            self.assertGreater(conn.execute("SELECT count(*) FROM evidence WHERE excerpt LIKE '%TAIL_COL%'").fetchone()[0], 0)
+
+    def test_small_page_boundaries_optional_rows_and_retry(self):
+        self.driver.definitions = {
+            ("TABLE", name): f'CREATE TABLE "FIXTURE"."{name}" (ID NUMBER)' for name in ("İki", "iki", "One", "Two", "Three")
+        }
+        definitions = oracle._acquire_object
+
+        def transient(cursor, guard, row, schemas, missing_body):
+            if row[2] == "iki" and not faulted:
+                faulted.append(True)
+                raise oracledb.DatabaseError(SimpleNamespace(full_code="DPY-4011"))
+            return definitions(cursor, guard, row, schemas, missing_body)
+
+        faulted = []
+        with patch.object(oracle, "PAGE_SIZE", 2), patch.object(oracle, "_acquire_object", side_effect=transient):
+            _, files = oracle.acquire(TARGET, PASSWORD, TARGET.schemas, ("TABLE",), None)
+        self.assertEqual(len(files), 5)
+        self.assertEqual(len({file.path for file in files}), 5)
+        self.assertEqual([binds["after_id"] for sql, binds in self.driver.calls if sql == oracle.INVENTORY], [0, 2, 4] * 2)
+        self.assertEqual(sum(sql == oracle.GET_DDL for sql, _ in self.driver.calls), 5)
+        self.assertEqual(faulted, [True])
+
+    def test_interrupted_worker_resumes_with_fenced_checkpoints(self):
+        source = self.source(self.profile())
+        queued = self.request("POST", "/jobs", json={
+            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
+        })
+        self.assertEqual(queued.status_code, 202)
+        job = queued.json()["id"]
+        clocks = [datetime.now(UTC)]
+        queue = Queue(self.db, clock=lambda: clocks[0])
+        original = oracle._acquire_object
+
+        def interrupted(cursor, guard, row, schemas, missing_body):
+            if row[3] == 3:
+                raise InterruptedError()
+            return original(cursor, guard, row, schemas, missing_body)
+
+        first = queue.claim("worker-old", duration=1)
+        with patch.object(oracle, "_acquire_object", side_effect=interrupted):
+            with self.assertRaises(InterruptedError):
+                worker_build(queue, self.root, first, Event())
+        self.assertEqual(sum(sql == oracle.GET_DDL for sql, _ in self.driver.calls), 2)
+        self.assertEqual(len(list((self.root / "oracle-acquisitions" / "objects").glob("*.json"))), 2)
+        self.assertEqual(self.request("GET", "/packages").json()["items"], [])
+        clocks[0] += timedelta(seconds=2)
+        self.assertIsNone(queue.claim("worker-fence"))
+        self.assertEqual(self.request("POST", f"/jobs/{job}/resume").status_code, 202)
+
+        replacement = Queue(self.db, clock=lambda: clocks[0])
+        second = replacement.claim("worker-new")
+        with self.assertRaisesRegex(RuntimeError, "LEASE_LOST"):
+            worker_build(queue, self.root, first, Event())
+        worker_build(replacement, self.root, second, Event())
+        replacement.finish(second, True)
+        self.assertEqual(self.request("GET", f"/jobs/{job}").json()["status"], "SUCCEEDED")
+        self.assertEqual(sum(sql == oracle.GET_DDL for sql, _ in self.driver.calls), len(DDL))
+        self.assertEqual(self.request("GET", f"/jobs/{job}/model-calls").json()["items"], [])
+
+    def test_one_timed_out_object_reports_partial_and_preserves_previous_package(self):
+        source = self.source(self.profile())
+        self.assertEqual(self.build(source)["status"], "SUCCEEDED")
+        prior = self.request("GET", "/packages").json()["items"][0]["package_id"]
+        original = oracle._acquire_object
+        timeouts = []
+
+        def slow(cursor, guard, row, schemas, missing_body):
+            if row[2] == "Child":
+                timeouts.append(cursor.call_timeout)
+                raise oracledb.DatabaseError(SimpleNamespace(full_code="DPY-4024"))
+            return original(cursor, guard, row, schemas, missing_body)
+
+        with patch.object(oracle, "_acquire_object", side_effect=slow):
+            self.assertEqual(self.build(source)["status"], "SUCCEEDED")
+        self.assertEqual(timeouts, [8000, 16000, 24000])
+        self.assertEqual(self.request("GET", "/catalog/overview").json()["source_scope"], "full")
+        records = self.request("GET", "/packages").json()["items"]
+        self.assertEqual(len(records), 2)
+        pending = next(item for item in records if item["package_id"] != prior)
+        self.assertIn("ORACLE_OBJECT_TIMEOUT", pending["blocking_issues"])
+        self.assertTrue((self.root / "packages" / prior / "manifest.json").is_file())
+
+    def test_cancel_during_acquisition_prevents_snapshot_and_candidate(self):
+        source = self.source(self.profile())
+        queued = self.request("POST", "/jobs", json={
+            "project_id": self.gpu, "source_ids": [source["id"]], "build_mode": "reuse_validated_cache",
+        })
+        self.assertEqual(queued.status_code, 202)
+        job = queued.json()["id"]
+        queue = Queue(self.db)
+        original = oracle._acquire_object
+
+        def cancel(cursor, guard, row, schemas, missing_body):
+            result = original(cursor, guard, row, schemas, missing_body)
+            self.assertEqual(self.request("POST", f"/jobs/{job}/cancel").status_code, 202)
+            return result
+
+        with patch.object(oracle, "_acquire_object", side_effect=cancel):
+            with self.assertRaisesRegex(ValueError, "ORACLE_CANCELLED"):
+                run_once(queue, "oracle-cancel", lambda lease, stop: worker_build(queue, self.root, lease, stop))
+        self.assertEqual(self.request("GET", f"/jobs/{job}").json()["status"], "CANCELLED")
+        self.assertEqual(self.request("GET", "/packages").json()["items"], [])
+        self.assertEqual(list((self.root / "snapshots").glob("*.jsonl")), [])
+
+    def test_comment_redaction_keeps_code_and_source_lines(self):
+        ddl = ("CREATE PACKAGE BODY FIXTURE.P AS\n"
+               "-- review contact review@sample.invalid\n"
+               "PROCEDURE P IS BEGIN NULL; /* note@sample.invalid\nsecond line */ END;\nEND;")
+        file = oracle._definition("oracle-live/fixture/ddl.sql", ddl)
+        self.assertEqual(file.status, "ORACLE_DDL_COMMENT_REDACTED")
+        self.assertEqual(len(file.text), len(ddl))
+        self.assertEqual(file.text.count("\n"), ddl.count("\n"))
+        self.assertIn("PROCEDURE P IS BEGIN NULL;", file.text)
+        self.assertNotIn("sample.invalid", file.text)
+        self.assertNotIn("second line", file.text)
+
+    def test_block_comment_marker_in_comment_text_does_not_open_nested_comment(self):
+        ddl = "SELECT /* syntax example /* contact@sample.invalid */ 1 FROM DUAL"
+        source = oracle._definition("oracle-live/fixture/ddl.sql", ddl)
+        self.assertEqual(source.status, "ORACLE_DDL_COMMENT_REDACTED")
+        self.assertNotIn("sample.invalid", source.text)
+        self.assertIn("1 FROM DUAL", source.text)
+
+    def test_comment_redaction_cannot_hide_protected_code_or_literals(self):
+        specimens = (
+            "SELECT * FROM APP.T@REMOTE",
+            "SELECT * FROM APP.T@REMOTE -- review@sample.invalid",
+            "BEGIN EXECUTE IMMEDIATE 'SELECT * FROM APP.T@REMOTE'; END;",
+            "BEGIN EXECUTE IMMEDIATE q'[SELECT * FROM APP.T@REMOTE -- marker]'; END;",
+            "BEGIN EXECUTE IMMEDIATE nq'!SELECT * FROM APP.T@REMOTE -- marker!'; END;",
+            "BEGIN P('value'' -- text@sample.invalid'); END;",
+            'SELECT "COLUMN--X@REMOTE" FROM APP.TABLE_NAME',
+            "SELECT /*+ DRIVING_SITE(T@REMOTE) */ * FROM APP.TABLE_NAME",
+            "SELECT 1 FROM DUAL --+ note@sample.invalid",
+            "SELECT 1 FROM DUAL /* note@sample.invalid",
+            "SELECT 1 FROM DUAL /* nested /* note@sample.invalid */ comment */",
+            "SELECT 1 FROM DUAL -- identified by synthetic@sample.invalid",
+            "SELECT 1 FROM DUAL -- password=synthetic@sample.invalid",
+        )
+        for ddl in specimens:
+            with self.subTest(ddl=ddl):
+                self.assertIsNone(oracle._definition("oracle-live/fixture/ddl.sql", ddl).text)
+
+    def test_sql_text_comment_redaction_marks_protected_literal_as_partial(self):
+        ddl = ("CREATE PACKAGE BODY FIXTURE.P AS\n"
+               "PROCEDURE RUN IS BEGIN EXECUTE IMMEDIATE q'[\n"
+               "UPDATE FIXTURE.T SET ID=1 /* note@sample.invalid */\n"
+               "WHERE ID=0]'; END; END;")
+        file = oracle._definition("oracle-live/fixture/ddl.sql", ddl)
+        self.assertEqual(file.status, "ORACLE_DDL_SQL_LITERAL_COMMENT_REDACTED")
+        self.assertEqual(len(file.text), len(ddl))
+        self.assertEqual(file.text.count("\n"), ddl.count("\n"))
+        self.assertIn("UPDATE FIXTURE.T SET ID=1", file.text)
+        self.assertNotIn("sample.invalid", file.text)
+        from packages.compiler.build import analyze
+        self.assertIn(file.status, analyze(file, "ddl_export", structural_metadata=True).gaps)
+
+    def test_sql_text_comment_redaction_masks_only_safe_nested_query_block_hints(self):
+        ddl = ('BEGIN EXECUTE IMMEDIATE q\'[UPDATE /*+ FULL(@"UPD$1" "T"@"SEL$2") */ '
+               'FIXTURE.T SET ID=1]\'; END;')
+        file = oracle._definition("oracle-live/fixture/ddl.sql", ddl)
+        self.assertEqual(file.status, "ORACLE_DDL_SQL_LITERAL_COMMENT_REDACTED")
+        self.assertIn("FIXTURE.T SET ID=1", file.text)
+        self.assertNotIn("@", file.text)
+        for blocked in (
+            ddl.replace("FULL(", "DRIVING_SITE("),
+            ddl.replace('"T"@"SEL$2"', '"T"@REMOTE'),
+            ddl.replace("FIXTURE.T SET", "FIXTURE.T@REMOTE SET"),
+            'UPDATE /*+ FULL(@"SEL$1" T) */ FIXTURE.T SET ID=1',
+        ):
+            with self.subTest(blocked=blocked):
+                self.assertIsNone(oracle._definition("oracle-live/fixture/ddl.sql", blocked).text)
+
+    def test_sql_text_comment_redaction_keeps_live_at_sign_in_literal_blocked(self):
+        templates = (
+            "q'[SELECT * FROM FIXTURE.T@LINK /* note@sample.invalid */]'",
+            "q'[SELECT * FROM FIXTURE.T@ LINK /* note@sample.invalid */]'",
+            "q'[SELECT /*+ DRIVING_SITE(T@LINK) */ * FROM FIXTURE.T]'",
+            "q'[SELECT '-- note@sample.invalid' FROM DUAL]'",
+            "q'[NOT_SQL /* note@sample.invalid */]'",
+        )
+        for template in templates:
+            with self.subTest(template=template):
+                ddl = f"BEGIN EXECUTE IMMEDIATE {template}; END;"
+                self.assertIsNone(oracle._definition("oracle-live/fixture/ddl.sql", ddl).text)
+
+    def test_worker_persists_sanitized_comments_and_blocks_dynamic_references(self):
+        contact = "review@sample.invalid"
+        self.driver.definitions["PACKAGE BODY", "API"] = (
+            f"CREATE PACKAGE BODY FIXTURE.API AS -- {contact}\n"
+            "PROCEDURE DO_WORK IS BEGIN NULL; END; END API;"
+        )
+        remote = "FIXTURE.PARENT@SYNTHETIC_REMOTE"
+        self.driver.definitions["PACKAGE BODY", "REMOTE_API"] = (
+            "CREATE PACKAGE BODY FIXTURE.REMOTE_API AS PROCEDURE RUN IS BEGIN "
+            f"EXECUTE IMMEDIATE q'[SELECT ID FROM {remote}]'; END; END REMOTE_API;"
+        )
+        source = self.source(self.profile())
+        job = self.build(source)
+        self.assertEqual(job["status"], "SUCCEEDED")
+        result = self.request("GET", "/packages").json()["items"][0]
+        self.assertIn("ORACLE_DDL_SENSITIVE_OR_REMOTE", result["blocking_issues"])
+        snapshot, = (self.root / "snapshots").glob("*.jsonl")
+        data = snapshot.read_bytes()
+        self.assertNotIn(contact.encode(), data)
+        self.assertNotIn(remote.encode(), data)
+        self.assertIn(b"PROCEDURE DO_WORK IS BEGIN NULL", data)
+        self.assertIn(b"ORACLE_DDL_COMMENT_REDACTED", data)
+        for artifact in (self.root / "oracle-acquisitions" / "objects").glob("*.json"):
+            data = artifact.read_bytes()
+            self.assertNotIn(contact.encode(), data)
+            self.assertNotIn(remote.encode(), data)
+
+    def test_approved_scope_excludes_only_the_bound_package_body(self):
+        target = self.driver.target
+        with oracle.session(target, PASSWORD) as (cursor, guard, _):
+            rows = oracle._rows(cursor, guard, oracle.INVENTORY, {
+                "owner": target.schemas[0], "object_name": "API", "after_id": 0,
+            }, oracle.PAGE_SIZE)
+        entry = next((target.schemas[0], *row) for row in rows if row[0] == "PACKAGE BODY")
+        self.driver.target = replace(target, approved_scope_exclusions=(oracle.package_body_scope_key(entry),))
+        self.assertNotEqual(target.fingerprint, self.driver.target.fingerprint)
+        self.assertNotIn("approved_scope_exclusions", self.driver.target.public())
+
+        source = self.source(self.profile())
+        job = self.build(source)
+        self.assertEqual(job["status"], "SUCCEEDED")
+        packages = self.request("GET", "/packages").json()["items"]
+        manifest, database = open_package(self.root / "packages" / packages[0]["package_id"], "gpu")
+        database.close()
+        self.assertEqual(manifest["source_snapshot"]["items"][0]["oracle_metadata"]["coverage"]["approved_exclusions"], 1)
+        calls = [binds for statement, binds in self.driver.calls if statement == oracle.GET_DDL]
+        self.assertTrue(any(row["kind"] == "PACKAGE_SPEC" for row in calls))
+        self.assertFalse(any(row["kind"] == "PACKAGE_BODY" for row in calls))
+        self.assertNotIn("ORACLE_PACKAGE_BODY_NOT_VISIBLE", packages[0]["blocking_issues"])
+
+        self.driver.changed = True
+        _, files = oracle.acquire(self.driver.target, PASSWORD, target.schemas, ("PACKAGE", "PACKAGE BODY"), None)
+        self.assertTrue(any("/package_body/" in definition.path for definition in files))
 
     def test_private_profile_rotation_and_tcps_connection_keywords(self):
         private = self.root / "profile"

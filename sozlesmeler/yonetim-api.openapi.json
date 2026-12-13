@@ -3029,6 +3029,10 @@
           "source_total": { "type": "integer", "minimum": 1 },
           "source_kind": { "enum": ["git", "ddl_export", "odi_export", "document", "local_folder", "oracle_metadata"] },
           "file_count": { "type": "integer", "minimum": 0 },
+          "oracle_total": { "type": "integer", "minimum": 0 },
+          "oracle_completed": { "type": "integer", "minimum": 0 },
+          "oracle_acquired": { "type": "integer", "minimum": 0 },
+          "oracle_unavailable": { "type": "integer", "minimum": 0 },
           "completed_units": {
             "type": "integer",
             "minimum": 0

@@ -1,5 +1,15 @@
 # Karar Kaydı
 
+## Aşama 04A.1 · Oracle tam şema edinimi
+
+TLCSKY-11585 kapsamındaki Oracle taraması, onaylı hedefin seçili uygulama şemalarıyla sınırlıdır. Sabit metadata sorguları, kararlı nesne sayfalaması, sınırlı oturumlar ve aynı işe bağlı hash doğrulamalı edinim kaydı kullanılır. Yönetim görev kaydı lease ile korunur. Kaynak kapsamı veya envanter sinyali değişirse önceki edinim sonucu o işaretle yeniden kullanılmaz. İçerik eşliği yalnız kaynak içeriği hash'iyle doğrulanır. [Kaynak ve yapılandırma](04_KAYNAK_VE_YAPILANDIRMA.md#tam-şema-edinimi)
+
+S03 incelemesinde yalnız normal Oracle yorumlarındaki uzak başvuru kalıbının, yorum içeriği tamamen maskelendikten ve çıktı yeniden tarandıktan sonra yapısal edinime engel olmaması kararlaştırıldı. Ham sır imzaları ve korunan DDL kuralları önce uygulanır. SQL içeren literal ve optimizer hint mevcut korumaya tabidir. Belirsiz fiziksel depolama ve ek DDL kapsamı parser sonucunda açıkça işaretlenir. [S03 hedefli kanıtı](16_DOGRULAMA_SONUCLARI.md#s03-hedefli-inceleme-ve-yerel-yeniden-derleme)
+
+Kullanıcı, altı uzak Oracle nesne başvurusu içeren tek paket gövdesini S03 kabul kapsamı dışında bıraktı. Birincil metadata hedef kaydı istisnayı, gözlenen gövdenin tür ve nesne sürümüyle bağlı sözcük özetine bağlar. Gövde tanımı edinilmez ve pakete alınmaz. Aynı adlı paket bildirimi kapsamda kalır. Nesne sürümü değişirse eski kapsam kararı yeni kayda uygulanmaz. Ham DDL ve bağlantı değerleri koruma filtresine tabidir. Onay ve neden kaydı repo dışı s03-kapsam-karari.json dosyasındadır.
+
+Aşama sırası 04A.1, 04B, 05 ve 06 olarak sabitlendi. 07 çıkarıldı. ODI kapsamı Smart Export XML ve mevcut güvenli ZIP taşımasıyla sınırlı. 02C tarihsel PAUSED_BY_USER durumunda. Aşama 08 için ayrı kullanıcı talimatı gerekir. [Aktif görev](AKTIF_GOREV.md)
+
 ## Aşama 04A · Oracle metadata edinim kararı
 
 Salt okunur kurumsal referans `SKYRSM/gpu-db-ddl-sync` revizyonu `d5c46d6eff90`. `README.md`, `pyproject.toml` ile `src/oracle_ddl_sync/` altında `oracle_client.py`, `metadata.py`, `state.py`, `writer.py`, `layout.py` ve `cli.py` incelendi. Araç, nesneleri `ALL_OBJECTS` ile listeliyor, `DBMS_METADATA` ile DDL okuyor, bağlantı ve tarama sınırları uyguluyor. Nesne klasörü düzeninde paket spec ve body ayrı, eski düz dosya düzeninde birleşik. Bağımlılık, yorum ve grant metadata'sı ayrı ele alınıyor. Değişiklik işareti ve dönemsel tam çıkarım birlikte kullanılıyor. Referans aracın Git yazımı ve iş tetiklemesi Cortex'e aktarılmadı. Repo ve Jenkins işi salt okunur kaldı.

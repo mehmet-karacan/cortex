@@ -58,6 +58,8 @@ def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=Tr
         if file.status == "ORACLE_OBJECT_INVALID":
             result.entities[:] = [replace(entity, state="CANDIDATE") for entity in result.entities]
             result.gaps.append(file.status)
+        elif file.status == "ORACLE_DDL_SQL_LITERAL_COMMENT_REDACTED":
+            result.gaps.append(file.status)
         return result
     if Path(file.path).name == "dependencies.json":
         return oracle.analyze_dependencies(file.text)

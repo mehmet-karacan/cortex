@@ -9,6 +9,7 @@ import { Semantic, sourceKinds } from './semantic'
 import { useList } from './use-list'
 
 type Source = { source_key: string; component_id: string; component_label?: string; kind: string; status: string; inspected_count: number | null;
+  oracle_coverage?: { discovered: number; selected: number; acquired: number; unavailable: number; excluded: number }
   parsed_files: number; fully_parsed_files?: number; partially_parsed_files?: number; unresolved_count: number | null }
 type Kind = { component_id: string; kind: string; count: number }
 type Technology = { component_id: string; language: string; parser: string; count: number }
@@ -192,6 +193,10 @@ function StructuralCoverage({ sources }: { sources: Source[] }) {
     {sources.length > 0 && <details className="graph-alternative"><summary>Kaynak Ayrıntıları</summary>
       <ul className="coverage-bars">{sources.map(source => <li key={source.source_key}>
         <div><span>{source.component_label ?? source.component_id} · {sourceKinds[source.kind] ?? source.kind}</span><Semantic field={source.status} status /></div>
+        {source.oracle_coverage && <small>
+          {number.format(source.oracle_coverage.discovered)} nesne keşfedildi · {number.format(source.oracle_coverage.acquired)} / {number.format(source.oracle_coverage.selected)} edinildi
+          {' · '}{number.format(source.oracle_coverage.excluded)} kapsam dışı · {number.format(source.oracle_coverage.unavailable)} edinilemedi
+        </small>}
         {source.inspected_count != null && source.inspected_count > 0 ? <>
           <progress max={source.inspected_count} value={source.parsed_files} aria-label={`${source.component_label ?? source.component_id} ayrıştırma kapsamı`} />
           <small>{number.format(source.parsed_files)} / {number.format(source.inspected_count)} dosya</small>

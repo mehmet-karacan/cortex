@@ -1,5 +1,6 @@
 """Snapshot'tan yerel ve etkin olmayan paket üretir."""
 import os
+import re
 import sqlite3
 import tempfile
 from contextlib import closing, nullcontext
@@ -25,7 +26,7 @@ from apps.management.settings import resolve
 from apps.management.snapshots import freeze
 from packages.compiler.build import Source, analyze, build_package
 from packages.compiler.embedding import _batches
-from packages.compiler.ingest import Limits, SourceFile, import_archive, import_file, inventory_hash
+from packages.compiler.ingest import Limits, SourceFile, digest, import_archive, import_file, inventory_hash
 from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json, read_manifest
 from packages.knowledge import file_digest, open_package
@@ -53,15 +54,19 @@ def load_bitbucket(profile):
                      if profile["authentication"] == "user_password" else None, ca_file=ca_file)
 
 
-def _save_object(root, checksum, data):
+def _save_object(root, checksum, data, *, replace=False, suffix=".json"):
     root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{checksum}.json"
-    if target.is_file():
+    target = root / f"{checksum}{suffix}"
+    if not replace and target.is_file():
         return
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as file:
         temporary = Path(file.name)
         try:
-            file.write(data)
+            if isinstance(data, bytes):
+                file.write(data)
+            else:
+                for chunk in data:
+                    file.write(chunk)
             file.flush()
             os.fsync(file.fileno())
             file.close()
@@ -71,7 +76,120 @@ def _save_object(root, checksum, data):
             temporary.unlink(missing_ok=True)
 
 
-def _acquire(root, row, profile, project_code, stopped=None):
+MAX_SNAPSHOT_ARTIFACT = 400 * 1024**2
+
+
+def _snapshot_lines(files):
+    size = 0
+    for item in files:
+        line = canonical(asdict(item)).encode() + b"\n"
+        size += len(line)
+        if size > MAX_SNAPSHOT_ARTIFACT:
+            raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
+        yield line
+
+
+def _read_snapshot(root, checksum):
+    path = root / f"{checksum}.jsonl"
+    if path.is_file():
+        if path.stat().st_size > MAX_SNAPSHOT_ARTIFACT:
+            raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
+        with path.open("rb") as archive:
+            files = tuple(SourceFile(**parse_json(line)) for line in archive)
+    else:
+        path = root / f"{checksum}.json"
+        if path.stat().st_size > MAX_SNAPSHOT_ARTIFACT:
+            raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
+        files = tuple(SourceFile(**entry) for entry in parse_json(path.read_bytes()))
+    if inventory_hash(files) != checksum:
+        raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
+    return files
+
+
+class OracleCheckpoint:
+    def __init__(self, queue, lease, root, task, row, profile, details):
+        self.queue, self.lease, self.task, self.details = queue, lease, task, details
+        self.root = root / "oracle-acquisitions"
+        self.source = row["id"]
+        self.scope = identity(lease.job, self.source, row["resource_version"], profile["resource_version"],
+                              profile["target_fingerprint"], oracle_sources.oracle.ADAPTER)
+        self.coverage = None
+
+    def _state(self, db):
+        if self.queue._owned(db, self.lease, self.queue._time())["status"] != "RUNNING":
+            raise ValueError("ORACLE_CANCELLED")
+
+    def start(self, signal, inventory):
+        self.inventory = identity(self.scope, signal)
+        self.slots = self.root / self.inventory
+        encoded = canonical(inventory).encode()
+        checksum = digest(encoded)
+        with transaction(self.queue.path) as db:
+            self._state(db)
+            _save_object(self.root / "inventory", checksum, encoded)
+            self._update(db, {"inventory_sha256": checksum, "signal": signal})
+
+    def _update(self, db, values):
+        task = db.execute("SELECT checkpoint_json FROM task WHERE id=?", (self.task,)).fetchone()
+        checkpoint = parse_json(task["checkpoint_json"])
+        acquisition = checkpoint.setdefault("oracle_acquisition", {}).setdefault(self.source, {})
+        if "signal" in values and acquisition.get("signal") != values["signal"]:
+            acquisition.clear()
+        acquisition.update(values)
+        db.execute("UPDATE task SET checkpoint_json=? WHERE id=?", (canonical(checkpoint), self.task))
+
+    def load(self, row):
+        slot = self.slots / f"{identity(row)}.json"
+        try:
+            pointer = slot.read_bytes()
+            if len(pointer) != 66:
+                return None
+            checksum = parse_json(pointer)
+            if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+                return None
+            path = self.root / "objects" / f"{checksum}.json"
+            if path.stat().st_size > 4 * Limits().file:
+                return None
+            encoded = path.read_bytes()
+            if digest(encoded) != checksum:
+                return None
+            entry = parse_json(encoded)
+            if entry["inventory"] != self.inventory or tuple(entry["row"]) != row:
+                return None
+            return [SourceFile(**item) for item in entry["files"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def save(self, row, files):
+        encoded = canonical({"inventory": self.inventory, "row": row,
+                             "files": [asdict(file) for file in files]}).encode()
+        checksum = digest(encoded)
+        with transaction(self.queue.path) as db:
+            self._state(db)
+            _save_object(self.root / "objects", checksum, encoded, replace=True)
+            _save_object(self.slots, identity(row), canonical(checksum).encode(), replace=True)
+
+    def progress(self, total, completed, results):
+        counts = {"oracle_total": total, "oracle_completed": completed,
+                  "oracle_acquired": results["acquired"], "oracle_unavailable": results["unavailable"]}
+        with transaction(self.queue.path) as db:
+            self._state(db)
+            stamp = self.queue._time()
+            self._update(db, counts)
+            _event(db, self.lease.job, "progress", stamp, self.task, code="ORACLE_OBJECTS_ACQUIRED",
+                   details=self.details | counts)
+
+    def finish(self, coverage):
+        self.coverage = {key: value for key, value in coverage.items() if key != "by_schema_type"}
+        with transaction(self.queue.path) as db:
+            self._state(db)
+            encoded = canonical(coverage).encode()
+            checksum = digest(encoded)
+            _save_object(self.root / "coverage", checksum, encoded)
+            self._update(db, {"coverage_sha256": checksum})
+
+
+def _acquire(root, row, profile, project_code, stopped=None, *, checkpoint=None):
     limits = Limits()
     if row["kind"] == "git":
         with load_bitbucket(profile) as source, tempfile.TemporaryFile() as archive:
@@ -86,7 +204,7 @@ def _acquire(root, row, profile, project_code, stopped=None):
         return revision, files
     config = parse_json(row["config_json"])
     if config.get("acquisition") == oracle_sources.KIND:
-        return oracle_sources.acquire(row, profile, project_code, stopped)
+        return oracle_sources.acquire(row, profile, project_code, stopped, checkpoint=checkpoint)
     if folder := config.get("folder_path"):
         files = import_folder(folder, root, project_code, limits, stopped=stopped)
         return inventory_hash(files), files
@@ -232,14 +350,20 @@ def _acquire_snapshot(queue, root, lease, stopped):
             records.append(row)
         db.execute("UPDATE task SET status='RUNNING',attempt_count=attempt_count+1,started_at=? WHERE id=?",
                    (now(), intake["id"]))
-    acquisitions = {}
+    acquisitions, oracle_coverage = {}, {}
     for position, row in enumerate(records, 1):
         if stopped.is_set():
             return
         details = {"source_number": position, "source_total": len(records), "source_kind": row["effective_kind"]}
         queue.progress(lease, "snapshot", "SOURCE_STARTED", task=intake["id"], details=details)
         try:
-            revision, files = _acquire(root, row, profiles.get(row["id"]), project_code, stopped)
+            profile = profiles.get(row["id"])
+            if row["effective_kind"] == oracle_sources.KIND:
+                checkpoint = OracleCheckpoint(queue, lease, root, intake["id"], row, profile, details)
+                revision, files = _acquire(root, row, profile, project_code, stopped, checkpoint=checkpoint)
+                oracle_coverage[row["id"]] = checkpoint.coverage
+            else:
+                revision, files = _acquire(root, row, profile, project_code, stopped)
         except ValueError as error:
             if stopped.is_set():
                 return
@@ -249,10 +373,14 @@ def _acquire_snapshot(queue, root, lease, stopped):
                     queue._owned(db, lease, queue._time())
                     db.execute("UPDATE job SET error_code=? WHERE id=?", (code, lease.job))
             raise
-        payload = canonical([asdict(item) for item in files]).encode()
-        if len(payload) > 400 * 1024 ** 2:
-            raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
-        _save_object(root / "snapshots", inventory_hash(files), payload)
+        checksum = inventory_hash(files)
+        if row["effective_kind"] == oracle_sources.KIND:
+            _save_object(root / "snapshots", checksum, _snapshot_lines(files), suffix=".jsonl", replace=True)
+        else:
+            payload = canonical([asdict(item) for item in files]).encode()
+            if len(payload) > MAX_SNAPSHOT_ARTIFACT:
+                raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
+            _save_object(root / "snapshots", checksum, payload)
         acquisitions[row["id"]] = revision, files
         queue.progress(lease, "snapshot", "SOURCE_READY", task=intake["id"],
                        details=details | {"file_count": len(files)})
@@ -288,7 +416,8 @@ def _acquire_snapshot(queue, root, lease, stopped):
             if row["effective_kind"] == oracle_sources.KIND:
                 target = oracle_sources.target_for_profile(profiles[row["id"]], project_code)
                 oracle_inputs[row["id"]] = {"adapter": oracle_sources.oracle.ADAPTER, "environment": target.environment,
-                                            "source_name": parse_json(row["config_json"])["display_name"]}
+                                            "source_name": parse_json(row["config_json"])["display_name"],
+                                            "coverage": oracle_coverage[row["id"]]}
         if oracle_inputs:
             plan["oracle_inputs"] = oracle_inputs
         config = identity(plan)
@@ -562,12 +691,7 @@ def worker_build(queue, root, lease, cancelled):
         checksum = item["content_sha256"]
         if len(checksum) != 64 or not all(char in "0123456789abcdef" for char in checksum):
             raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
-        file = root / "snapshots" / f"{checksum}.json"
-        if file.stat().st_size > 400 * 1024 ** 2:
-            raise ValueError("SNAPSHOT_RESOURCE_LIMIT")
-        files = tuple(SourceFile(**entry) for entry in parse_json(file.read_bytes()))
-        if inventory_hash(files) != checksum:
-            raise ValueError("SNAPSHOT_INTEGRITY_FAILED")
+        files = _read_snapshot(root / "snapshots", checksum)
         oracle_input = plan.get("oracle_inputs", {}).get(item["source_config_id"])
         sources.append(Source(item["source_key"], item["kind"], item["component_id"], item["revision"], files,
                               ("catalog:read", "catalog:source.read"), plan["required"][item["source_config_id"]],

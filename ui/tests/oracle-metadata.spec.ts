@@ -59,6 +59,11 @@ test('Oracle profilinden aday pakete ve DDL kanıtına', async ({ page }, info) 
   await expect(page).toHaveURL(/#jobs\?job=/)
   const id = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('job')
   await expect(page.getByRole('button', { name: 'Üretilen Bilgileri İncele' })).toBeVisible({ timeout: 30_000 })
+  const diagnostic = page.getByText('Derleme Olayları', { exact: true })
+  if (await diagnostic.isVisible()) {
+    await diagnostic.click()
+    await expect(page.getByRole('list', { name: 'Son derleme olayları' })).toContainText('6/6 nesne işlendi.')
+  }
   const response = await page.request.get('/api/v1/jobs/' + id + '/model-calls')
   expect((await response.json()).items).toEqual([])
   await page.getByRole('button', { name: 'Üretilen Bilgileri İncele' }).click()

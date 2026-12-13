@@ -417,9 +417,11 @@ def _token_proof(token, explanation):
     return Proof({"line_start": token.line, "line_end": token.line}, explanation)
 
 
-def _header_end(tokens, position):
-    return next((index for index in range(position, len(tokens))
-                 if _word(tokens[index]) in {"AS", "IS", ";", "BEGIN", "END"}), len(tokens))
+def _header_end(tokens, position, *, trigger=False):
+    markers = {"AS", "IS", ";", "BEGIN", "END"}
+    if trigger:
+        markers.add("DECLARE")
+    return next((index for index in range(position, len(tokens)) if _word(tokens[index]) in markers), len(tokens))
 
 
 def _statement_end(tokens, start):
@@ -649,8 +651,9 @@ def _plsql_unit(text, tokens, start, kind):
                   {"native_name": name, "routine_kind": kind, "parameters": parameters, "declaration_part": part,
                    "schema_qualified": qualified, "schema_name": schema})
     result.entities.append(root)
-    opening = _header_end(tokens, position)
-    if opening == len(tokens) or _word(tokens[opening]) not in {"AS", "IS", "BEGIN"}:
+    opening = _header_end(tokens, position, trigger=kind == "TRIGGER")
+    allowed = {"AS", "IS", "BEGIN", "DECLARE"} if kind == "TRIGGER" else {"AS", "IS", "BEGIN"}
+    if opening == len(tokens) or _word(tokens[opening]) not in allowed:
         return Analysis(result.parser, gaps=["ORACLE_ROUTINE_BODY_UNRESOLVED"])
     cursor = opening if _word(tokens[opening]) == "BEGIN" else opening + 1
     scopes = _PlsqlScope(text, tokens, result, part)
@@ -784,6 +787,10 @@ def _constraint_state_start(element):
     if (state < 2 or element[state].token_type != TokenType.VAR
             or element[state].text.upper() not in {"DISABLE", "ENABLE"}):
         return None
+    if any(_word(token) == "REFERENCES" for token in element[:state]):
+        clause = tuple(_word(token) for token in element[max(0, state - 4):state])
+        if clause[-3:] == ("ON", "DELETE", "CASCADE") or clause == ("ON", "DELETE", "SET", "NULL"):
+            return element[state].start
     previous, modifier = element[state - 1].token_type, element[state - 2].token_type
     if (
         (previous == TokenType.NULL and modifier == TokenType.NOT)
@@ -825,7 +832,282 @@ def _structural_oracle_ddl(text):
     return text, sorted(gaps)
 
 
-def _table_without_storage_attributes(text):
+_STORAGE_NUMERIC = {"INITIAL", "NEXT", "MINEXTENTS", "MAXEXTENTS", "PCTINCREASE", "FREELISTS", "OPTIMAL", "MAXSIZE"}
+_STORAGE_CACHE = {"BUFFER_POOL", "FLASH_CACHE", "CELL_FLASH_CACHE"}
+
+
+def _storage_end(tokens, start):
+    if start >= len(tokens) or tokens[start].token_type != TokenType.L_PAREN:
+        return None
+    position = start + 1
+    while position + 1 < len(tokens):
+        name = _word(tokens[position])
+        position += 1
+        if name == "FREELIST" and _word(tokens[position]) == "GROUPS":
+            name = "FREELISTS"
+            position += 1
+        if position >= len(tokens):
+            return None
+        token = tokens[position]
+        word = _word(token)
+        if name in _STORAGE_NUMERIC and token.token_type == TokenType.NUMBER:
+            position += 1
+            if name in {"INITIAL", "NEXT", "OPTIMAL", "MAXSIZE"} and position < len(tokens) and _word(tokens[position]) in {"K", "M", "G", "T"}:
+                position += 1
+        elif ((name in {"MAXEXTENTS", "MAXSIZE"} and word == "UNLIMITED")
+              or (name == "OPTIMAL" and word == "NULL")):
+            position += 1
+        elif name in _STORAGE_CACHE and word in {"DEFAULT", "KEEP", "RECYCLE", "NONE"}:
+            position += 1
+        else:
+            return None
+        if position < len(tokens) and tokens[position].token_type == TokenType.R_PAREN:
+            return position + 1
+    return None
+
+
+def _physical_properties_end(tokens, position):
+    while position < len(tokens):
+        name = _word(tokens[position])
+        value = tokens[position + 1] if position + 1 < len(tokens) else None
+        if name in {"LOGGING", "NOLOGGING", "NOCOMPRESS"}:
+            position += 1
+        elif (name in {"PCTFREE", "PCTUSED", "INITRANS", "MAXTRANS"} and value
+              and value.token_type == TokenType.NUMBER and value.text.isascii() and value.text.isdecimal()):
+            position += 2
+        elif name == "TABLESPACE" and value and _plsql_identifier(value):
+            position += 2
+        elif name == "COMPUTE" and value is not None and _word(value) == "STATISTICS":
+            position += 2
+        elif name == "STORAGE" and (end := _storage_end(tokens, position + 1)) is not None:
+            position = end
+        else:
+            break
+    return position
+
+
+def _words_at(tokens, position, *words):
+    return tuple(_word(token) for token in tokens[position:position + len(words)]) == words
+
+
+def _parenthesized_end(tokens, position):
+    if position >= len(tokens) or tokens[position].token_type != TokenType.L_PAREN:
+        return None
+    depth = 1
+    for index in range(position + 1, len(tokens)):
+        token = tokens[index]
+        if token.token_type in {TokenType.SEMICOLON, TokenType.CREATE, TokenType.ALTER, TokenType.DROP, TokenType.SELECT,
+                                TokenType.INSERT, TokenType.UPDATE, TokenType.DELETE, TokenType.MERGE}:
+            return None
+        depth += int(token.token_type == TokenType.L_PAREN) - int(token.token_type == TokenType.R_PAREN)
+        if depth == 0:
+            return index + 1 if index > position + 1 else None
+    return None
+
+
+def _column_names_end(tokens, position):
+    end = _parenthesized_end(tokens, position)
+    if end is None:
+        return None
+    names = tokens[position + 1:end - 1]
+    if len(names) % 2 == 1 and all(t.token_type in ORACLE_IDENTIFIERS for t in names[::2]) and all(
+            t.token_type == TokenType.COMMA for t in names[1::2]):
+        return end
+    return None
+
+
+def _lob_storage_end(tokens, position):
+    end = _column_names_end(tokens, position + 1)
+    if end is None or not _words_at(tokens, end, "STORE", "AS"):
+        return None
+    end += 2
+    if _words_at(tokens, end, "SECUREFILE") or _words_at(tokens, end, "BASICFILE"):
+        end += 1
+    if end < len(tokens) and _plsql_identifier(tokens[end]):
+        end += 1
+    finish = _parenthesized_end(tokens, end)
+    if finish is None:
+        return None
+    options = tokens[end + 1:finish - 1]
+    position = 0
+    while position < len(options):
+        next_option = _physical_properties_end(options, position)
+        if next_option > position:
+            position = next_option
+        elif (_words_at(options, position, "ENABLE", "STORAGE", "IN", "ROW")
+              or _words_at(options, position, "DISABLE", "STORAGE", "IN", "ROW")):
+            position += 4
+        elif _words_at(options, position, "CHUNK") and position + 1 < len(options) and options[position + 1].token_type == TokenType.NUMBER:
+            position += 2
+        elif _word(options[position]) in {"CACHE", "NOCACHE", "KEEP_DUPLICATES", "DEDUPLICATE"}:
+            position += 1
+        else:
+            return None
+    return finish
+
+
+def _segment_properties_end(tokens, position):
+    if (_words_at(tokens, position, "SEGMENT", "CREATION", "IMMEDIATE")
+            or _words_at(tokens, position, "SEGMENT", "CREATION", "DEFERRED")):
+        position += 3
+    return _physical_properties_end(tokens, position)
+
+
+def _range_partition_end(tokens, position):
+    if not _words_at(tokens, position, "PARTITION BY", "RANGE"):
+        return None
+    end = _column_names_end(tokens, position + 2)
+    if end is not None and _words_at(tokens, end, "INTERVAL"):
+        end = _parenthesized_end(tokens, end + 1)
+    if end is None:
+        return None
+    stop = _parenthesized_end(tokens, end)
+    if stop is None:
+        return None
+    cursor = end + 1
+    while cursor < stop - 1:
+        if (not _words_at(tokens, cursor, "PARTITION") or cursor + 1 >= len(tokens)
+                or not _plsql_identifier(tokens[cursor + 1]) or not _words_at(tokens, cursor + 2, "VALUES", "LESS", "THAN")):
+            return None
+        bound_end = _parenthesized_end(tokens, cursor + 5)
+        if bound_end is None or bound_end >= stop:
+            return None
+        cursor = _segment_properties_end(tokens, bound_end)
+        while _words_at(tokens, cursor, "LOB"):
+            lob_end = _lob_storage_end(tokens, cursor)
+            if lob_end is None:
+                return None
+            cursor = lob_end
+        if cursor == stop - 1:
+            return stop
+        if cursor >= stop - 2 or tokens[cursor].token_type != TokenType.COMMA:
+            return None
+        cursor += 1
+    return None
+
+
+def _inline_index_storage(element):
+    depth = 0
+    key_constraint = False
+    for index, token in enumerate(element[:-2]):
+        word = _word(token)
+        if depth == 0 and word in {"PRIMARY KEY", "UNIQUE"}:
+            key_constraint = True
+        if (depth == 0 and key_constraint and word == "USING" and _word(element[index + 1]) == "INDEX"):
+            first = index + 2
+            end = _physical_properties_end(element, first)
+            if end > first and (end == len(element) or _word(element[end]) in {"ENABLE", "DISABLE"}):
+                return token.start, element[end - 1].end + 1
+            return None
+        depth += int(token.token_type == TokenType.L_PAREN) - int(token.token_type == TokenType.R_PAREN)
+    return None
+
+
+_IDENTITY_NUMBER = {"MINVALUE", "MAXVALUE", "CACHE"}
+_IDENTITY_FLAGS = {"NOMINVALUE", "NOMAXVALUE", "NOCACHE", "CYCLE", "NOCYCLE", "ORDER", "NOORDER",
+                   "KEEP", "NOKEEP", "SCALE", "NOSCALE"}
+
+
+def _identity_options_end(tokens, position):
+    while position < len(tokens):
+        word = _word(tokens[position])
+        if word in _IDENTITY_FLAGS:
+            position += 1
+            continue
+        if _words_at(tokens, position, "START", "WITH") or _words_at(tokens, position, "INCREMENT", "BY"):
+            value = position + 2
+        elif word in _IDENTITY_NUMBER:
+            value = position + 1
+        else:
+            break
+        if value < len(tokens) and tokens[value].token_type in {TokenType.PLUS, TokenType.DASH}:
+            value += 1
+        if value >= len(tokens) or tokens[value].token_type != TokenType.NUMBER:
+            break
+        position = value + 1
+    return position
+
+
+def _column_generation_span(tokens):
+    for index, token in enumerate(tokens):
+        if _word(token) != "GENERATED":
+            continue
+        if _words_at(tokens, index, "GENERATED", "ALWAYS", "AS"):
+            marker = index + 3
+        elif _words_at(tokens, index, "GENERATED", "BY", "DEFAULT", "ON", "NULL", "AS"):
+            marker = index + 6
+        elif _words_at(tokens, index, "GENERATED", "BY", "DEFAULT", "AS"):
+            marker = index + 4
+        else:
+            continue
+        if _words_at(tokens, marker, "IDENTITY"):
+            options = marker + 1
+            group = _parenthesized_end(tokens, options)
+            if group is not None:
+                inner = tokens[options + 1:group - 1]
+                stop = group if _identity_options_end(inner, 0) == len(inner) else options
+            else:
+                stop = _identity_options_end(tokens, options)
+            if stop > options and (stop == len(tokens) or _word(tokens[stop]) in {"NOT", "NULL", "CONSTRAINT", "PRIMARY KEY", "UNIQUE"}):
+                return tokens[options].start, tokens[stop - 1].end + 1, "ORACLE_IDENTITY_OPTIONS_UNRESOLVED"
+        elif marker == index + 3:
+            expression_end = _parenthesized_end(tokens, marker)
+            if expression_end is not None and _words_at(tokens, expression_end, "VIRTUAL") and expression_end + 1 == len(tokens):
+                return token.start, tokens[index + 1].end + 1, None
+    return None
+
+
+def _same_table_auxiliary_ddl(tokens, position, tablename):
+    found = False
+    while position < len(tokens):
+        if tokens[position].token_type == TokenType.SEMICOLON:
+            position += 1
+            continue
+        if _words_at(tokens, position, "CREATE"):
+            index = position + 1
+            if _words_at(tokens, index, "UNIQUE") or _words_at(tokens, index, "BITMAP"):
+                index += 1
+            if not _words_at(tokens, index, "INDEX"):
+                return False
+            index_name, end = _native_name(tokens, index + 1)
+            if not index_name or not _words_at(tokens, end, "ON"):
+                return False
+            owner, end = _native_name(tokens, end + 1)
+            if owner != tablename or (index_columns := _parenthesized_end(tokens, end)) is None:
+                return False
+            position = _segment_properties_end(tokens, index_columns)
+        elif _words_at(tokens, position, "ALTER", "TABLE"):
+            owner, end = _native_name(tokens, position + 2)
+            if owner != tablename or not _words_at(tokens, end, "ADD"):
+                return False
+            end += 1
+            if _words_at(tokens, end, "CONSTRAINT"):
+                name, end = _native_name(tokens, end + 1)
+                if not name:
+                    return False
+            if end >= len(tokens) or _word(tokens[end]) not in {"PRIMARY KEY", "UNIQUE"}:
+                return False
+            position = _column_names_end(tokens, end + 1)
+            if position is None:
+                return False
+            if _words_at(tokens, position, "USING", "INDEX"):
+                first = position + 2
+                position = _physical_properties_end(tokens, first)
+                if position == first:
+                    name, position = _native_name(tokens, first)
+                    if not name:
+                        return False
+            if position < len(tokens) and _word(tokens[position]) in {"ENABLE", "DISABLE"}:
+                position += 1
+            if position < len(tokens) and _word(tokens[position]) in {"VALIDATE", "NOVALIDATE"}:
+                position += 1
+        else:
+            return False
+        found = True
+    return found
+
+
+def _table_without_storage_attributes(text, *, gaps=None):
     tokens = Dialect.get_or_raise("oracle").tokenize(text)
     elements = _table_elements(tokens)
     if not elements:
@@ -834,23 +1116,46 @@ def _table_without_storage_attributes(text):
     tail = tokens[closing + 1:]
     if tail and tail[-1].token_type == TokenType.SEMICOLON:
         tail = tail[:-1]
-    words = [_word(token) for token in tail]
-    if len(words) < 3 or words[:2] != ["SEGMENT", "CREATION"] or words[2] not in {"IMMEDIATE", "DEFERRED"}:
-        return text
-    position = 3
+    position = _segment_properties_end(tail, 0)
+    layout = False
     while position < len(tail):
-        name = words[position]
-        value = tail[position + 1] if position + 1 < len(tail) else None
-        if name in {"LOGGING", "NOLOGGING", "NOCOMPRESS"}:
-            position += 1
-        elif (name in {"PCTFREE", "PCTUSED", "INITRANS", "MAXTRANS"} and value
-              and value.token_type == TokenType.NUMBER and value.text.isascii() and value.text.isdecimal()):
-            position += 2
-        elif name == "TABLESPACE" and value and _plsql_identifier(value):
-            position += 2
+        if _words_at(tail, position, "LOB"):
+            clause_end = _lob_storage_end(tail, position)
+        elif _words_at(tail, position, "PARTITION BY"):
+            clause_end = _range_partition_end(tail, position)
+        elif layout and (_words_at(tail, position, "ENABLE", "ROW", "MOVEMENT")
+                         or _words_at(tail, position, "DISABLE", "ROW", "MOVEMENT")):
+            clause_end = position + 3
         else:
-            return text
-    return text[:tokens[closing].end + 1]
+            break
+        if clause_end is None:
+            break
+        layout = True
+        position = clause_end
+    auxiliary = False
+    if position < len(tail):
+        name_index = next(index for index, token in enumerate(tokens[:4]) if token.token_type == TokenType.TABLE) + 1
+        tablename, _ = _native_name(tokens, name_index)
+        if tablename:
+            auxiliary = _same_table_auxiliary_ddl(tail, position, tablename)
+    if tail and (position == len(tail) or auxiliary):
+        text = text[:tokens[closing].end + 1]
+        if gaps is not None:
+            if layout:
+                gaps.append("ORACLE_PHYSICAL_LAYOUT_UNRESOLVED")
+            if auxiliary:
+                gaps.append("ORACLE_AUXILIARY_DDL_UNRESOLVED")
+    for start, stop in reversed(elements):
+        element = tokens[start:stop]
+        if span := _inline_index_storage(element):
+            first, end = span
+            text = text[:first] + re.sub(r"[^\r\n]", " ", text[first:end]) + text[end:]
+        elif generation := _column_generation_span(element):
+            first, end, gap = generation
+            text = text[:first] + re.sub(r"[^\r\n]", " ", text[first:end]) + text[end:]
+            if gap and gaps is not None:
+                gaps.append(gap)
+    return text
 
 
 def definition_excerpt(lines, proof):
@@ -944,9 +1249,27 @@ def _table_constraints(result, table, key, elements):
                 result.gaps.append("ORACLE_CONSTRAINT_TARGET_UNRESOLVED")
 
 
+_VIEW_MODIFIERS = re.compile(
+    r"(?is)\A\s*CREATE\s+(?:OR\s+REPLACE\s+)?"
+    r"(?P<modifiers>(?:NO\s+)?FORCE\s+(?:(?:NON)?EDITIONABLE\s+)?|(?:NON)?EDITIONABLE\s+)(?=VIEW\b)"
+)
+
+
+def _without_oracle_view_modifiers(text):
+    match = _VIEW_MODIFIERS.match(text)
+    if match is None:
+        return text
+    start, end = match.span("modifiers")
+    return text[:start] + re.sub(r"[^\r\n]", " ", text[start:end]) + text[end:]
+
+
+MAX_STRUCTURAL_DDL = 8 * 1024**2
+
+
 def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
     result = Analysis("oracle-ddl-v2" if structural_metadata else "oracle-ddl-v1")
-    if len(text) > 2_000_000:
+    limit = MAX_STRUCTURAL_DDL if structural_metadata else 2_000_000
+    if len(text) > limit:
         result.gaps.append("SQL_RESOURCE_LIMIT")
         return result
     if detect_plsql and (plsql := _plsql(text)):
@@ -957,7 +1280,7 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
             if named is not None:
                 return named
         if structural_metadata:
-            text = _table_without_storage_attributes(text)
+            text = _table_without_storage_attributes(_without_oracle_view_modifiers(text), gaps=result.gaps)
         try:
             units = parse(text, read="oracle")
         except ParseError as error:

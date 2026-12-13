@@ -16,6 +16,18 @@ Satır konumu normalize edilmiş kaynak metnine aittir. Canlı Oracle tablo DDL�
 
 Envanter başta ve sonda karşılaştırılır. Tek SCN tutarlılığı sağlanmaz. Görünen değişiklik alımı başarısız kılar. Eksik DDL veya parser kapsamı kısmi aday üretir ve önceki tam adayın yerini almaz. Bir yoklamada `ALL_OBJECTS` işareti değişmemişse `UNKNOWN`, fark görülmüşse `POSSIBLY_CHANGED` görünür. Kapsam boşsa veya erişim kesildiyse neden gösterilir. Yoklama tam DDL istemez ve model işi açmaz.
 
+### Tam şema edinimi
+
+Oracle kaynak formunda izinli şemaları seçip nesne adını boş bırakan operatör, seçili türlerin tamamını bir yapısal taramada edinir. Sözlük envanteri, şema başına sayfalanır ve nesne kimliğiyle ilerler. Envanter, desteklenmeyen türleri ve dahili nesneleri sayar. Seçilen nesne, edinilen DDL ve ayrıştırılan dosya ayrı ölçülerdir. Yorum ve bağımlılık sonuçları da sınırlı gruplarla okunur.
+
+Worker, 12 nesneye kadar bir oturumda çalışır. Bağlantı açılışı 8 saniye ile sınırlıdır. Metadata çağrısının ilk sınırı 8 saniyedir. Aynı nesnenin geçici hatasında sınır 16 ve 24 saniyeye çıkar. Son zaman aşımında nesne edinilemedi olarak kaydedilir. Sürekli bağlantı hatası işi keser. Standart CLOB okuması parçalıdır. Yapısal DDL için 8 MiB, canlı kaynak içeriği için 192 MiB ve sözlük envanteri için 50.000 nesne güvenli üst sınırı uygulanır. Sınır veya erişim nedeniyle eksik kalan kapsam adayda açık kalır.
+
+Aynı işte devam etmek için mevcut görev kaydındaki envanter sinyali ve hash'ler kullanılır. Worker yalnız doğrulanmış kayıtları yeniden kullanır. Repo dışındaki `oracle-acquisitions` dizini, nesne içeriklerini ve şema/tür edinim muhasebesini tutar. Yeni Oracle snapshot'ı JSONL olarak atomik kaydedilir. Önceki JSON snapshot'ları okunmaya devam eder. Oracle istemcisi yönetim ortamında kalır. [Oracle nesne sözlüğü](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_OBJECTS.html) · [CLOB okuma birimleri](https://python-oracledb.readthedocs.io/en/stable/api_manual/lob.html)
+
+Canlı Oracle DDL'inde uzak başvuru kalıbı normal yorumda bulunursa yorum metni satır ve sütun konumları korunarak maskelenir. Ham sır imzaları ve korunan DDL kuralları önce uygulanır. Literal, optimizer hint ve belirsiz sözcük sınırları koruma filtresine tabidir. Maskelenmiş DDL ikinci güvenlik taramasından geçer. Şema ve tür edinim sayımında yorum maskelemesi ayrı durum olarak kaydedilir. [Oracle PL/SQL sözcük birimleri](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/lexical-units.html)
+
+Açıkça onaylanan bir paket gövdesi dışlaması, korumalı hedef kaydındaki `approved_scope_exclusions` listesine nesnenin sözlük kaydı özeti olarak bağlanır. Eşleşen gövde envanterde `ORACLE_APPROVED_SCOPE_EXCLUSION` olarak sayılır ve DDL isteği açılmaz. Özet sahibi, türü, adı, nesne kimliğini, durumu ve metadata değişiklik işaretini birlikte kapsar. Yeni sürüm eski özetle eşleşmez. Paket kapsam kaydında onaylanan dışlama sayısı ayrı görünür.
+
 ## Proje Haritası
 
 Bu harita kullanıcı beyanıyla repo arşivi incelemesini birlikte gösterir. Repo slug'ı uzaktaki URL değildir; gerçek kurum Git sunucusu connection profile'da tanımlanır. Paket içine erişim şifresi, iç DB adresi veya kullanıcıya ait mutlak çalışma dizini yazılmaz.

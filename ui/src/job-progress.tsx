@@ -18,6 +18,10 @@ type JobEvent = {
   source_total?: number
   source_kind?: string
   file_count?: number
+  oracle_total?: number
+  oracle_completed?: number
+  oracle_acquired?: number
+  oracle_unavailable?: number
   model_alias?: string
   model_role?: string
   batch_completed?: number
@@ -52,6 +56,15 @@ function eventMessage(event: JobEvent) {
     return `${jobStages[event.model_role] ?? event.model_role} · ${event.model_alias}. ${event.message}`
   if (!event.source_kind) return event.message
   const kind = sourceKinds[event.source_kind] ?? event.source_kind
+  if (event.oracle_completed !== undefined && event.oracle_total !== undefined &&
+      event.oracle_acquired !== undefined && event.oracle_unavailable !== undefined) {
+    const number = new Intl.NumberFormat('tr-TR')
+    const completed = number.format(event.oracle_completed)
+    const total = number.format(event.oracle_total)
+    const acquired = number.format(event.oracle_acquired)
+    const unavailable = number.format(event.oracle_unavailable)
+    return `Kaynak ${event.source_number}/${event.source_total} · ${kind} · ${completed}/${total} nesne işlendi. ${acquired} edinildi, ${unavailable} edinilemedi.`
+  }
   const count = event.file_count === undefined ? '' : ` · ${event.file_count.toLocaleString('tr-TR')} dosya`
   return `Kaynak ${event.source_number}/${event.source_total} · ${kind}${count}. ${event.message}`
 }

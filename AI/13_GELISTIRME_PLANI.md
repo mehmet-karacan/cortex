@@ -1,5 +1,13 @@
 # Codex Geliştirme Planı
 
+## Onaylı güncel sıra
+
+TLCSKY-11585 için 04A.1 → 04B → 05 → 06 sırası geçerlidir. Her aşamada sabit zorunlu kabul kapıları geçtikten sonra doğrulanmış commit ve normal `origin/main` push tamamlanır. Açık FAIL, BLOCKED veya NOT_RUN varken sıradaki aşama başlamaz. 06 tamamlanınca yürütme durur. [Aktif görev ve kabul kapıları](AKTIF_GOREV.md)
+
+04B yalnız ODI Smart Export XML ve güvenli ZIP içindeki XML girdileriyle çalışır. Canlı ODI repository erişimi, sürekli kurumsal dağıtım ve otomatik yayın kapsam dışıdır. 07 yol haritasından çıkarılmıştır. 02C tarihsel `PAUSED_BY_USER` durumundadır. 08 nihai MCP ve kurumsal kabulü için yeni talimat gerekir.
+
+## Tarihsel çekirdek plan
+
 Bu belgenin dosya numarası, ürünün 13. aşaması için hazırlanmış görev listesini belirtir. Aşağıdaki ürün görevleri bu hazırlıkta uygulanmış değildir. Görevler tek repoda küçük, gözden geçirilebilir değişiklikler halinde yürütülür. Gerekli kapı geçilmeden sonraki yetenek açılmaz.
 
 ## Uygulama Sırası
