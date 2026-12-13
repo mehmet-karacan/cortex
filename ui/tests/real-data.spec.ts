@@ -76,6 +76,66 @@ test('GPU ve SKY gerçek paket toplamları, mimari ve nesne ilişkisi', async ({
   }
 })
 
+test('GPU gerçek ODI 11g exportu paket ve yetkili kanıt üretir', async ({ page }, info) => {
+  test.skip(!process.env.CORTEX_UI_REAL_PROJECTS || !process.env.CORTEX_UI_REAL_ODI,
+    'Yerel GPU ODI 11g exportu gerekir')
+  test.setTimeout(75_000)
+
+  const projects = (await (await page.request.get('/api/v1/projects')).json()).items
+  const gpu = projects.find((row: { code: string }) => row.code === 'gpu')
+  const sky = projects.find((row: { code: string }) => row.code === 'sky')
+  const projectQuery = '?project_id=' + gpu.id
+  const overview = await (await page.request.get('/api/v1/catalog/overview' + projectQuery)).json()
+  const skyOverview = await (await page.request.get('/api/v1/catalog/overview?project_id=' + sky.id)).json()
+  const odiSource = overview.sources.find((row: { kind: string }) => row.kind === 'odi_export')
+  const technology = overview.technologies.find((row: { component_id: string; parser: string }) =>
+    row.component_id === 'odi' && /^odi-11g-/.test(row.parser))
+
+  expect(odiSource?.parsed_files).toBe(1)
+  expect(technology?.count).toBe(1)
+  expect(skyOverview.sources.some((row: { kind: string }) => row.kind === 'odi_export')).toBe(false)
+
+  const jobList = await (await page.request.get('/api/v1/jobs' + projectQuery)).json()
+  const job = jobList.items.find((row: { source_names: string[] }) => row.source_names.includes('odi.xml'))
+  expect(job?.status).toBe('SUCCEEDED')
+  const ledger = await (await page.request.get('/api/v1/jobs/' + job.id + '/model-calls')).json()
+  expect(ledger.items).toHaveLength(0)
+
+  const response = await page.request.get('/api/v1/catalog' + projectQuery + '&component=odi&kind=odi_mapping')
+  expect(response.ok()).toBe(true)
+  const { items } = await response.json() as { items: { entity_id: string }[] }
+  let sample = ''
+  for (const item of items.slice(0, 8)) {
+    const relations = await (await page.request.get('/api/v1/catalog/relations' + projectQuery +
+      '&entity_id=' + item.entity_id)).json()
+    if (relations.items.some((edge: { verification_status: string; evidence_ids: string[] }) =>
+      edge.verification_status === 'VERIFIED' && edge.evidence_ids.length > 0)) {
+      sample = item.entity_id
+      break
+    }
+  }
+  expect(Boolean(sample)).toBe(true)
+
+  await page.goto('/#catalog?component=odi&kind=odi_mapping&entity=' + sample)
+  const graph = page.getByRole('article', { name: 'Seçili Nesne' })
+  await expect(graph.locator('[data-graph]')).toBeVisible()
+  const edge = graph.locator('.graph-edge-control').first()
+  await edge.focus()
+  await edge.press('Enter')
+  const proof = graph.getByRole('list', { name: 'İlişki Kaynak Kanıtları' })
+  await expect(proof).toContainText(/XML/)
+  const objects = overview.kinds.filter((row: { component_id: string }) => row.component_id === 'odi')
+    .reduce((sum: number, row: { count: number }) => sum + row.count, 0)
+  const links = overview.links.filter((row: { origin: string; target: string; verification_status: string }) =>
+    (row.origin === 'odi' || row.target === 'odi') && row.verification_status === 'VERIFIED')
+    .reduce((sum: number, row: { count: number }) => sum + row.count, 0)
+  expect(objects).toBeGreaterThan(0)
+  expect(links).toBeGreaterThan(0)
+  await info.attach('gpu-odi-11g-olcum.json', { contentType: 'application/json',
+    body: JSON.stringify({ parser: technology.parser, odiObjects: objects, verifiedOdiLinks: links,
+      parsedFiles: odiSource.parsed_files, sourceStatus: odiSource.status, modelCalls: ledger.items.length }) })
+})
+
 test('gerçek yerel klasör girdisi arayüzden iş ve kısmi paket üretir', async ({ page }, info) => {
   test.skip(!process.env.CORTEX_UI_REAL_SMALL_SQL, 'Tek dosyalık gerçek kaynak gerekli')
   test.setTimeout(90_000)
