@@ -2416,7 +2416,7 @@
           "service": {"type": "string"},
           "username": {"type": "string"},
           "environment": {"type": "string"},
-          "protocol": {"type": "string"},
+          "protocol": {"enum": ["tcp", "tcps"]},
           "port": {"type": "integer"},
           "has_secret_reference": {"type": "boolean"}
         }

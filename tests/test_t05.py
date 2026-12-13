@@ -102,6 +102,20 @@ class OracleTests(unittest.TestCase):
         self.assertEqual(len(output.relations), 3)
         self.assertNotEqual(identity("gpu", *output.entities[0].key), identity("sky", *output.entities[0].key))
 
+    def test_oracle_live_table_preserves_ddl_locations_with_generated_storage_attributes(self):
+        ddl = (
+            '\nCREATE TABLE "APP"."T" (\n  ID NUMBER,\n  "VALUE" VARCHAR2(30)\n)'
+            '\nSEGMENT CREATION DEFERRED\nPCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255'
+            '\nNOCOMPRESS LOGGING\nTABLESPACE "DATA"'
+        )
+        output = analyze_ddl(ddl, structural_metadata=True)
+        self.assertEqual([(item.name, item.proof.locator["line_start"]) for item in output.entities],
+                         [("APP.T", 2), ("APP.T.ID", 3), ("APP.T.VALUE", 4)])
+        self.assertEqual(output.gaps, [])
+        mixed = analyze_ddl(ddl + "; CREATE TABLE APP.OTHER (ID NUMBER);", structural_metadata=True)
+        self.assertIn("ORACLE_STATEMENT_UNSUPPORTED", mixed.gaps)
+        self.assertNotIn("APP.T", {item.name for item in mixed.entities})
+
     def test_body_is_not_inferred(self):
         output = analyze_ddl("CREATE VIEW STAGING.V_REPORT AS SELECT * FROM HIDDEN.SECRET;")
         self.assertEqual(output.entities[0].name, "STAGING.V_REPORT")

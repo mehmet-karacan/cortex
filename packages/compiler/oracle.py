@@ -825,6 +825,34 @@ def _structural_oracle_ddl(text):
     return text, sorted(gaps)
 
 
+def _table_without_storage_attributes(text):
+    tokens = Dialect.get_or_raise("oracle").tokenize(text)
+    elements = _table_elements(tokens)
+    if not elements:
+        return text
+    closing = elements[-1][1]
+    tail = tokens[closing + 1:]
+    if tail and tail[-1].token_type == TokenType.SEMICOLON:
+        tail = tail[:-1]
+    words = [_word(token) for token in tail]
+    if len(words) < 3 or words[:2] != ["SEGMENT", "CREATION"] or words[2] not in {"IMMEDIATE", "DEFERRED"}:
+        return text
+    position = 3
+    while position < len(tail):
+        name = words[position]
+        value = tail[position + 1] if position + 1 < len(tail) else None
+        if name in {"LOGGING", "NOLOGGING", "NOCOMPRESS"}:
+            position += 1
+        elif (name in {"PCTFREE", "PCTUSED", "INITRANS", "MAXTRANS"} and value
+              and value.token_type == TokenType.NUMBER and value.text.isascii() and value.text.isdecimal()):
+            position += 2
+        elif name == "TABLESPACE" and value and _plsql_identifier(value):
+            position += 2
+        else:
+            return text
+    return text[:tokens[closing].end + 1]
+
+
 def definition_excerpt(lines, proof):
     start = proof.locator.get("line_start", 1)
     if not 1 <= start <= len(lines):
@@ -928,6 +956,8 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
             named = _named_oracle_object(text)
             if named is not None:
                 return named
+        if structural_metadata:
+            text = _table_without_storage_attributes(text)
         try:
             units = parse(text, read="oracle")
         except ParseError as error:

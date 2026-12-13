@@ -5,7 +5,7 @@ import type { Row } from './grid'
 import { Semantic } from './semantic'
 
 type Profile = { id: string; label: string; target_key: string; resource_version: number }
-type Target = { key: string; label: string; host: string; port: number; service: string; username: string; has_secret_reference: boolean }
+type Target = { key: string; label: string; host: string; port: number; service: string; username: string; protocol: 'tcp' | 'tcps'; has_secret_reference: boolean }
 type Scope = { status: string; version: string | null; schemas: string[]; object_types: string[]; visible_types: Record<string, string[]>; default_schema: string | null }
 type SourceValues = { display_name: string; oracle_profile_id: string; schemas: string[]; object_types?: string[]; object_name?: string; check_minutes?: number }
 type ProfileValues = { label: string; target_key: string; password?: string; use_configured_secret?: boolean }
@@ -77,7 +77,7 @@ function ProfileDialog({ project, edit, close, saved }: {
           <dt>Sunucu ve Port</dt><dd>{target.host}:{target.port}</dd>
           <dt>Servis Adı</dt><dd>{target.service}</dd>
           <dt>Kullanıcı</dt><dd>{target.username}</dd>
-          <dt>Bağlantı</dt><dd>TCPS</dd>
+          <dt>Bağlantı</dt><dd>{target.protocol === 'tcps' ? 'TCPS' : 'Oracle Net TCP'}</dd>
         </dl>
         {target.has_secret_reference && <Form.Item name="use_configured_secret" valuePropName="checked">
           <Checkbox>Yönetim sunucusunda tanımlı kimlik bilgisini kullan</Checkbox>

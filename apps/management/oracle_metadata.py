@@ -1,4 +1,4 @@
-"""Oracle için onaylı TCPS hedefinde sabit, bind parametreli metadata okuma."""
+"""Oracle için onaylı hedef ve taşıma yöntemiyle sabit metadata okuma."""
 import ipaddress
 import re
 import socket
@@ -72,6 +72,7 @@ ORACLE_FAILURES = {
     "ORA-00942": "ORACLE_METADATA_DENIED", "ORA-01031": "ORACLE_METADATA_DENIED",
     "ORA-31603": "ORACLE_DDL_UNAVAILABLE", "ORA-31608": "ORACLE_DDL_UNAVAILABLE",
     "ORA-01017": "ORACLE_AUTH_REJECTED", "ORA-28000": "ORACLE_AUTH_REJECTED",
+    "DPY-3001": "ORACLE_NETWORK_ENCRYPTION_REQUIRED",
     "DPY-4011": "ORACLE_CONNECTION_FAILED", "DPY-6005": "ORACLE_CONNECTION_FAILED",
     "DPY-4024": "ORACLE_TIMEOUT", "ORA-01013": "ORACLE_CANCELLED",
 }
@@ -88,19 +89,21 @@ class Target:
     username: str
     schemas: tuple
     addresses: tuple
-    cert_dn: str
+    cert_dn: str | None
     secret_ref: str | None
     environment: str = "test"
+    protocol: str = "tcps"
 
     @property
     def fingerprint(self):
-        return identity(self.key, self.project, self.host, self.port, self.service,
-                        self.username, self.schemas, self.addresses, self.cert_dn, self.secret_ref, self.environment)
+        fields = (self.key, self.project, self.host, self.port, self.service,
+                  self.username, self.schemas, self.addresses, self.cert_dn, self.secret_ref, self.environment)
+        return identity(*fields) if self.protocol == "tcps" else identity(*fields, self.protocol)
 
     def public(self):
         return {"key": self.key, "label": self.label, "host": self.host,
                 "port": self.port, "service": self.service, "username": self.username,
-                "protocol": "tcps", "environment": self.environment, "has_secret_reference": self.secret_ref is not None}
+                "protocol": self.protocol, "environment": self.environment, "has_secret_reference": self.secret_ref is not None}
 
 
 def safe_text(value, limit):
@@ -121,7 +124,9 @@ def target_registry():
     if not path.is_absolute() or not path.is_file() or path.stat().st_size > 65536:
         raise ValueError("ORACLE_TARGET_REGISTRY_INVALID")
     resolved = path.resolve()
-    if resolved.is_relative_to(REPO_ROOT) or any((parent / ".git").exists() for parent in resolved.parents):
+    if resolved.is_relative_to(REPO_ROOT) or any(
+        (parent / ".git").is_file() or (parent / ".git" / "HEAD").is_file() for parent in resolved.parents
+    ):
         raise ValueError("ORACLE_TARGET_REGISTRY_INVALID")
     verify_private(path)
     try:
@@ -130,14 +135,20 @@ def target_registry():
             raise ValueError
         result = {}
         for row in records:
-            required = {"key","project","label","host","port","service","username","schemas","addresses","cert_dn","environment"}
-            if not isinstance(row, dict) or not required <= row.keys() or row.keys() - required - {"secret_ref"}:
+            required = {"key","project","label","host","port","service","username","schemas","addresses","environment"}
+            if not isinstance(row, dict) or not required <= row.keys() or row.keys() - required - {"secret_ref", "protocol", "cert_dn"}:
                 raise ValueError
             key, project, host, port, service = (row[field] for field in ("key","project","host","port","service"))
+            protocol = row.get("protocol", "tcps")
+            cert_dn = row.get("cert_dn")
+            if protocol not in {"tcp", "tcps"} or (
+                not safe_text(cert_dn, 512) if protocol == "tcps" else cert_dn is not None
+            ):
+                raise ValueError
             if (not TARGET_KEY.fullmatch(key) or not TARGET_KEY.fullmatch(project) or not HOST.fullmatch(host)
                 or not SERVICE.fullmatch(service) or type(port) is not int or not 1 <= port <= 65535
                 or row["environment"] not in {"dev", "test", "uat", "sandbox"} or key in result
-                or not safe_text(row["label"], 80) or not safe_text(row["cert_dn"], 512)
+                or not safe_text(row["label"], 80)
                 or not NAME.fullmatch(row["username"]) or row["username"].upper() in SYSTEM_IDENTITIES
                 or not isinstance(row["schemas"], list)
                 or not 1 <= len(row["schemas"]) <= 16 or not isinstance(row["addresses"], list)
@@ -155,7 +166,7 @@ def target_registry():
                 raise ValueError
             result[key] = Target(key, project, row["label"], host.lower(), port, service, row["username"],
                                  schemas,
-                                 tuple(sorted(str(addr) for addr in addresses)), row["cert_dn"], ref, row["environment"])
+                                 tuple(sorted(str(addr) for addr in addresses)), cert_dn, ref, row["environment"], protocol)
         return result
     except (KeyError, TypeError, ValueError, UnicodeError) as error:
         raise ValueError("ORACLE_TARGET_REGISTRY_INVALID") from None
@@ -184,12 +195,20 @@ def _connect(target, password):
 
     if not oracledb.is_thin_mode():
         raise ValueError("ORACLE_DRIVER_MODE_REJECTED")
-    ca = settings_values(["PI_ORACLE_CA_BUNDLE"])["PI_ORACLE_CA_BUNDLE"]
-    tls = ssl.create_default_context(cafile=ca or None)
+    if target.protocol not in {"tcp", "tcps"}:
+        raise ValueError("ORACLE_TARGET_REJECTED")
+    transport = {}
+    if target.protocol == "tcps":
+        if not safe_text(target.cert_dn, 512):
+            raise ValueError("ORACLE_TARGET_REJECTED")
+        ca = settings_values(["PI_ORACLE_CA_BUNDLE"])["PI_ORACLE_CA_BUNDLE"]
+        transport = {"ssl_server_dn_match": True, "ssl_server_cert_dn": target.cert_dn,
+                     "ssl_context": ssl.create_default_context(cafile=ca or None)}
+    elif target.cert_dn is not None:
+        raise ValueError("ORACLE_TARGET_REJECTED")
     return oracledb.connect(user=target.username, password=password, host=_approved_address(target),
-                            port=target.port, service_name=target.service, protocol="tcps",
-                            ssl_server_dn_match=True, ssl_server_cert_dn=target.cert_dn, ssl_context=tls,
-                            tcp_connect_timeout=8, retry_count=0)
+                            port=target.port, service_name=target.service, protocol=target.protocol,
+                            tcp_connect_timeout=8, retry_count=0, **transport)
 
 
 @contextmanager

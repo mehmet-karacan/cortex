@@ -12,7 +12,7 @@ Veritabanı kaynakları canlı Oracle metadata bağlantısı, mevcut DDL Snapsho
 | Paket spec/body, procedure, function ve trigger | Ayrı nesne dosyaları. Ayrıştırılan başlıklar ve çözülen bağlar kanıtlıdır. Wrapped, görünmeyen body ve dinamik SQL kapsamı açık kalır. Invalid nesne kaydı adaydır. |
 | Yorum ve bağımlılık | Seçili nesneler için `ALL_TAB_COMMENTS`, `ALL_COL_COMMENTS`, `ALL_DEPENDENCIES`. Kaynak dışı veya uzak hedef doğrulanmış ilişki üretmez. Grant ve kullanıcı/rol envanteri alınmaz. |
 
-Satır konumu normalize edilmiş kaynak metnine aittir. Paket içi DDL örneği 2.000 karakterle sınırlıdır ve yalnız uygun, görünür kanıta eklenir. İş verisi içerebilecek yorum veya string literal bulunan DDL satırları için yapısal ayrıştırıcı kanıtı sunulur. Sözlük bağımlılığı aynı tür ve uçlara sahip ayrıştırıcı ilişkisinin ayrı ikinci kaydını üretmez.
+Satır konumu normalize edilmiş kaynak metnine aittir. Canlı Oracle tablo DDL’indeki tanınan segment ve fiziksel depolama son ekleri yapısal ayrıştırmada çıkarılır. Tam kaynak DDL ve satır konumu kanıtta korunur. Paket içi DDL örneği 2.000 karakterle sınırlıdır ve yalnız uygun, görünür kanıta eklenir. İş verisi içerebilecek yorum veya string literal bulunan DDL satırları için yapısal ayrıştırıcı kanıtı sunulur. Sözlük bağımlılığı aynı tür ve uçlara sahip ayrıştırıcı ilişkisinin ayrı ikinci kaydını üretmez.
 
 Envanter başta ve sonda karşılaştırılır. Tek SCN tutarlılığı sağlanmaz. Görünen değişiklik alımı başarısız kılar. Eksik DDL veya parser kapsamı kısmi aday üretir ve önceki tam adayın yerini almaz. Bir yoklamada `ALL_OBJECTS` işareti değişmemişse `UNKNOWN`, fark görülmüşse `POSSIBLY_CHANGED` görünür. Kapsam boşsa veya erişim kesildiyse neden gösterilir. Yoklama tam DDL istemez ve model işi açmaz.
 

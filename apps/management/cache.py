@@ -16,6 +16,7 @@ PREVIOUS_PARSER_COMPILER = "cortex-structural-v8"
 CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"}
 JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
 JAVA_IMPORT_CACHE_REVISION = "java-type-import-v1"
+ORACLE_LIVE_CACHE_REVISION = "oracle-generated-storage-v1"
 
 
 class ParserCache:
@@ -55,7 +56,7 @@ class ParserCache:
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
         if source.oracle_metadata:
-            dependency = identity(dependency, source.oracle_metadata["adapter"], file.status)
+            dependency = identity(dependency, source.oracle_metadata["adapter"], ORACLE_LIVE_CACHE_REVISION, file.status)
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))
         self.used.add(key)
         with transaction(self.database) as database:

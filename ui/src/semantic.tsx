@@ -126,6 +126,7 @@ export const statuses: Record<string, Meaning> = {
   ORACLE_METADATA_DENIED: meaning('Metadata Yetkisi Eksik', KeyRound, 'danger'),
   ORACLE_TIMEOUT: meaning('Bağlantı Zaman Aşımı', Clock3, 'warning'),
   ORACLE_CONNECTION_FAILED: meaning('Oracle Bağlantısı Kurulamadı', CircleAlert, 'danger'),
+  ORACLE_NETWORK_ENCRYPTION_REQUIRED: meaning('Oracle Ağ Şifrelemesi Gerekli', KeyRound, 'warning'),
   ORACLE_SCOPE_EMPTY_OR_INACCESSIBLE: meaning('Kapsam Boş veya Erişilemiyor', CircleAlert, 'warning'),
   ORACLE_PROFILE_CHANGED: meaning('Oracle Profili Değişti', CircleAlert, 'warning'),
   ORACLE_METADATA_CHANGED: meaning('Alım Sırasında Metadata Değişti', CircleAlert, 'warning'),

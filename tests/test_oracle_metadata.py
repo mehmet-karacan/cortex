@@ -1,6 +1,6 @@
 """Aşama 04A: Oracle sürücüsü yerine kayıtlı, salt metadata oturumu."""
 from contextlib import ExitStack, closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -310,6 +310,32 @@ class OracleAcceptance(unittest.TestCase):
         self.assertNotIn("dsn", options)
         self.assertNotIn("mode", options)
         self.assertNotIn(PASSWORD.encode(), self.db.read_bytes())
+
+    def test_operator_tcp_target_uses_bound_network_without_tls_options(self):
+        configured = asdict(replace(TARGET, protocol="tcp", cert_dn=None))
+        registry = self.root / "approved-targets.json"
+        registry.write_text(json.dumps([configured]), encoding="utf-8")
+        with patch.object(oracle, "settings_values", return_value={"PI_ORACLE_TARGETS_FILE": str(registry)}), \
+             patch.object(oracle, "verify_private"):
+            target = READ_REGISTRY()[TARGET.key]
+            self.assertEqual(target.public()["protocol"], "tcp")
+            self.assertNotEqual(target.fingerprint, TARGET.fingerprint)
+            registry.write_text(json.dumps([configured | {"cert_dn": TARGET.cert_dn}]), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "^ORACLE_TARGET_REGISTRY_INVALID$"):
+                READ_REGISTRY()
+            registry.write_text(json.dumps([configured]), encoding="utf-8")
+            (registry.parent / ".git").write_text("gitdir: fixture", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "^ORACLE_TARGET_REGISTRY_INVALID$"):
+                READ_REGISTRY()
+        with patch.object(oracle, "_approved_address", return_value=TARGET.addresses[0]) as address, \
+             patch.object(oracle, "settings_values", side_effect=AssertionError("TCP reads no TLS configuration")), \
+             patch.object(oracledb, "connect") as connect:
+            CONNECT(target, PASSWORD)
+        address.assert_called_once_with(target)
+        self.assertEqual(connect.call_args.kwargs, dict(
+            user=TARGET.username, password=PASSWORD, host=TARGET.addresses[0],
+            port=TARGET.port, service_name=TARGET.service, protocol="tcp", tcp_connect_timeout=8, retry_count=0,
+        ))
 
     def test_untrusted_target_registry_and_separate_snapshot_evidence(self):
         private = self.root / "targets.json"
