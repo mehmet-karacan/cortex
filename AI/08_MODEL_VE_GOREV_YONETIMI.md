@@ -4,6 +4,14 @@
 
 LiteLLM kataloğu, operatör isteğiyle geçidin liste ve izinli model bilgi uçlarından yenilenir. Model ayrıntıları güvenli alanlarla sınırlıdır. Sağlayıcı alias'ı korunur. Listeleme, metadata ve küçük sentetik çağrı ayrı durumlardır. Fiyat bilgisi yoksa çağrı yapılabilir ve tutar bilinmiyor olarak saklanır. Rol ayarı ve model profili kuyruğa girişte sabitlenir. Yeni işler bağlam, çıktı, aktarım, süre, eşzamanlılık ve sonlu yeniden deneme sınırlarıyla çalışır. Eski işlerin onaylı parasal sınırı ve istek sayısı tarihsel politika kaydında uygulanmaya devam eder.
 
+## Aşama 03B uzman seçimi ve ilerleme
+
+Yönetim SQLite dosyası Oracle, Uygulama, ODI ve Belge başlangıç profillerini sürümlü kayıtlara taşır. Ajanlar ve Görevler ekranında yetkili kullanıcı profilin adını, açıklamasını, bilinen teknoloji, kaynak ve nesne seçicilerini, model ve eforunu, talimat bağını ve etkinliğini yönetir. İki koşullu profil tek koşullu profilden, tek koşullu profil teknoloji varsayılanından önce gelir. Aynı öncelikte kesişen etkin seçiciler kaydedilemez. Eşleşme yoksa genel uzman devreye girer.
+
+Yeni derleme profil sürümünü, model yeteneklerini ve talimat sürümü referanslarını iş oluşturulurken saklar. Devam sırasında bunları kayıtlı işten yükler. Talimat değişiklikleri yeni işin çağrı parmak izine girer. Başlangıç metinleri değişmez sürüm 0 olarak kullanılır. Talimat denemesi seçilen kaydedilmiş sürüm ve varsa profil modeliyle tek sentetik çağrı yapar. Deneme kaydı sonuca, kullanıma ve model ile efor bilgisine yer verir.
+
+Worker sekiz aşamanın geçişlerini lease denetimi altında BUILD_PHASE olaylarıyla kaydeder. GET ve SSE aynı kayıtları kullanır. Geçmişte aşama kanıtı olmayan alanlar bilinmiyor gösterilir. Uzman başına planlı birim sayısı tam plan üzerinden hesaplanır. Doğrulaması tamamlanan birimler ve başarılı çağrı sayısı ayrı ölçümlerdir.
+
 ## 1. V1 Çalıştırma Kararı
 
 Yönetim API'si kısa HTTP işlemleriyle kaynak config'i, snapshot, iş oluşturma, durum, iptal ve paket inceleme sunar. Uzun derleme işi SQLite'ta kalıcı `job`/`task` kayıtları ve ayrı **tek worker süreci** üzerinden yürür. UI React/TypeScript'tir; ilerleme SSE ile, gerekli durumda durum endpoint'iyle takip edilir. Redis/Celery/dağıtık kuyruk eklenmez.

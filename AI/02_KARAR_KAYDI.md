@@ -94,3 +94,10 @@ Ayrıntı ve öncelik: `17_SON_KARARLAR.md`.
 - Statik Oracle SQL'de şema adı yazılmadığında yalnız PL/SQL başlığında açıkça belirtilen şema derleme bağlamı adayı olarak kullanılır. Kolon bağları yerel DDL envanterinde ve aynı kaynak kapsamında çözülür. Çalışma zamanındaki Oracle oturumu ile synonym çözümü ayrı kanıt gerektirir. [Oracle ad çözümleme kuralları](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/plsql-name-resolution.html)
 - Kaynak snapshot'ı worker tarafından hazırlanır. Parser cache yalnız dosya düzeyindeki yapısal çıktıyı saklar. İlişki çözümü, kanıt, FTS ve etkinleştirme kapıları güncel girdilerle yeniden çalışır.
 - Yerel release etkinleştirme, onaylanmış aday manifest hash'ini ve eksiksiz kaynak eşlemesini imzalayan Ed25519 makbuzuyla doğrulandı. Geri dönüşte aynı güvenilir uygulama release'inin eşleşmesi aranır.
+
+## TLCSKY-11585 · Aşama 03B
+
+- Uzman atamalarını yönetim SQLite sürümlerine bağla. Kaynak türü ve bilinen nesne türü arttıkça seçici önceliği artar. Aynı öncelikte kesişen etkin profiller kayıt sırasında reddedilir. İş oluşturulduktan sonra profil, talimat ve model sürümünü iş kaydından yükle.
+- Derleme aşama durumlarını lease denetimli kalıcı olaylardan sun. Model denemesinin sonucu ve bağımsız incelemeden geçen birim sayısı ayrı ölçümlerdir. Tarihsel sonuç ekranı seçilen işe ait paketi kullanır.
+- Bilgi Keşfi bağlantısında görünür nesne ve kenar aynı iş bağlamına bağlı kalır. Kaynak kanıtı nesne veya ilişki kapsamında seçilerek açılır.
+- Normal yönetim sürecinin Bitbucket origin kontrolü canlı 03B kabulü için geçerlidir. Önceki UI04 süreç testi 03B kalıcı bağlantı kontrolünün yerine geçmez.

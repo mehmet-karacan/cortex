@@ -1571,6 +1571,8 @@
         "summary": "Nesnenin doğrudan ve dolaylı doğrulanmış veya aday ilişkileri",
         "x-required-permission": "catalog:read",
         "parameters": [
+          {"in": "query", "name": "relation_id", "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+           "description": "Görünür başlangıç nesnesine ait seçili kenarı sonuç sırasının başına alır."},
           { "in": "query", "name": "project_id", "required": true, "schema": { "type": "string" } },
           { "$ref": "#/components/parameters/CatalogJob" },
           { "in": "query", "name": "entity_id", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
@@ -1696,6 +1698,25 @@
         "x-required-permission": "settings:manage",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ManagedModelProbeInput"}}}},
         "responses": {"200": {"description": "Küçük sentetik çağrıyla doğrulanmış model bilgisi"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/api/v1/settings/models/specialists": {
+      "post": {
+        "summary": "Sürümlü uzman profili ekler",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SpecialistProfileInput"}}}},
+        "responses": {"201": {"description": "Güncel görev atamaları ve uzman profilleri"},
+                      "403": {"description": "Yetki gerekli"}, "409": {"description": "Seçici çakışması"},
+                      "422": {"description": "Seçici veya model geçersiz"}}
+      }
+    },
+    "/api/v1/settings/models/specialists/{key}": {
+      "put": {
+        "summary": "Uzman profili için yeni sürüm oluşturur",
+        "parameters": [{"name": "key", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SpecialistProfileInput"}}}},
+        "responses": {"200": {"description": "Güncel görev atamaları ve uzman profilleri"},
+                      "403": {"description": "Yetki gerekli"}, "409": {"description": "Seçici veya sürüm çakışması"},
+                      "422": {"description": "Seçici veya model geçersiz"}}
       }
     },
     "/api/v1/settings/models/roles/{role}": {
@@ -2060,6 +2081,23 @@
           "operation": {"enum": ["completion", "embedding"]}
         }
       },
+      "SpecialistProfileInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "technology", "enabled", "expected_revision"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 80},
+          "description": {"type": "string", "maxLength": 400},
+          "technology": {"type": "string", "enum": ["oracle", "application", "odi", "document"]},
+          "source_kind": {"type": ["string", "null"], "maxLength": 32},
+          "object_kind": {"type": ["string", "null"], "maxLength": 64},
+          "enabled": {"type": "boolean"},
+          "expected_revision": {"type": "integer", "minimum": 0},
+          "alias": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,125}$"},
+          "effort": {"enum": [null, "minimal", "low", "medium", "high", "xhigh"]},
+          "instruction_role": {"type": ["string", "null"], "maxLength": 48}
+        }
+      },
       "ManagedModelRoleInput": {
         "type": "object",
         "required": ["alias"],
@@ -2377,6 +2415,18 @@
           },
           "source_scope": { "enum": ["full", "partial", null] },
           "source_names": { "type": "array", "items": { "type": "string" } },
+          "can_view_diagnostics": {"type": "boolean"},
+          "pipeline": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["phase", "status", "event_id"], "additionalProperties": false,
+              "properties": {
+                "phase": {"enum": ["snapshot", "parse", "discovery", "analysis", "synthesis", "verification", "vectorize", "package"]},
+                "status": {"enum": ["UNKNOWN", "PENDING", "RUNNING", "SUCCEEDED", "PARTIAL", "SKIPPED", "FAILED", "CANCELLED", "INTERRUPTED"]},
+                "event_id": {"type": "integer", "minimum": 0}
+              }
+            }
+          },
           "started_at": {"type": ["string", "null"], "format": "date-time"},
           "finished_at": {"type": ["string", "null"], "format": "date-time"},
           "duration_ms": {"type": ["integer", "null"], "minimum": 0},
@@ -2501,6 +2551,8 @@
           },
           "stage": { "type": "string" },
           "status": { "enum": ["QUEUED", "RUNNING", "CANCELLING", "CANCELLED", "SUCCEEDED", "FAILED", "INTERRUPTED"] },
+          "phase": {"enum": ["snapshot", "parse", "discovery", "analysis", "synthesis", "verification", "vectorize", "package"]},
+          "phase_status": {"enum": ["RUNNING", "SUCCEEDED", "PARTIAL", "SKIPPED"]},
           "source_number": { "type": "integer", "minimum": 1 },
           "source_total": { "type": "integer", "minimum": 1 },
           "source_kind": { "enum": ["git", "ddl_export", "odi_export", "document"] },

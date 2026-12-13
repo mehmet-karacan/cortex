@@ -3,6 +3,7 @@
 import re
 from uuid import uuid4
 
+from apps.management.specialist_profiles import profiles
 from apps.management.models import ModelFault, completion_content, from_environment, usage_metrics
 from apps.management.registry import now, transaction, verify_project
 from packages.contracts import parse_json
@@ -39,8 +40,19 @@ def migrate_instructions(path):
         db.execute("INSERT INTO management_migration VALUES (3)")
 
 
+def migrate_defaults(path):
+    with transaction(path) as db:
+        if db.execute("SELECT 1 FROM management_migration WHERE version=5").fetchone():
+            return
+        for role, body in DEFAULTS.items():
+            if role != "project":
+                db.execute("INSERT INTO instruction_revision VALUES(?,NULL,?,0,?,?,?,?)",
+                           (str(uuid4()), role, body, identity(role, None, 0, body), "migration", now()))
+        db.execute("INSERT INTO management_migration VALUES (5)")
+
+
 def _scope(db, role, project, project_codes):
-    if role not in DEFAULTS or (role == "project" and not project):
+    if (role not in DEFAULTS and role not in {p["key"] for p in profiles(db)}) or (role == "project" and not project):
         raise ValueError("INSTRUCTION_ROLE_INVALID")
     if project:
         verify_project(db, project, project_codes)
@@ -63,13 +75,13 @@ def inspect(db, role, project, project_codes, revision=None):
     row = _revision(db, role, scope, revision)
     if revision not in (None, 0) and row is None:
         raise ValueError("INSTRUCTION_REVISION_UNAVAILABLE")
-    if revision == 0:
-        row = None
+    default = _revision(db, role, scope, 0)
     history = db.execute(
-        "SELECT revision,created_by,created_at FROM instruction_revision WHERE project_id IS ? AND role=? "
+        "SELECT revision,created_by,created_at FROM instruction_revision WHERE project_id IS ? AND role=? AND revision>0 "
         "ORDER BY revision DESC LIMIT 50", (scope, role),
     ).fetchall()
-    return {"role": role, "revision": row["revision"] if row else 0, "text": row["body"] if row else DEFAULTS[role],
+    initial = default["body"] if default else DEFAULTS.get(role, "")
+    return {"role": role, "revision": row["revision"] if row else 0, "text": row["body"] if row else initial,
             "history": [_safe_meta(item) for item in history]}
 
 
@@ -91,7 +103,7 @@ def save(path, role, project, project_codes, actor, expected, *, text=None, rest
             chosen = _revision(db, role, scope, restore)
             if chosen is None and restore != 0:
                 raise ValueError("INSTRUCTION_REVISION_UNAVAILABLE")
-            text = chosen["body"] if chosen else DEFAULTS[role]
+            text = chosen["body"] if chosen else DEFAULTS.get(role, "")
         body = _validate(text)
         key, revision, timestamp = str(uuid4()), previous + 1, now()
         digest = identity(role, scope, revision, body)
@@ -132,25 +144,37 @@ def compose(role, custom, profile=None):
     return "\n".join(text for text in content if text)
 
 
-def test_instruction(path, role, project, project_codes, actor):
+def test_instruction(path, role, project, project_codes, actor, profile_key=None, expected_revision=None):
     from apps.management.analysis_engine import envelope
     from apps.management.pipeline import new_policy
 
     with transaction(path) as db:
         selected = inspect(db, role, project, project_codes)
+        if expected_revision is not None and selected["revision"] != expected_revision:
+            raise ValueError("INSTRUCTION_VERSION_CONFLICT")
         policy = new_policy(db)
         versions = freeze(db, project)
         custom = load(db, project, versions)
     if not policy:
         raise ModelFault("INSTRUCTION_TEST_MODEL_REQUIRED")
     task = role if role in {"discovery", "synthesis", "verification"} else "analysis"
+    specialists = policy.specialist_profiles
+    selected_key = profile_key or role
+    expert = next((p for p in specialists or () if p["key"] == selected_key and p["instruction_role"] == role), None)
+    if profile_key and expert is None:
+        raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
     technology = role if role in {"oracle", "application", "odi", "document"} else None
-    alias = ((policy.specialists or {}).get(technology, policy.specialist)
+    alias = (expert["alias"] if expert else (policy.specialists or {}).get(technology, policy.specialist)
              if task == "analysis" else getattr(policy, task))
+    effort_key = "specialist:" + technology if technology else "specialist" if task == "analysis" else task
+    effort = expert["effort"] if expert else (policy.efforts or {}).get(effort_key)
     fixed = ('Sentetik Cortex kontrolüdür. Yalnız {"evidence":["sentetik-kanıt"],"status":"SUPPORTED"} '
              'JSON nesnesi döndür. Ek tercihler çıktı sözleşmesini değiştiremez.')
-    request = envelope(fixed + "\\n" + compose(task, custom, technology),
+    extra = compose(task, custom, expert["instruction_role"] if expert else role if role.startswith("profile-") else technology)
+    request = envelope(fixed + "\n" + extra,
                        {"evidence": {"sentetik-kanıt": "Eşik 5 birimdir."}}, 256)
+    if effort:
+        request["reasoning_effort"] = effort
     with from_environment("management") as client:
         if policy.gateway and policy.gateway != client.gateway_id:
             raise ModelFault("MODEL_GATEWAY_CHANGED")
@@ -167,5 +191,7 @@ def test_instruction(path, role, project, project_codes, actor):
         db.execute("INSERT INTO audit_event VALUES (?,?,'instruction_test','instruction',?,?,?,?)",
                    (str(uuid4()), actor, project if role == "project" else role, result,
                     canonical({"role": role, "revision": selected["revision"], "test_case": "synthetic",
-                               "calls": 1, "usage_status": tokens[4], "cost_status": tokens[6]}), now()))
+                               "calls": 1, "model_alias": alias, "effort": effort, "specialist": expert["key"] if expert else None,
+                               "input_tokens": tokens[0], "output_tokens": tokens[1], "usage_status": tokens[4],
+                               "cost_nano_usd": tokens[5], "cost_status": tokens[6]}), now()))
     return {"status": result, "sample": "synthetic", "revision": selected["revision"], "calls": 1}

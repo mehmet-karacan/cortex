@@ -292,7 +292,9 @@ class SourceWorkflowTests(TestCase):
         observed.assert_called_once()
 
     def test_project_connections_keep_credentials_separate_and_verify_remote_branch(self):
+        from apps.management.api import Principal, create_app
         from apps.management.bitbucket_profiles import client_for_profile
+        from tests.test_t13 import SCOPES
 
         _, _, root, database, gpu, sky, _ = self.app_state
         Path(os.environ["LOCALAPPDATA"]).mkdir()
@@ -317,7 +319,8 @@ class SourceWorkflowTests(TestCase):
         })
         assert bad.status_code == 422
 
-        calls = []
+        calls, source_ids = [], []
+        unavailable = set()
 
         def remote(profile):
             def respond(request):
@@ -330,6 +333,8 @@ class SourceWorkflowTests(TestCase):
                 if path.endswith("/default-branch"):
                     return httpx.Response(200, json={"id": "refs/heads/main"})
                 if path.endswith("/commits"):
+                    if project in unavailable:
+                        return httpx.Response(503)
                     assert request.url.params.get("until") == "refs/heads/main"
                     return httpx.Response(200, json={"values": [{"id": "a" * 40}]})
                 page = request.url.params.get("start") == "50"
@@ -349,12 +354,30 @@ class SourceWorkflowTests(TestCase):
                 saved = client.post("/api/v1/sources", headers=headers, json={
                     "project_id": project, "kind": "git", "connection_profile_id": profile,
                     "repository_ref": f"https://bitbucket.example.test/bitbucket/scm/{code}/repo.git",
-                    "required_for_publish": True, "auto_build": False,
+                    "required_for_publish": True, "auto_build": True, "check_minutes": 15,
                 })
                 assert saved.status_code == 201 and saved.json()["default_branch"] == "main", saved.text
+                source_ids.append(saved.json()["id"])
             forbidden = client.get(f"{base}/{profiles[0]}/repositories", headers=headers, params={"project_id": sky})
             assert forbidden.status_code == 403
         assert len(calls) == 8
+        restart = create_app(database, root, lambda token: Principal("sentetik-kullanıcı",
+                             SCOPES | {"settings:manage"}, {"gpu", "sky"}) if token == "local-test-both" else None,
+                             origin=ORIGIN)
+        with TestClient(restart, base_url=ORIGIN) as after, patch("apps.management.pipeline.client_for_profile", side_effect=remote):
+            unavailable.add("GPU")
+            for project, source_id, profile in zip((gpu, sky), source_ids, profiles):
+                response = after.post(f"/api/v1/sources/{source_id}/check", params={"project_id": project}, headers=headers)
+                assert response.status_code == 200, response.text
+                assert response.json()["status"] == ("UNAVAILABLE" if project == gpu else "NOT_BUILT")
+                assert response.json()["next_check_at"]
+                visible = after.get("/api/v1/sources", params={"project_id": project}, headers=headers).json()["items"]
+                assert len(visible) == 1 and visible[0]["id"] == source_id
+                assert visible[0]["connection_profile_id"] == profile and visible[0]["default_branch"] == "main"
+                assert visible[0]["check_minutes"] == 15
+        with transaction(database) as db:
+            assert db.execute("SELECT count(*) FROM job").fetchone()[0] == 0
+            assert db.execute("SELECT count(*) FROM model_call").fetchone()[0] == 0
         assert all(token.encode() not in database.read_bytes() for token in secrets)
 
     def test_bitbucket_preview_and_git_build_use_trusted_profile(self):

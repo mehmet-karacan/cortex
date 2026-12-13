@@ -2,7 +2,7 @@ import { Alert, Button, Empty, Modal, Select, Spin } from 'antd'
 import { ArrowRight, ArrowUpRight, Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, queryPath } from './api'
-import { GraphCanvas, GraphLegend, countFormat as number, isDrawableStatus, objectLabel, relationLabel } from './graph'
+import { GraphCanvas, GraphLegend, countFormat as number, isDrawableStatus, objectField, objectLabel, relationLabel } from './graph'
 import type { GraphEdge } from './graph'
 import { formatDateTime } from './grid'
 import { Semantic, sourceKinds } from './semantic'
@@ -13,7 +13,7 @@ type Source = { source_key: string; component_id: string; kind: string; status: 
 type Kind = { component_id: string; kind: string; count: number }
 type Technology = { component_id: string; language: string; parser: string; count: number }
 type Declaration = { component_id: string; technology: string; count: number }
-type Link = { origin: string; target: string; kind: string; verification_status: string; count: number; sample_entity?: string }
+type Link = { origin: string; target: string; kind: string; verification_status: string; count: number; sample_entity?: string; sample_relation?: string }
 type Readiness = { candidate_summaries: number | null; reviewed_claims: number | null; vector_chunks: number | null; visible_chunks: number | null;
   model_done?: number; model_total?: number; reviews_done?: number | null; reviews_total?: number | null;
   model_applied?: boolean; reviews_applied?: boolean; embedding_applied?: boolean }
@@ -21,7 +21,7 @@ type OverviewData = { data_status: string; active_available: boolean; updated_at
   source_scope?: 'full' | 'partial' | null; partial_available?: boolean; readiness?: Readiness;
   sources?: Source[]; kinds?: Kind[]; technologies?: Technology[]; declared_technologies?: Declaration[]; links?: Link[] }
 type OverviewProps = { project: string; jobId?: string; showSources: () => void;
-  showJobs: () => void; discover: (component: string, kind?: string, entity?: string) => void }
+  showJobs: () => void; discover: (component: string, kind?: string, entity?: string, relation?: string) => void }
 type CountEntry = { kind: string; count: number }
 type Component = { id: string; kinds: Kind[]; technologies: Technology[]; declarations: Declaration[]; count: number }
 type LinkGroup = GraphEdge & { items: Link[]; count: number }
@@ -130,7 +130,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
       .map(item => ({ kind: item.language, count: item.count }))).slice(0, 3).map(item => item.kind).join(' · ')
     return { id: row.id, label: row.id, field: 'component_id', subtitle: tech || undefined,
       detail: <span className="graph-node-kinds">{row.kinds.slice(0, 2).map(kind => <span key={kind.kind} title={objectLabel(kind.kind)}>
-        <Semantic field={kind.kind} label={objectLabel(kind.kind)} /><b>{number.format(kind.count)}</b>
+        <Semantic field={objectField(kind.kind)} label={objectLabel(kind.kind)} /><b>{number.format(kind.count)}</b>
       </span>)}</span> }
   })
   const shown = [...connected, ...groups.filter(group => !touchesFocus(group))]
@@ -152,7 +152,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
         <Semantic field="relation" label={relationLabel(link.kind)} /><b>{number.format(link.count)}</b>
       </li>)}</ul>
       {chosen.items[0]?.sample_entity && <Button type="link"
-        onClick={() => discover(chosen.from, undefined, chosen.items[0].sample_entity)}>Kanıtı İncele</Button>}
+        onClick={() => discover(chosen.from, undefined, chosen.items[0].sample_entity, chosen.items[0].sample_relation)}>Kanıtı İncele</Button>}
     </div> : <div className="graph-selection" aria-live="polite">
       <div className="graph-heading"><h3><Semantic field="component_id" label={focused.id} /></h3>
         <Button onClick={() => discover(focused.id)} icon={<ArrowUpRight size={16} aria-hidden="true" />}>Bilgi Keşfinde Aç</Button></div>
@@ -163,7 +163,7 @@ function ArchitectureMap({ sources, kinds, technologies, declarations, links, di
       {focused.declarations.length > 0 && <p className="muted">Manifestte belirtilen teknolojiler · {focused.declarations.map(row => row.technology).join(', ')}</p>}
       {focused.kinds.length > 0 && <details className="graph-alternative"><summary>Nesne Türleri</summary>
         <div className="graph-relation-buttons">{focused.kinds.map(row => <button type="button" key={row.kind}
-          onClick={() => discover(focused.id, row.kind)}><Semantic field={row.kind} label={objectLabel(row.kind)} /> <b>{number.format(row.count)}</b></button>)}</div>
+          onClick={() => discover(focused.id, row.kind)}><Semantic field={objectField(row.kind)} label={objectLabel(row.kind)} /> <b>{number.format(row.count)}</b></button>)}</div>
       </details>}
     </div>}
     {connected.length > 0 && <details className="graph-alternative">
@@ -259,12 +259,12 @@ function ObjectKinds({ kinds }: { kinds: Kind[] }) {
   return <section className="overview-panel" aria-label="Nesne Türü Dağılımı">
     <h2>Nesne Türü Dağılımı</h2>
     <ul className="coverage-bars">{shown.map(item => <li key={item.kind}>
-      <div><Semantic field={item.kind} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b></div>
+      <div><Semantic field={objectField(item.kind)} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b></div>
       <progress max={max} value={item.count} aria-label={objectLabel(item.kind)} />
     </li>)}</ul>
     {entries.length > shown.length && <details><summary>Diğer Türler</summary>
       <ul className="overview-links">{entries.slice(shown.length).map(item => <li key={item.kind}>
-        <Semantic field={item.kind} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b>
+        <Semantic field={objectField(item.kind)} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b>
       </li>)}</ul>
     </details>}
   </section>

@@ -314,8 +314,9 @@ def _coverage(database, analysis):
 
 
 def _manifest(database, project, package, snapshot, sources, expected_sources, built_at, analyze_file, cache, on_stage,
-              enrich=None, embedding=None, embedding_options=None):
+              enrich=None, embedding=None, embedding_options=None, on_phase=None):
     analyses, limits, blocked = [], [], 0
+    on_phase("parse", "RUNNING")
     on_stage("parse")
     for source in sorted(sources, key=lambda entry: entry.key):
         if project != "gpu" and source.component.casefold().startswith("partner"):
@@ -336,6 +337,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         gaps, blocking = _coverage(database, analysis)
         limits.extend(gaps)
         blocked += int(blocking)
+    on_phase("parse", "PARTIAL" if limits else "SUCCEEDED")
     enrichment = enrich(database) if enrich else {}
     if enrichment.get("analysis_incomplete"):
         limits.append("ANALYSIS_INCOMPLETE")
@@ -346,9 +348,13 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
     on_stage("index")
     database.execute("INSERT INTO chunk_fts(chunk_fts) VALUES('rebuild')")
     vectors = None
-    if embedding is not None and enrichment.get("embedding_scope_rejected"):
+    if embedding is None:
+        on_phase("vectorize", "SKIPPED")
+    elif enrichment.get("embedding_scope_rejected"):
         limits.append("EMBEDDING_SCOPE_REJECTED")
-    elif embedding is not None:
+        on_phase("vectorize", "PARTIAL")
+    else:
+        on_phase("vectorize", "RUNNING")
         database.execute("SAVEPOINT vector_index")
         try:
             vectors = index_vectors(database, *embedding, **(embedding_options or {}))
@@ -356,6 +362,8 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
             database.execute("ROLLBACK TO vector_index")
             limits.append("EMBEDDING_BUDGET_DEFERRED")
         database.execute("RELEASE vector_index")
+        on_phase("vectorize", "SUCCEEDED" if vectors else "PARTIAL")
+    on_phase("package", "RUNNING")
     on_stage("validate")
     database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
     validate_content(database)
@@ -383,7 +391,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
 
 def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
                   package_id=None, built_at=None, embedding=None, embedding_options=None, enrich=None, cache=None, on_stage=None,
-                  sbom=None):
+                  sbom=None, on_phase=None):
     keys = {source.key for source in sources}
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", project) or not keys or len(sources) != len(keys):
         raise ValueError("BUILD_INPUT_INVALID")
@@ -401,7 +409,8 @@ def build_package(destination, project, snapshot, sources, *, expected_sources=N
         with closing(sqlite3.connect(path)) as database, database:
             database.execute("PRAGMA foreign_keys=ON")
             manifest = _manifest(database, project, package_id or str(uuid4()), snapshot, sources, expected,
-                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None), enrich, embedding, embedding_options)
+                                 timestamp, analyze_file, cache, on_stage or (lambda _stage: None), enrich, embedding,
+                                 embedding_options, on_phase or (lambda _phase, _state: None))
         manifest["artifacts"] = {"knowledge": dict(path=path.name, sha256=file_digest(path), bytes=path.stat().st_size),
                                  "sbom": None}
         if sbom:

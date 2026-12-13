@@ -149,7 +149,7 @@ class Catalog:
             AND e.id IN (SELECT value FROM json_each(:identifiers)) ORDER BY e.id
         """, identifiers=json.dumps(identifiers))
 
-    def relations(self, identifier, direction, depth, statuses, kinds, limit, offset=0):
+    def relations(self, identifier, direction, depth, statuses, kinds, limit, offset=0, *, preferred=None):
         if direction not in {"outgoing", "incoming", "both"} or not 1 <= depth <= 3 or not 1 <= limit <= 100:
             raise ValueError("GRAPH_LIMIT_INVALID")
         if not 0 <= offset <= 300:
@@ -158,6 +158,7 @@ class Catalog:
             return None
         found, visited, frontier = {}, {identifier}, {identifier}
         reached, cutoff = 0, False
+        order = "r.id=:preferred DESC, r.id" if preferred is not None else "r.id"
         sql = f"""
             SELECT r.* FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
             JOIN source_file fa ON fa.id=a.source_file_id JOIN source_file fb ON fb.id=b.source_file_id
@@ -167,11 +168,12 @@ class Catalog:
             AND (:kinds IS NULL OR r.kind IN (SELECT value FROM json_each(:kinds))) AND
             ((:direction!='incoming' AND r.from_entity_id IN (SELECT value FROM json_each(:frontier))) OR
              (:direction!='outgoing' AND r.to_entity_id IN (SELECT value FROM json_each(:frontier))))
-            ORDER BY r.id LIMIT 402
+            ORDER BY {order} LIMIT 402
         """
         for hop in range(1, depth+1):
             rows = self._all(sql, direction=direction, statuses=json.dumps(statuses),
-                             kinds=json.dumps(kinds) if kinds else None, frontier=json.dumps(sorted(frontier)))
+                             kinds=json.dumps(kinds) if kinds else None, frontier=json.dumps(sorted(frontier)),
+                             preferred=preferred)
             if not rows:
                 break
             reached = hop
@@ -238,8 +240,9 @@ class Catalog:
             GROUP BY s.component_id,technology ORDER BY s.component_id,technology
         """)
         links = self._all(f"""
+            WITH grouped AS (
             SELECT sf.component_id AS origin,st.component_id AS target,r.kind,r.verification_status,
-                   count(*) AS count,min(a.id) AS sample_entity
+                   count(*) AS count,min(r.id) AS sample_relation
             FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
             JOIN source_file fa ON a.source_file_id=fa.id JOIN source_file fb ON b.source_file_id=fb.id
             JOIN source_snapshot_item sf ON fa.source_snapshot_item_id=sf.id
@@ -247,7 +250,9 @@ class Catalog:
             WHERE r.visibility_scope IN {ACL} AND a.visibility_scope IN {ACL} AND b.visibility_scope IN {ACL}
             AND fa.visibility_scope IN {ACL} AND fb.visibility_scope IN {ACL}
             GROUP BY sf.component_id,st.component_id,r.kind,r.verification_status
-            ORDER BY sf.component_id,st.component_id,r.kind,r.verification_status
+            )
+            SELECT grouped.*,r.from_entity_id AS sample_entity FROM grouped JOIN relation r ON r.id=grouped.sample_relation
+            ORDER BY grouped.origin,grouped.target,grouped.kind,grouped.verification_status
         """)
         return dict(sources=list(map(dict, sources)), kinds=list(map(dict, kinds)),
                     technologies=list(map(dict, technologies)), declared_technologies=list(map(dict, declarations)),

@@ -1,5 +1,13 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## Aşama 03B · İşletim ve açık kapılar
+
+Yönetim hizmeti açılırken migration 4 eski uzman atamalarını sürümlü profillere kaydeder. Migration 5 değişmez talimat başlangıçlarını kaydeder. Açılıştan önce yönetim SQLite dosyası için mevcut yedekleme süreci uygulanır. Mevcut iş ve paket kayıtları okunabilir. Ajanlar ve Görevler ekranı etkin profilleri, Talimatlar ekranı kaydedilmiş sürümleri yönetir. Normal tarama iş oluşturulduğu anda geçerli ayarları kullanır.
+
+Aşama 03B açık durumdadır. Normal yönetim Bitbucket yükleyicisi ORIGIN_REQUIRED bildirdi. B04 için kurum tarafından onaylanmış kalıcı origin ayarıyla kaynak profilinden mevcut beş deponun salt okunur depo, varsayılan dal ve commit kontrolü gerekir. Bu kapı açıldığında mevcut kaynak kimliği, seçili dal ve zamanlama yeni bir servis açılışında karşılaştırılır. Önceki 5/5 bağlantı kanıtı geçici süreç girdisiyle alınmıştı. [03B kabul ve kanıt kaydı](16_DOGRULAMA_SONUCLARI.md#aşama-03b--uzman-derleme-ve-katalog-kabulü)
+
+Tekrar için ayrı yönetim ortamında python -m unittest discover -s tests -p test_*.py -q, ayrı runtime ortamında python -m unittest tests.test_t01 tests.test_t10 -q ve UI dizininde npm run build çalıştırılır. Edge için npx playwright test management.spec.ts revision-acceptance.spec.ts --workers=1 kullanılır. Analiz ve uzman senaryosunda CORTEX_UI_ANALYSIS_FIXTURE=1 ve CORTEX_UI_SPECIALIST_FIXTURE=1 ile analysis.spec.ts çalıştırılır. Bu iki değişken geçici test sürecinde kontrollü model taşımasını açar.
+
 ## Aşama 03 · Kurumsal UI ve konfigürasyon
 
 Aşama 02C kullanıcı kararıyla PAUSED_BY_USER durumunda. Gerçek 29 vaka için tek sürüm kalite kabulü açık. [Tarihsel koşumlar](#aşama-02c-gerçek-model-kalibrasyonu)

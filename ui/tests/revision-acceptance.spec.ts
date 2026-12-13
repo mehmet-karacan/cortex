@@ -27,13 +27,17 @@ test('Aşama 03 sabit arayüz senaryosu ve görsel kanıt', async ({ page }, inf
       for (const [index, screen] of screens.entries()) {
         await nav.getByRole('link', { name: screen, exact: true }).click()
         await expect(page.getByRole('heading', { name: screen, exact: true })).toBeVisible()
-        if (screen === 'Genel Bakış') await expect(page.getByRole('region', { name: 'Mimari Harita' })).toBeVisible()
+        if (screen === 'Genel Bakış') {
+          await expect(page.getByRole('region', { name: 'Mimari Harita' })).toBeVisible()
+          await expect(page.getByRole('region', { name: 'Derleme Sonucu' })).toHaveCount(0)
+        }
         if (screen === 'Kaynaklar') await expect(page.getByText('ddl.sql', { exact: true })).toBeVisible()
         if (screen === 'Derlemeler') await expect(page.getByRole('region', { name: 'Derleme Özeti' })).toBeVisible()
         if (screen === 'Bilgi Keşfi') await expect(page.getByRole('article', { name: 'Seçili Nesne' })).toBeVisible()
         if (screen === 'Ayarlar') await expect(page.getByRole('tab', { name: 'Talimatlar' })).toBeVisible()
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         await expect(page.getByRole('main')).not.toContainText(/Derleme #\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
         await page.screenshot({ path: info.outputPath((index + 1) + '-' + width + '-' + theme + '.png'),
           fullPage: true, animations: 'disabled' })
       }
@@ -60,5 +64,5 @@ test('Aşama 03 sabit arayüz senaryosu ve görsel kanıt', async ({ page }, inf
   const history = page.getByRole('dialog', { name: 'Kayıt Ayrıntısı' })
   await expect(history.getByText('Tamamlandı', { exact: true }).first()).toBeVisible()
   await expect(history.getByRole('region', { name: 'Analiz Planı' })).toBeVisible()
-  await page.screenshot({ path: info.outputPath('derleme-gecmisi.png'), animations: 'disabled' })
+  await history.screenshot({ path: info.outputPath('derleme-gecmisi.png'), animations: 'disabled' })
 })

@@ -6,7 +6,6 @@ import { Semantic } from './semantic'
 
 export const instructionRoles: Record<string, string> = {
   common: 'Ortak Analiz', discovery: 'Keşif', specialist: 'Uzman Analizi',
-  oracle: 'Oracle', application: 'Uygulama Kodu', odi: 'ODI', document: 'Belge',
   synthesis: 'Sentez', verification: 'Bağımsız Doğrulama', project: 'Proje Talimatı',
 }
 
@@ -14,8 +13,8 @@ type Instruction = { role: string; revision: number; text: string;
   history: { revision: number; created_at: string; created_by: string }[] }
 type Result = { status: string; sample: string; calls: number }
 
-export function InstructionsSettings({ project, role, onSelect }: {
-  project?: string; role: string; onSelect: (role: string) => void
+export function InstructionsSettings({ project, role, labels, profile, onSelect }: {
+  project?: string; role: string; labels: Record<string, string>; profile?: string; onSelect: (role: string) => void
 }) {
   const [current, setCurrent] = useState<Instruction>()
   const [previous, setPrevious] = useState<Instruction>()
@@ -73,19 +72,22 @@ export function InstructionsSettings({ project, role, onSelect }: {
     setError('')
     setResult(undefined)
     try {
-      setResult(await api<Result>(queryPath(route + '/test', context), { method: 'POST' }))
+      if (!current) return
+      setResult(await api<Result>(queryPath(route + '/test', { ...context, revision: String(current.revision),
+        ...(profile ? { profile_key: profile } : {}),
+      }), { method: 'POST' }))
     } catch (reason) { setError((reason as Error).message) }
     finally { setBusy(false) }
   }
 
   return <section className="instruction-layout" aria-label="Talimatlar">
     <nav className="overview-panel instruction-list" aria-label="Talimat Profilleri">
-      {Object.entries(instructionRoles).filter(([key]) => key !== 'project' || project).map(([key, label]) =>
+      {Object.entries(labels).filter(([key]) => key !== 'project' || project).map(([key, label]) =>
         <Button key={key} block type={key === role ? 'default' : 'text'} aria-current={key === role ? 'true' : undefined}
           disabled={busy} onClick={() => onSelect(key)}><Semantic field={key} label={label} /></Button>)}
     </nav>
     <div className="overview-panel instruction-detail">
-      <h2>{instructionRoles[role]}</h2>
+      <h2>{labels[role]}</h2>
       {error && <Alert type="error" title={error} role="alert" />}
       {!current && !error && <Spin aria-label="Talimat yükleniyor" />}
       {current && <>

@@ -7,6 +7,8 @@ type JobEvent = {
   event_type: string
   message: string
   message_code?: string
+  phase?: string
+  phase_status?: string
   emitted_at: string
   stage?: string
   status?: string
@@ -34,16 +36,16 @@ const eventStatuses: Record<string, string> = {
 const terminal = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED'])
 const eventTypes = [...Object.keys(eventStatuses), 'progress', 'model_started', 'model_finished']
 const buildStages = [
-  { label: 'Kaynak Alma', keys: ['snapshot'] },
-  { label: 'Ayrıştırma ve İlişki Çözümü', keys: ['parse', 'resolve'] },
-  { label: 'Keşif', keys: ['discovery'] },
-  { label: 'Uzman Analizi', keys: ['analysis'] },
-  { label: 'Sentez', keys: ['synthesis'] },
-  { label: 'Doğrulama', keys: ['verification'] },
-  { label: 'Embedding', keys: ['vectorize', 'embedding'] },
-  { label: 'Paket Doğrulama ve Hazırlama', keys: ['index', 'validate', 'package'] },
-]
-const stepIndex = (stage: string) => buildStages.findIndex(step => step.keys.includes(stage))
+  ['snapshot', 'Kaynak Alma'],
+  ['parse', 'Ayrıştırma ve İlişki Çözümü'],
+  ['discovery', 'Keşif'],
+  ['analysis', 'Uzman Analizi'],
+  ['synthesis', 'Sentez'],
+  ['verification', 'Doğrulama'],
+  ['vectorize', 'Embedding'],
+  ['package', 'Paket Doğrulama ve Hazırlama'],
+] as const
+type Phase = { phase: string; status: string; event_id: number }
 
 function eventMessage(event: JobEvent) {
   if (event.model_alias && event.model_role)
@@ -60,15 +62,13 @@ export function JobProgress({ job, onSettled, onUpdate }: {
   const jobId = String(job.id)
   const [events, setEvents] = useState<JobEvent[]>([])
   const [notice, setNotice] = useState('')
-  const [visited, setVisited] = useState<Record<number, number>>({})
   const [elapsedAt, setElapsedAt] = useState(Date.now)
-  const [completed, setCompleted] = useState<string[]>([])
-  const [times, setTimes] = useState<{ start?: string; end?: string }>({})
+  const [phases, setPhases] = useState<Record<string, Phase>>({})
+  const [times, setTimes] = useState<{ start?: string; end?: string; startEvent?: number }>({})
   useEffect(() => {
     const stream = new EventSource(`/api/v1/jobs/${encodeURIComponent(jobId)}/events`)
     let cursor = 0
     let finished = false
-    let previousStep = -1
     const receive = (message: MessageEvent<string>) => {
       const event = JSON.parse(message.data) as JobEvent
       if (event.id <= cursor) return
@@ -78,14 +78,12 @@ export function JobProgress({ job, onSettled, onUpdate }: {
       onUpdate({ jobId, eventId: event.id, stage: event.stage, status,
         completed_units: event.completed_units, total_units: event.total_units })
       setEvents(previous => [event, ...previous.slice(0, 39)])
-      const stage = stepIndex(event.stage ?? '')
-      if (stage >= 0 && stage !== previousStep) {
-        previousStep = stage
-        setVisited(previous => ({ ...previous, [stage]: (previous[stage] ?? 0) + 1 }))
+      const phase = event.phase
+      if (phase && event.phase_status) {
+        const state = { phase, status: event.phase_status, event_id: event.id }
+        setPhases(previous => ({ ...previous, [phase]: state }))
       }
-      if (event.message_code === 'SNAPSHOT_READY' || event.message_code === 'PACKAGE_READY')
-        setCompleted(previous => previous.includes(event.message_code!) ? previous : [...previous, event.message_code!])
-      if (event.event_type === 'started') setTimes(previous => ({ start: previous.start ?? event.emitted_at }))
+      if (event.event_type === 'started') setTimes(previous => ({ start: previous.start ?? event.emitted_at, startEvent: event.id }))
       if (finished) setTimes(previous => ({ ...previous, end: event.emitted_at }))
       setNotice('')
     }
@@ -104,7 +102,7 @@ export function JobProgress({ job, onSettled, onUpdate }: {
     return () => stream.close()
   }, [jobId, onSettled, onUpdate])
 
-  const latest = events[0]
+  const latest = events[0]?.id >= Number(job.last_event_id ?? 0) ? events[0] : undefined
   const status = latest?.status ?? (latest && eventStatuses[latest.event_type]) ?? String(job.status)
   const stage = latest?.stage ?? String(job.stage)
   const running = status === 'RUNNING' || status === 'CANCELLING'
@@ -119,6 +117,18 @@ export function JobProgress({ job, onSettled, onUpdate }: {
   const duration = started && (running || ended)
     ? Math.max(0, Math.floor(((running ? elapsedAt : Date.parse(ended!)) - Date.parse(started)) / 1000))
     : null
+  const stageStates = buildStages.map(([key, label]) => {
+    const persisted = (job.pipeline as Phase[] | undefined)?.find(item => item.phase === key)
+    const fresh = phases[key]
+    const current = fresh && (!persisted || fresh.event_id > persisted.event_id) ? fresh : persisted
+    let state = current?.status ?? 'UNKNOWN'
+    if (state === 'RUNNING') {
+      if (status !== 'SUCCEEDED' && terminal.has(status)) state = status
+      else if (status === 'QUEUED' || (current?.event_id ?? 0) < (times.startEvent ?? 0)) state = 'PENDING'
+    }
+    return { key, label, state }
+  })
+  const activeLabel = stageStates.find(item => item.state === 'RUNNING')?.label
   const failure = status === 'FAILED' && job.error_code === 'MODEL_RATE_LIMITED'
     ? 'Model geçidi istek sınırına ulaştı.' : ''
   return <section className="job-progress" aria-labelledby="job-progress-title">
@@ -127,7 +137,7 @@ export function JobProgress({ job, onSettled, onUpdate }: {
       <Semantic status field={status} />
     </div>
     <p className="job-progress-current" role="status">
-      <strong>{jobStages[stage] ?? stage}</strong>
+      <strong>{activeLabel ?? jobStages[stage] ?? 'Derleme'}</strong>
       <span>{notice || failure || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
     </p>
     {latest?.batch_total && latest.batch_completed !== undefined ? <div className="coverage-bars">
@@ -140,21 +150,15 @@ export function JobProgress({ job, onSettled, onUpdate }: {
     </div>}
     {stage !== 'embedding' && <div className="build-steps-scroll">
       <ol className="build-steps" aria-label="Derleme aşamaları">
-        {buildStages.map((step, index) => {
-          const current = step.keys.includes(stage)
-          const reported = visited[index]
-          const successful = (index === 0 && completed.includes('SNAPSHOT_READY')) ||
-            (status === 'SUCCEEDED' && (index === 1 && Boolean(reported) || index === 7 && completed.includes('PACKAGE_READY')))
-          const state = current && (running || terminal.has(status) && status !== 'SUCCEEDED') ? status :
-            successful ? 'SUCCEEDED' : reported ? 'REPORTED' : 'PENDING'
-          return <li key={step.label} aria-current={current ? 'step' : undefined}>
-            <Semantic field={state} status label={step.label} />
-            {reported > 1 && <small>{reported} geçiş</small>}
+        {stageStates.map(({ key, label, state }) =>
+          <li key={key} aria-current={state === 'RUNNING' ? 'step' : undefined}>
+            <Semantic field={key === 'package' ? 'packages' : key} label={label} />
+            <small><Semantic field={state} status /></small>
           </li>
-        })}
+        )}
       </ol>
     </div>}
-    {events.length > 0 && <details className="job-diagnostics">
+    {job.can_view_diagnostics === true && events.length > 0 && <details className="job-diagnostics">
       <summary>Derleme Olayları</summary>
       <ol className="job-events" aria-label="Son derleme olayları" tabIndex={0}>
         {events.map(event => <li key={event.id}>

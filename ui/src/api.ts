@@ -12,6 +12,9 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
     const codes: Record<string, string> = {
       INSTRUCTION_TEST_UNAVAILABLE: 'Sentetik deneme tamamlanamadı. Model atamasını ve geçit erişimini kontrol edin.',
       MODEL_PROBE_UNAVAILABLE: 'Küçük model denemesi doğrulanamadı.',
+      SPECIALIST_PROFILE_CONFLICT: 'Profil sürümü değişti. Ekranı yenileyip tekrar deneyin.',
+      SPECIALIST_SELECTOR_CONFLICT: 'Aynı öncelikteki başka etkin uzman bu seçiciyle kesişiyor.',
+      SPECIALIST_PROFILE_INVALID: 'Profil adı, teknoloji, kaynak ve nesne seçimini kontrol edin.',
       MODEL_CATALOG_UNAVAILABLE: 'Geçit model listesi alınamadı. Bağlantıyı ve model listeleme yetkisini kontrol edin.',
       MODEL_ASSIGNMENT_UNAVAILABLE: 'Bu görev için erişilebilir ve yeteneği doğrulanmış bir model seçin.',
       MODEL_EFFORT_UNSUPPORTED: 'Seçili model bu efor düzeyini desteklemiyor.',

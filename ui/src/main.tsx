@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { api, queryPath, type Listing } from './api'
 import { audit, DataGrid, formatDateTime, type Row } from './grid'
 import { JobProgress, type JobProgressUpdate } from './job-progress'
-import { JobAnalysis } from './job-analysis'
+import { JobAnalysis, JobOutcome } from './job-analysis'
 import { Overview } from './overview'
 import { CatalogPage } from './catalog-page'
 import { Semantic, jobStages, sourceKinds } from './semantic'
@@ -21,15 +21,6 @@ const menu = ['overview', 'sources', 'jobs', 'catalog', 'settings'] as const
 const buildTabs = ['jobs', 'usage', 'packages'] as const
 type Page = typeof pages[number]
 type PackageDifference = { available: boolean; baseline_at?: string; added?: number; updated?: number; removed?: number }
-const descriptions: Record<Page, string> = {
-  overview: 'Paketin proje hakkında sunduğu nesneler, bağlantılar ve kaynak kapsamı.',
-  sources: 'Seçili projeye dosya yükleyin veya Bitbucket deposu ekleyin.',
-  jobs: 'Derleme aşamalarını ve kalıcı iş kayıtlarını inceleyin.',
-  usage: 'Model denemelerini, token kullanımını ve tutar durumunu inceleyin.',
-  packages: 'Aday ve onaylanmış paketlerin doğrulama durumunu inceleyin.',
-  catalog: 'İncelenen bilgi paketinde nesneleri, ilişkileri ve kaynak kanıtlarını bulun.',
-  settings: 'Bağlantı ve model profillerini inceleyin.',
-}
 const titles: Record<Page, string[]> = {
   overview: ['id', 'stage', 'status', 'completed_units', ...audit],
   sources: ['source_name', 'component_id', 'kind', 'subpath', 'default_branch', 'updated_at'],
@@ -44,7 +35,7 @@ const endpoints: Record<Exclude<Page, 'usage'>, string> = {
   overview: '/jobs', sources: '/sources', jobs: '/jobs', packages: '/packages',
   catalog: '/catalog', settings: '/connections',
 }
-type Navigation = (page: Page, component?: string, kind?: string, job?: string, entity?: string) => void
+type Navigation = (page: Page, component?: string, kind?: string, job?: string, entity?: string, relation?: string) => void
 
 function BuildDialog({ project, close, onJobStarted }: {
   project: string; close: () => void; onJobStarted: (job: Row) => void
@@ -270,24 +261,33 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
       .then(result => { if (!controller.signal.aborted) setDifference(result) })
       .catch(reason => { if (!controller.signal.aborted) setActionError((reason as Error).message) })
   }
-  if (page === 'overview') return <>
-    <header className="page-title"><h1><Semantic field="overview" /></h1></header>
-    <Overview project={project} showSources={() => navigate('sources')} showJobs={() => navigate('jobs')}
-      discover={(selected, selectedKind, entity) => navigate('catalog', selected, selectedKind, '', entity)} />
-  </>
   const isBuild = page === 'jobs' || page === 'usage' || page === 'packages'
   const alert = list.error || jobOptions.error
   const usageEmpty = !selectedJob ? jobId || jobOptions.loading ? undefined : 'Bu projede derleme işi bulunamadı.'
     : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
   const activeJob = trackedJob ?? (page === 'jobs' && !jobId
     ? list.data?.items.find(row => ['QUEUED', 'RUNNING'].includes(String(row.status))) : undefined)
+  const observedJob = page === 'jobs' && !jobId && activeJob ? String(activeJob.id) : ''
+  useEffect(() => {
+    if (!observedJob) return
+    const controller = new AbortController()
+    api<Row>(queryPath('/jobs/' + encodeURIComponent(observedJob), { project_id: project }), { signal: controller.signal })
+      .then(row => { if (!controller.signal.aborted && row.project_id === project) setTrackedJob(row) })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setActionError(reason.message) })
+    return () => controller.abort()
+  }, [observedJob, project, reload])
   const analysisJob = page === 'usage' ? selectedJob : page === 'jobs' && activeJob ? String(activeJob.id) : ''
+  if (page === 'overview') return <>
+    <header className="page-title"><h1><Semantic field="overview" /></h1></header>
+    <Overview project={project} showSources={() => navigate('sources')} showJobs={() => navigate('jobs')}
+      discover={(selected, selectedKind, entity, relation) => navigate('catalog', selected, selectedKind, jobId, entity, relation)} />
+  </>
   return <>
     <header className="page-title">
-      <div><h1><Semantic field={isBuild ? 'jobs' : page} /></h1><p>{descriptions[page]}</p></div>
+      <h1><Semantic field={isBuild ? 'jobs' : page} /></h1>
       {page === 'jobs' && <Button type="primary" onClick={() => setDialog(true)} icon={<Plus size={17} />}>Derle</Button>}
     </header>
-    {isBuild && <Tabs activeKey={page} onChange={key => navigate(key as Page, '', '', key === 'usage' ? jobId : '')} items={buildTabs.map(key => ({
+    {isBuild && <Tabs activeKey={page} onChange={key => navigate(key as Page, '', '', key === 'usage' ? String(activeJob?.id ?? jobId) : '')} items={buildTabs.map(key => ({
       key, label: <Semantic field={key} label={key === 'jobs' ? 'Derleme Geçmişi' : undefined} />,
     }))} />}
     <section className="filters" aria-label="Filtreler">
@@ -315,14 +315,16 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
       <section className="overview-panel" aria-label="Seçili Tarama">
         <div className="overview-heading">
           <h2>{activeJob.source_scope === 'partial' ? 'Kısmi Tarama' : 'Tarama'}</h2>
-          {activeJob.package_id ? <Button onClick={() => navigate('catalog', '', '', String(activeJob.id))}>Üretilen Bilgileri İncele</Button> : null}
         </div>
         <ul className="job-source-list">{activeJob.source_names.map((name, index) =>
           <li key={index}><Semantic field="source_name" label={String(name)} /></li>)}</ul>
       </section>}
-    {activeJob && (page !== 'usage' || activeJob.id === selectedJob) &&
-      <JobProgress key={String(activeJob.id) + ':' + streamRun} job={activeJob} onSettled={reset} onUpdate={setJobProgress} />}
-    {analysisJob && <JobAnalysis key={analysisJob} project={project} job={analysisJob} usageOnly={page === 'usage'} reload={reload} />}
+    {page === 'jobs' && activeJob?.status === 'SUCCEEDED' && <JobOutcome key={"outcome:" + String(activeJob.id)} row={activeJob} project={project}
+      openKnowledge={() => navigate('catalog', '', '', String(activeJob.id))}
+      openUsage={() => navigate('usage', '', '', String(activeJob.id))} />}
+    {page === 'jobs' && activeJob &&
+      <JobProgress key={"progress:" + String(activeJob.id) + ':' + streamRun} job={activeJob} onSettled={reset} onUpdate={setJobProgress} />}
+    {analysisJob && <JobAnalysis key={"analysis:" + analysisJob} project={project} job={analysisJob} usageOnly={page === 'usage'} reload={reload} />}
     {page === 'jobs' && buildMetrics.data && <div className="overview-layout">
       <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Derleme Süreleri" />
       <BuildHistoryBars data={buildMetrics.data.items} field="cost_nano_usd" heading="Model Maliyeti" />
@@ -333,13 +335,18 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
       {technicalDetails && <DataGrid rows={rows} keys={titles.usage} label="Model Denemeleri" loading={list.loading} />}
     </details> :
     <DataGrid key={page} rows={rows} keys={titles[page]}
-      detailKeys={page === 'jobs' ? [...new Set([...titles[page], 'stage', 'completed_units', 'total_units', ...audit])] : titles[page]}
+      detailKeys={page === 'jobs' ? [] : titles[page]} detailWidth={page === 'jobs' ? 820 : undefined}
       loading={list.loading}
       onOpen={openRecord}
       onClose={() => { setDetailController(null); setDifference(undefined); setActionError('') }}
       detailContent={row => <>
         {actionError && <Alert title={actionError} type="error" role="alert" />}
-        {page === 'jobs' && <JobAnalysis project={project} job={String(row.id)} usageOnly={false} reload={reload} />}
+        {page === 'jobs' && <>
+          <JobOutcome key={String(row.id)} row={row} project={project}
+            openKnowledge={() => navigate('catalog', '', '', String(row.id))}
+            openUsage={() => navigate('usage', '', '', String(row.id))} />
+          <JobAnalysis project={project} job={String(row.id)} usageOnly={false} reload={reload} />
+        </>}
         {difference && <section aria-label="Paket Farkı"><h3>Paket Farkı</h3>
           {difference.available ? <>
             {difference.baseline_at && <p className="muted">Önceki başarılı paket · {formatDateTime(difference.baseline_at)}</p>}
@@ -373,11 +380,11 @@ function readLocation() {
   const next = fragment === 'jobs/usage' ? 'usage' : fragment === 'jobs/packages' ? 'packages' : fragment
   const page = pages.find(value => value === next) ?? 'overview'
   const filters = new URLSearchParams(search)
-  return { page, component: filters.get('component') ?? '', kind: filters.get('kind') ?? '', jobId: filters.get('job') ?? '', entity: filters.get('entity') ?? '' }
+  return { page, component: filters.get('component') ?? '', kind: filters.get('kind') ?? '', jobId: filters.get('job') ?? '', entity: filters.get('entity') ?? '', relation: filters.get('relation') ?? '' }
 }
 
 function Cortex() {
-  const [{ page, component, kind, jobId, entity }, setLocation] = useState(readLocation)
+  const [{ page, component, kind, jobId, entity, relation }, setLocation] = useState(readLocation)
   const [dark, setDark] = useState(false)
   const [project, setProject] = useState('')
   const [projectVersion, setProjectVersion] = useState(0)
@@ -398,14 +405,15 @@ function Cortex() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  const navigate: Navigation = (next, selectedComponent = '', selectedKind = '', selectedJob = '', selectedEntity = '') => {
+  const navigate: Navigation = (next, selectedComponent = '', selectedKind = '', selectedJob = '', selectedEntity = '', selectedRelation = '') => {
     const params = new URLSearchParams()
     if (selectedComponent) params.set('component', selectedComponent)
     if (selectedKind) params.set('kind', selectedKind)
     if (selectedJob) params.set('job', selectedJob)
     if (selectedEntity) params.set('entity', selectedEntity)
+    if (selectedRelation) params.set('relation', selectedRelation)
     const fragment = next === 'usage' || next === 'packages' ? 'jobs/' + next : next
-    setLocation({ page: next, component: selectedComponent, kind: selectedKind, jobId: selectedJob, entity: selectedEntity })
+    setLocation({ page: next, component: selectedComponent, kind: selectedKind, jobId: selectedJob, entity: selectedEntity, relation: selectedRelation })
     window.location.hash = fragment + (params.size ? '?' + params.toString() : '')
   }
   const canManageProjects = projects.data?.can_manage_projects === true
@@ -467,8 +475,8 @@ function Cortex() {
             </> : availableProject ? (page === 'sources'
               ? <SourcesPage key={String(availableProject)} project={String(availableProject)}
                 openJob={row => navigate('jobs', '', '', String(row.id))} />
-              : page === 'catalog' ? <CatalogPage key={JSON.stringify([availableProject, component, kind, jobId, entity])}
-                project={String(availableProject)} initialComponent={component} initialKind={kind} initialEntity={entity} jobId={jobId}
+              : page === 'catalog' ? <CatalogPage key={JSON.stringify([availableProject, component, kind, jobId, entity, relation])}
+                project={String(availableProject)} initialComponent={component} initialKind={kind} initialEntity={entity} initialRelation={relation} jobId={jobId}
                 fullContext={() => navigate('catalog')} />
               : <Screen key={JSON.stringify([availableProject, page, component, kind, jobId])} page={page}
                 project={String(availableProject)} navigate={navigate} jobId={jobId} />) :

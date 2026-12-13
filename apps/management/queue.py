@@ -26,6 +26,7 @@ PROGRESS_MESSAGES = {
     "SOURCE_READY": "Kaynak dosyaları envantere alındı.",
     "MODEL_CACHE_REUSED": "Doğrulanmış model görevi yeniden kullanıldı.",
     "SNAPSHOT_READY": "Kaynakların sabit kopyası hazır.",
+    "BUILD_PHASE": "Derleme aşaması güncellendi.",
     "PARSE_STARTED": "Kaynaklar ayrıştırılıyor ve kanıtlar çıkarılıyor.",
     "RESOLUTION_STARTED": "Proje kaynaklarındaki nesne bağlantıları çözümleniyor.",
     "ANALYSIS_PLANNED": "Seçili kaynakların analiz iş paketleri hazır.",

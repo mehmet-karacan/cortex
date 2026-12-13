@@ -2,7 +2,7 @@ import { Alert, Button, Modal, Spin } from 'antd'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
-import { GraphCanvas, GraphLegend, countFormat, isDrawableStatus, objectLabel, relationLabel } from './graph'
+import { GraphCanvas, GraphLegend, countFormat, isDrawableStatus, objectField, objectLabel, relationLabel } from './graph'
 import type { GraphEdge } from './graph'
 import { Semantic } from './semantic'
 
@@ -93,21 +93,24 @@ export function SourceEvidence({ project, jobId, proofIds, title }: {
 
 const edgesPerPage = 6
 
-export function KnowledgeGraph({ project, jobId, focus, nodes, relations, partial }: {
-  project: string; jobId?: string; focus: KnowledgeNode; nodes?: KnowledgeNode[]; relations?: KnowledgeRelation[]; partial?: boolean;
+export function KnowledgeGraph({ project, jobId, focus, nodes, relations, partial, initialRelation }: {
+  project: string; jobId?: string; focus: KnowledgeNode; nodes?: KnowledgeNode[]; relations?: KnowledgeRelation[]; partial?: boolean; initialRelation?: string;
 }) {
   if (!relations) return <Spin aria-label="İlişki grafiği yükleniyor" />
   return <KnowledgeView key={JSON.stringify([project, jobId, focus.id, relations.map(row => row.id)])}
-    project={project} jobId={jobId} focus={focus} nodes={nodes ?? []} relations={relations} partial={partial} />
+    project={project} jobId={jobId} focus={focus} nodes={nodes ?? []} relations={relations} partial={partial} initialRelation={initialRelation} />
 }
 
-function KnowledgeView({ project, jobId, focus, nodes, relations, partial }: {
-  project: string; jobId?: string; focus: KnowledgeNode; nodes: KnowledgeNode[]; relations: KnowledgeRelation[]; partial?: boolean;
+function KnowledgeView({ project, jobId, focus, nodes, relations, partial, initialRelation }: {
+  project: string; jobId?: string; focus: KnowledgeNode; nodes: KnowledgeNode[]; relations: KnowledgeRelation[]; partial?: boolean; initialRelation?: string;
 }) {
   const [page, setPage] = useState(0)
   const [selectedNode, selectNode] = useState(focus.id)
-  const [selectedGroup, selectGroup] = useState<string>()
-  const [selectedRelation, selectRelation] = useState<string>()
+  const [selectedGroup, selectGroup] = useState<string | undefined>(() => {
+    const link = relations.find(row => row.id === initialRelation)
+    return link ? JSON.stringify([link.origin_id, link.target_id, link.verification_status]) : undefined
+  })
+  const [selectedRelation, selectRelation] = useState<string | undefined>(initialRelation)
   const known = new Map(nodes.map(node => [node.id, node]))
   known.set(focus.id, focus)
   for (const relation of relations) {
@@ -120,7 +123,7 @@ function KnowledgeView({ project, jobId, focus, nodes, relations, partial }: {
   const nodeIds = [...new Set([focus.id, ...visible.flatMap(group => [group.from, group.to])])]
   const graphNodes = nodeIds.map(id => {
     const node = known.get(id)!
-    return { id, label: node.label, field: node.kind, subtitle: node.kind === 'catalog' ? undefined : objectLabel(node.kind) }
+    return { id, label: node.label, field: objectField(node.kind), subtitle: node.kind === 'catalog' ? undefined : objectLabel(node.kind) }
   })
   const group = visible.find(item => item.id === selectedGroup)
   const relation = group?.items.find(item => item.id === selectedRelation) ?? group?.items[0]
@@ -151,7 +154,7 @@ function KnowledgeView({ project, jobId, focus, nodes, relations, partial }: {
         proofIds={relation.evidence_ids ?? []} title="İlişki Kaynak Kanıtları" />
     </section>}
     {!group && node.id !== focus.id && <div className="graph-selection" aria-live="polite">
-      <Semantic field={node.kind} label={node.label} />
+      <Semantic field={objectField(node.kind)} label={node.label} />
       {node.kind !== 'catalog' && <span className="muted">{objectLabel(node.kind)}</span>}
     </div>}
     {visible.length > 0 && <details className="graph-alternative">

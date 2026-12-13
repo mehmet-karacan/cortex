@@ -361,6 +361,8 @@ class AnalysisIntegrationTests(unittest.TestCase):
         state = self.request(f"/api/v1/jobs/{job}")
         self.assertEqual(state["status"], "FAILED")
         self.assertEqual(state["error_code"], "MODEL_RATE_LIMITED")
+        phases = {item["phase"]: item["status"] for item in state["pipeline"]}
+        self.assertEqual((phases["vectorize"], phases["package"]), ("FAILED", "PENDING"))
         self.assertEqual(list((self.root / "packages").glob(".stage-*")), [])
         with transaction(self.database) as db:
             completed = dict(db.execute("SELECT t.id,count(*) FROM task t JOIN model_call c ON c.task_id=t.id "
@@ -372,7 +374,10 @@ class AnalysisIntegrationTests(unittest.TestCase):
         response = self.client.post(f"/api/v1/jobs/{job}/resume", headers=self.headers)
         self.assertEqual(response.status_code, 202, response.text)
         self.execute(analysis_fixture_reply, attempts=100)
-        self.assertEqual(self.request(f"/api/v1/jobs/{job}")["status"], "SUCCEEDED")
+        resumed = self.request(f"/api/v1/jobs/{job}")
+        self.assertEqual(resumed["status"], "SUCCEEDED")
+        phases = {item["phase"]: item["status"] for item in resumed["pipeline"]}
+        self.assertEqual((phases["vectorize"], phases["package"]), ("SUCCEEDED", "SUCCEEDED"))
         with transaction(self.database) as db:
             self.assertEqual(db.execute("SELECT status FROM task WHERE id=?", (stopped["task_id"],)).fetchone()[0], "SUCCEEDED")
             history = db.execute("SELECT status FROM model_call WHERE task_id=? ORDER BY attempt_no",
@@ -541,6 +546,9 @@ export function dynamic(path){return fetch(path);}
                 run.result(15)
         report = self.request(f"/api/v1/jobs/{job}/analysis")
         self.assertEqual((report["status"], report["active_workers"]), ("CANCELLED", 0))
+        state = self.request(f"/api/v1/jobs/{job}")
+        phases = {item["phase"]: item["status"] for item in state["pipeline"]}
+        self.assertEqual((phases["analysis"], phases["package"]), ("CANCELLED", "PENDING"))
         self.assertEqual(self.request("/api/v1/packages")["items"], [])
         with transaction(self.database) as db:
             rows = db.execute("SELECT status,output_ref FROM task WHERE job_id=? AND kind='analysis'", (job,)).fetchall()

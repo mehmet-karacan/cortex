@@ -15,7 +15,7 @@ from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.local_sources import import_folder
-from apps.management import instructions
+from apps.management import build_progress, instructions, specialist_profiles
 from apps.management.model_catalog import job_configuration
 from apps.management.models import ModelFault, from_environment
 from apps.management.queue import _event, job_key
@@ -103,7 +103,16 @@ def _acquire(root, row, profile, project_code, stopped=None):
 
 def new_policy(db):
     configuration = job_configuration(db)
-    return BuildPolicy.from_settings(configuration | {"unlimited": True}) if configuration else BuildPolicy.new_environment()
+    if configuration:
+        return BuildPolicy.from_settings(configuration | {"unlimited": True})
+    policy = BuildPolicy.new_environment()
+    profiles = specialist_profiles.profiles(db)
+    if policy is None or not profiles:
+        return policy
+    active = [profile for profile in profiles if profile["enabled"]]
+    if any(profile["alias"] is not None for profile in active):
+        raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
+    return replace(policy, specialist_profiles=[profile | {"alias": policy.specialist, "effort": None} for profile in active])
 
 
 def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, project_codes):
@@ -261,6 +270,7 @@ def _acquire_snapshot(queue, root, lease, stopped):
         db.execute("UPDATE task SET status='SUCCEEDED',output_ref=?,finished_at=? WHERE id=?",
                    (snapshot, stamp, intake["id"]))
         _event(db, lease.job, "progress", stamp, intake["id"], code="SNAPSHOT_READY")
+        build_progress.record(db, lease.job, stamp, "snapshot", "SUCCEEDED")
 
 
 def source_revision(row, profile, workspace, project_code):
@@ -465,6 +475,7 @@ def worker_build(queue, root, lease, cancelled):
         run_preview(queue, lease, cancelled, project, preview)
         return
     if state["source_snapshot_id"] is None:
+        build_progress.transition(queue, lease, "snapshot", "RUNNING")
         _acquire_snapshot(queue, root, lease, cancelled)
     if cancelled.is_set():
         return
@@ -489,9 +500,11 @@ def worker_build(queue, root, lease, cancelled):
         ).fetchall()
     if prior and not continuation:
         from apps.management.publication import validate_candidate
+        build_progress.transition(queue, lease, "package", "RUNNING")
         queue.progress(lease, "validate", "VALIDATION_STARTED")
         validate_candidate(root / "packages" / prior["package_id"], project, prior["manifest_sha256"])
         queue.progress(lease, "package", "PACKAGE_READY")
+        build_progress.transition(queue, lease, "package", "SUCCEEDED")
         return
     if len(config) != 64 or not all(char in "0123456789abcdef" for char in config):
         raise ValueError("SNAPSHOT_POLICY_INVALID")
@@ -580,6 +593,8 @@ def worker_build(queue, root, lease, cancelled):
 
             def enrich(database):
                 if engine is None:
+                    for phase in ("discovery", "analysis", "synthesis", "verification"):
+                        build_progress.transition(queue, lease, phase, "SKIPPED")
                     return structural_plan(database, queue, lease, snapshot, expected, sources,
                                            root / "analysis-plans", _save_object)
                 result = engine.enrich(database)
@@ -595,7 +610,8 @@ def worker_build(queue, root, lease, cancelled):
                                      on_stage=lambda stage: queue.progress(lease, stage, progress_codes[stage]),
                                      enrich=enrich,
                                      embedding=(models.embedding, models.encode) if models else None,
-                                     embedding_options=models.embedding_options if models else None, sbom=installed_sbom())
+                                     embedding_options=models.embedding_options if models else None, sbom=installed_sbom(),
+                                     on_phase=lambda phase, status: build_progress.transition(queue, lease, phase, status))
     except ModelFault as error:
         with transaction(queue.path) as db:
             queue._owned(db, lease, queue._time())
@@ -633,5 +649,6 @@ def worker_build(queue, root, lease, cancelled):
         if models and not partial_scope and manifest["provenance"]["model_profile"]["embedding"]["enabled"]:
             models.drop_old_vector_keys(db)
         _event(db, lease.job, "progress", timestamp, task, code="PACKAGE_READY")
+        build_progress.record(db, lease.job, timestamp, "package", "SUCCEEDED")
     if cache and not partial_scope and manifest["coverage"]["blocking_issue_count"] == 0:
         cache.invalidate_missing()

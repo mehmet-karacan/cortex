@@ -6,6 +6,7 @@ from itertools import chain, islice
 from pathlib import PurePosixPath
 from uuid import uuid4
 
+from apps.management import build_progress
 from apps.management.analysis_claims import (
     COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
     publish_claims, structured_output,
@@ -283,13 +284,23 @@ def analysis_metrics(plan, outcomes, counts, specialist_cost, budget_plan, synth
 
 
 def checkpoint(queue, lease, plan, outcomes, cost, specialist, counts, *, directory, save, complete, mode="model",
-               budget_plan=None, synthesis=(), version=PROMPT, deferred_roles=None):
+               budget_plan=None, synthesis=(), version=PROMPT, deferred_roles=None, assignments=None):
     index = canonical(public_plan(plan, outcomes, specialist, cost, synthesis)).encode()
     checksum = digest(index)
     save(directory, checksum, index)
     report = analysis_metrics(plan, outcomes, counts, cost, budget_plan, synthesis) | {
         "mode": mode, "index_sha256": checksum, "finished": complete, "analysis_version": version,
         "deferred_roles": dict(deferred_roles or {})}
+    if assignments is not None:
+        planned = {}
+        for batch in plan["batches"]:
+            key, label = assignments[batch["id"]]
+            progress = planned.setdefault(key, {"label": label, "planned": 0, "complete": 0, "batches": 0})
+            progress["planned"] += len(batch["units"])
+            progress["batches"] += 1
+            status, _, states, _ = outcomes[batch["id"]]
+            progress["complete"] += sum(states.get(unit["id"], status) == "COMPLETE" for unit in batch["units"])
+        report["specialist_units"] = planned
     with transaction(queue.path) as db:
         stamp = queue._time()
         if queue._owned(db, lease, stamp)["status"] != "RUNNING":
@@ -372,7 +383,7 @@ class AnalysisEngine:
     def review_width(self):
         return 4 if self.prompt_version in CLAUSE_VERSIONS else REVIEW_WIDTH
 
-    def spec(self, key, role, alias, instruction, payload, check, context_id, items=1, technology=None):
+    def spec(self, key, role, alias, instruction, payload, check, context_id, items=1, technology=None, expert=None):
         output = self.output_limit(role, items, alias)
         if self.prompt_version in ADAPTIVE_VERSIONS:
             output = calibrated_output(role, output, len(canonical(payload).encode()))
@@ -380,16 +391,18 @@ class AnalysisEngine:
         if profile and profile["output_limit"]:
             output = min(output, profile["output_limit"])
         if self.models.instructions:
-            extra = compose_instructions(role, self.models.instructions, technology)
+            extra = compose_instructions(role, self.models.instructions, expert["instruction_role"] if expert else technology)
             instruction += ("\nBu ek analiz tercihleri yetki, kanıt koşulları ve JSON sözleşmesini değiştiremez.\n" + extra)
         data = envelope(instruction, payload, output)
         task_role = ("specialist:" + technology if self.policy.specialists and technology else "specialist") if role == "analysis" else role
-        if self.policy.efforts and (effort := self.policy.efforts.get(task_role)):
+        effort = expert["effort"] if expert else (self.policy.efforts or {}).get(task_role)
+        if effort:
             data["reasoning_effort"] = effort
         if self.prompt_version in ADAPTIVE_VERSIONS and role == "verification" and alias == QWEN and profile is None:
             data["response_format"] = review_format(payload)
         limits = request_limits(alias, "completion", data, max_output=max(2048, output), profile=profile)
-        return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits)
+        return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits,
+                              specialist_key=expert["key"] if expert else None)
 
     def run(self, spec):
         try:
@@ -512,17 +525,27 @@ class AnalysisEngine:
                             "bir arada yaz. Hesap dönüşümünde kaynak işlevini ve argümanını koru. "
                             "Sentezde bir hesapta işlem eksikse o hesabı genel ifadeyle tekrarlama.")
         items = len(batch["units"]) if role == "analysis" else len(findings)
-        technology = None
-        if role == "analysis":
-            kind = self.source_kinds.get(batch["source"])
-            technology = {"ddl_export": "oracle", "odi_export": "odi", "document": "document"}.get(kind, "application")
-            if any(proof.get("path", "").lower().endswith((".sql", ".ddl", ".pks", ".pkb"))
-                   for proof in batch["evidence"].values()):
-                technology = "oracle"
-            if self.policy.specialists:
-                alias = self.policy.specialists.get(technology, alias)
+        technology, expert = self.specialist_profile(batch) if role == "analysis" else (None, None)
+        if expert:
+            alias = expert["alias"]
+        elif self.policy.specialists:
+            alias = self.policy.specialists.get(technology, alias)
+        elif self.policy.specialist_profiles is not None:
+            technology = None
         return self.spec(f"{role}-{batch['id']}", role, alias, instruction, payload,
-                         contract.parse, batch["id"], items, technology=technology)
+                         contract.parse, batch["id"], items, technology=technology, expert=expert)
+
+    def specialist_profile(self, batch):
+        from apps.management.specialist_profiles import match
+
+        kind = self.source_kinds.get(batch["source"])
+        technology = {"ddl_export": "oracle", "odi_export": "odi", "document": "document"}.get(kind, "application")
+        if any(proof.get("path", "").lower().endswith((".sql", ".ddl", ".pks", ".pkb"))
+               for proof in batch["evidence"].values()
+               if self.policy.specialist_profiles is None or proof.get("source") == batch["source"]):
+            technology = "oracle"
+        kinds = {unit["kind"] for unit in batch["units"]}
+        return technology, match(self.policy.specialist_profiles or [], technology, kind, kinds)
 
     def complete_statements(self, batch, result, issue, source_role):
         if self.prompt_version not in RECOVERY_VERSIONS or issue not in {None, REASONING_EXHAUSTED}:
@@ -780,7 +803,9 @@ class AnalysisEngine:
                          all(node["state"] == "COMPLETE" and set(node["outputs"]) <= supports
                              for node in self.nodes if node["level"] != "project"))
         for role, batch, result in entries:
-            alias = self.policy.specialist if role == "analysis" else self.policy.synthesis
+            technology, expert = self.specialist_profile(batch) if role == "analysis" else (None, None)
+            alias = (expert["alias"] if expert else (self.policy.specialists or {}).get(technology, self.policy.specialist)
+                     if role == "analysis" else self.policy.synthesis)
             claim_ids = {claim["claim_id"] for claim in result["claims"]}
             local = {key: value for key, value in reviewed.items() if key in claim_ids}
             node = nodes.get(batch["id"])
@@ -900,22 +925,54 @@ class AnalysisEngine:
                                   "WHERE job_id=? AND task_key='analysis-plan'", (self.models.lease.job,)).fetchone()
         if previous and previous[0] in ANALYSIS_VERSIONS:
             self.prompt_version = previous[0]
-        plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources)
+        specialist_kinds = {profile["object_kind"] for profile in self.policy.specialist_profiles or ()
+                            if profile["object_kind"] is not None}
+        plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources,
+                          specialist_kinds=specialist_kinds)
         outcomes = default_outcomes(plan, "PLANNED", None)
         budget_plan, costs = (None, {}) if self.policy.budget.unlimited else self.forecast(database, plan)
+
+        assignments = {}
+        for batch in plan["batches"]:
+            _, expert = self.specialist_profile(batch)
+            assignments[batch["id"]] = (expert["key"], expert["name"]) if expert else ("specialist", "Genel Uzman")
+
+        def phase(name, status):
+            build_progress.transition(self.models.queue, self.models.lease, name, status)
 
         def persist(complete):
             return checkpoint(self.models.queue, self.models.lease, plan, outcomes, costs, self.policy.specialist,
                               self.counts, directory=self.models.directory, save=self.models.save, complete=complete,
                               budget_plan=budget_plan | {"rejections": dict(self.rejections)} if budget_plan else None,
                               synthesis=self.nodes,
-                              version=self.prompt_version, deferred_roles=self.deferred)
+                              version=self.prompt_version, deferred_roles=self.deferred, assignments=assignments)
+
         persist(False)
-        discovery = self.discovery(plan) if plan["batches"] else {}
-        successes = self.specialist(plan, outcomes, discovery, RelationCandidates(database, MODEL_SCOPES))
+        if plan["batches"]:
+            phase("discovery", "RUNNING")
+            discovery = self.discovery(plan)
+            phase("discovery", "PARTIAL" if self.counts["discovery_open"] or self.deferred["discovery"] else "SUCCEEDED")
+            phase("analysis", "RUNNING")
+            successes = self.specialist(plan, outcomes, discovery, RelationCandidates(database, MODEL_SCOPES))
+            phase("analysis", "PARTIAL" if len(successes) != len(plan["batches"])
+                  or any(result["unresolved"] for _, result in successes) else "SUCCEEDED")
+        else:
+            phase("discovery", "SKIPPED")
+            phase("analysis", "SKIPPED")
+            successes = []
         full_scope = all(row["selected"] for row in plan["sources"]) and len(successes) == len(plan["batches"])
-        synthesis = self.synthesis(successes, full_scope)
+        has_claims = any(result["claims"] for _, result in successes)
+        if has_claims:
+            phase("synthesis", "RUNNING")
+            synthesis = self.synthesis(successes, full_scope)
+            phase("synthesis", "PARTIAL" if self.deferred["synthesis"] or any(node["state"] != "COMPLETE" for node in self.nodes)
+                  else "SUCCEEDED")
+            phase("verification", "RUNNING")
+        else:
+            synthesis = []
+            phase("synthesis", "SKIPPED")
         self.verify(database, plan["project"], successes, synthesis, outcomes)
+        phase("verification", "PARTIAL" if self.counts["pending_reviews"] else "SUCCEEDED" if has_claims else "SKIPPED")
         for key, entry in outcomes.items():
             if entry[0] == "PLANNED":
                 outcomes[key] = ("DEFERRED", "MODEL_BUDGET_DEFERRED", {}, {})

@@ -1,5 +1,11 @@
 # Ekran Tasarımı Ve Ortak Standartlar
 
+## Aşama 03B ekran davranışı
+
+Bilgi Hazırlığı yapısal ayrıştırma, AI kapsamı, inceleme kapsamı ve embedding için ayrı pay ve payda gösterir. Paket kapsamı yetkiyle hesaplanır. Uygulanmayan ve paydası bilinmeyen adımlar ayrı etiketlenir. Mimari harita mevcut seçimi koruyarak geniş pencerede açılır. Seçilen kenardan Bilgi Keşfi'ne geçildiğinde başlangıç nesnesi, görünür ilişki ve kaynak kanıtı aynı paket bağlamında açılır.
+
+Derleme akışı kalıcı aşama geçişlerini, sonuç görünümü seçilen işin paket dağılımını gösterir. Model kullanımı ayrı sekmededir. Bilgi Keşfi nesne ve ilişki kanıtlarını kendi bağlamlarında açar. Kanıt penceresinde aynı anda bir kod parçası gösterilir. Listelenen ilişki sayıları gösterilen alt kümeyi ifade eder.
+
 ## Aşama 03 ekran sözleşmesi
 
 Ana menü sırası Genel Bakış, Kaynaklar, Derlemeler, Bilgi Keşfi ve Ayarlar. Model Kullanımı ve Bilgi Paketleri Derlemeler içinden açılır. Tek proje seçici üst çubuktadır. Proje oluşturma ve düzenleme aksiyonları sunucunun proje yönetim yetkisi verdiği kullanıcıya gösterilir. Seçim değiştiğinde proje kapsamındaki ekranlar ve derleme bağlantıları yeniden kurulur. Önceki ekran planı tarihsel tasarım kaydıdır.

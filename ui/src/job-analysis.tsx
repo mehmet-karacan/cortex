@@ -1,7 +1,7 @@
 import { Alert, Button } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
-import { DataGrid } from './grid'
+import { DataGrid, RecordFields, audit, formatDateTime, type Row } from './grid'
 import { jobStages, Semantic } from './semantic'
 
 type Counts = Record<string, number>
@@ -15,6 +15,7 @@ type BudgetPlan = { roles: Record<string, { attempts: number; model_alias: strin
   additional_attempts_on_estimate: number; retry_attempts_upper: number; retry_nano_usd_upper: number; rejections: Counts }
 type Plan = { inventory: Counts; unit_states: Counts; reasons: Counts; batch_states: Counts; claims: Counts;
   mode: 'model' | 'structural'; finished: boolean; estimated_deferred_specialist_nano_usd: number | null;
+  specialist_units?: Record<string, { label: string; planned: number; complete: number; batches: number }>;
   budget_plan?: BudgetPlan | null; first_deferred_batch?: string | null; synthesis_states?: Counts;
   semantic_status?: 'STRUCTURAL' | 'COMPLETE' | 'INCOMPLETE'; indexing_status?: 'NOT_CONFIGURED' | 'COMPLETE' | 'SCOPE_BLOCKED' | 'BUDGET_DEFERRED';
   sources: Array<{ key: string; kind: string; status: string; reason: string | null; selected: boolean;
@@ -100,33 +101,103 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
   if (error) return <Alert type="error" title={error} role="alert" />
   if (!result) return null
   return <>
-    {!usageOnly && result.plan && <PlanSummary plan={result.plan} workers={result.active_workers} />}
+    {!usageOnly && result.plan && <PlanSummary plan={result.plan} />}
     {!usageOnly && result.continuation.status !== 'NONE' &&
       <ContinuationSummary state={result.continuation} resume={resume} resuming={resuming} error={resumeError} />}
-    {!usageOnly && result.tasks.length > 0 && <RoleProgress tasks={result.tasks} workers={result.active_workers} />}
+    {!usageOnly && (result.tasks.length > 0 || result.plan?.specialist_units) &&
+      <RoleProgress tasks={result.tasks} plan={result.plan} workers={result.active_workers} />}
     {result.usage?.budget && <details className="overview-panel">
       <summary>Tarihsel Bütçe Kaydı</summary><LedgerSummary budget={result.usage.budget} />
     </details>}
-    {result.usage != null && result.usage.totals.attempts > 0 &&
+    {usageOnly && result.usage != null && result.usage.totals.attempts > 0 &&
       <UsageSummary totals={result.usage.totals} roles={result.usage.roles} showChart={usageOnly} />}
   </>
 }
 
-function RoleProgress({ tasks, workers }: { tasks: Analysis['tasks']; workers: number }) {
-  const totals = new Map<string, { planned: number; complete: number }>()
+type PackageCounts = {
+  data_status: string;
+  sources?: unknown[];
+  kinds?: { kind: string; count: number }[];
+  links?: { verification_status: string; count: number }[];
+}
+
+export function JobOutcome({ row, project, openKnowledge, openUsage }: {
+  row: Row; project: string; openKnowledge: () => void; openUsage: () => void;
+}) {
+  const [output, setOutput] = useState<PackageCounts>()
+  const [error, setError] = useState('')
+  const job = String(row.id)
+  const ready = row.status === 'SUCCEEDED'
+  useEffect(() => {
+    if (!ready) return
+    const controller = new AbortController()
+    api<PackageCounts>(queryPath('/catalog/overview', { project_id: project, job_id: job }), { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setOutput(value) })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) })
+    return () => controller.abort()
+  }, [project, job, ready])
+  const kinds = output?.kinds
+  const links = output?.links
+  const objects = kinds?.filter(item => item.kind !== 'business_rule').reduce((sum, item) => sum + item.count, 0)
+  const rules = kinds?.filter(item => item.kind === 'business_rule').reduce((sum, item) => sum + item.count, 0)
+  const verified = links?.filter(item => item.verification_status === 'VERIFIED').reduce((sum, item) => sum + item.count, 0)
+  const candidate = links?.filter(item => item.verification_status === 'CANDIDATE').reduce((sum, item) => sum + item.count, 0)
+  const allLinks = links?.reduce((sum, item) => sum + item.count, 0)
+  const items = [
+    { label: 'Teknik Nesne', value: objects, field: 'catalog' },
+    { label: 'İş Kuralı', value: rules, field: 'business_rule' },
+    { label: 'Doğrulanmış İlişki', value: verified, field: 'relation' },
+    { label: 'Aday İlişki', value: candidate, field: 'relation' },
+  ]
+  return <section className="job-outcome" aria-label="Derleme Sonucu">
+    <div className="graph-heading">
+      <h2>Derleme Sonucu</h2><Semantic field={String(row.status)} status />
+    </div>
+    <dl className="catalog-summary">
+      <div><dt>Tarih ve Saat</dt><dd>{typeof row.created_at === 'string' ? formatDateTime(row.created_at) : 'Bilinmiyor'}</dd></div>
+      <div><dt>Kaynak Kapsamı</dt><dd>{row.source_scope === 'partial' ? 'Kısmi Tarama' : row.source_scope === 'full' ? 'Tam Proje' : 'Bilinmiyor'}</dd></div>
+      <div><dt>Süre</dt><dd>{typeof row.duration_ms === 'number' ? amount(row.duration_ms / 1000) + ' sn' : 'Bilinmiyor'}</dd></div>
+      <div><dt>Kaynak</dt><dd>{amount(output?.sources?.length ?? (Array.isArray(row.source_names) ? row.source_names.length : null))}</dd></div>
+      {!ready && <><div data-field="completed_units"><dt>Tamamlanan İş Birimi</dt><dd>{amount(row.completed_units as number | null)}</dd></div>
+        <div data-field="total_units"><dt>Planlanan İş Birimi</dt><dd>{amount(row.total_units as number | null)}</dd></div></>}
+    </dl>
+    {ready && <section aria-label="Seçili Paketin Dağılımı">
+      <h3>Paket Dağılımı</h3>
+      {error ? <Alert type="error" title={error} role="alert" /> : !output ? <p role="status">Paket sonuçları yükleniyor.</p> :
+        output.data_status === 'empty' ? <p>Bu derlemeye ait incelenebilir paket bulunamadı.</p> :
+        <ul className="coverage-bars">{items.map(item => <li key={item.label}>
+          <div><Semantic field={item.field} label={item.label} /><b>{amount(item.value)}</b></div>
+          {item.value != null && <progress aria-label={item.label} value={item.value}
+            max={Math.max(1, item.field === 'relation' ? allLinks ?? 0 : (objects ?? 0) + (rules ?? 0))} />}
+        </li>)}</ul>}
+    </section>}
+    <div className="overview-actions">
+      {output && output.data_status !== 'empty' && <Button onClick={openKnowledge}>Üretilen Bilgileri İncele</Button>}
+      {row.can_view_diagnostics !== false && <Button onClick={openUsage}>Model Kullanımı</Button>}
+    </div>
+    <details className="job-diagnostics"><summary>Kayıt Bilgileri</summary><RecordFields record={row} keys={audit} /></details>
+  </section>
+}
+
+function RoleProgress({ tasks, workers, plan }: { tasks: Analysis['tasks']; workers: number; plan: Plan | null }) {
+  const completed = new Map<string, number>()
   for (const task of tasks) {
-    const row = totals.get(task.task_role) ?? { planned: 0, complete: 0 }
-    row.planned += task.total
-    if (task.status === 'SUCCEEDED') row.complete += task.total
-    totals.set(task.task_role, row)
+    if (!completed.has(task.task_role)) completed.set(task.task_role, 0)
+    if (task.status === 'SUCCEEDED') completed.set(task.task_role, (completed.get(task.task_role) ?? 0) + task.total)
   }
   return <section className="overview-panel" aria-label="Rol Bazında İlerleme">
     <div className="overview-heading"><h2>Rol Bazında İlerleme</h2>
       <span>{amount(workers)} etkin uzman</span></div>
-    <ul className="coverage-bars">{[...totals].map(([role, counts]) => <li key={role}>
-      <div><Semantic field={role} label={roleLabel(role)} /><b>{amount(counts.complete)} / {amount(counts.planned)}</b></div>
-      <progress max={counts.planned} value={counts.complete} aria-label={roleLabel(role) + ' tamamlanan görevler'} />
-    </li>)}</ul>
+    <ul className="coverage-bars">
+      {Object.entries(plan?.specialist_units ?? {}).map(([key, row]) => <li key={key}>
+        <div><Semantic field="analysis" label={row.label} />
+          <b>{amount(row.complete)} / {amount(row.planned)} birim</b></div>
+        {row.planned > 0 && <progress max={row.planned} value={row.complete} aria-label={row.label + ' tamamlanan birimler'} />}
+      </li>)}
+      {[...completed].map(([role, count]) => role !== 'analysis' || !plan?.specialist_units ? <li key={role}>
+        <div><Semantic field={role} label={roleLabel(role)} /><span>{amount(count)} başarılı görev · Toplam bilinmiyor</span></div>
+      </li> : null)}
+    </ul>
     {tasks.some(row => row.reason) && <details className="job-diagnostics"><summary>Görev Teşhisi</summary>
       <ul className="job-events">{tasks.filter(row => row.reason).map(row => <li key={[row.task_role, row.status, row.reason].join(':')}>
         {roleLabel(row.task_role)} · <Semantic field={row.status} status /> · {number.format(row.total)}
@@ -136,15 +207,15 @@ function RoleProgress({ tasks, workers }: { tasks: Analysis['tasks']; workers: n
   </section>
 }
 
-function PlanSummary({ plan, workers }: { plan: Plan; workers: number }) {
+function PlanSummary({ plan }: { plan: Plan }) {
   const { inventory, unit_states: states, claims } = plan
   const metrics = [
     ['source_name', 'Seçili Kaynak', inventory.selected_sources], ['kind', 'Envanter Nesnesi', inventory.objects],
     ['total_units', 'Analiz Birimi', inventory.units], ['jobs', 'İş Paketi', inventory.batches],
     ['completed_units', 'Tamamlanan Birim', states.COMPLETE ?? 0], ['status', 'Engelli Birim', states.BLOCKED ?? 0],
     ['status', 'Açık Birim', states.OPEN ?? 0], ['status', 'Ertelenen Birim', states.DEFERRED ?? 0],
-    ['batches', 'Yapısal İlişki', inventory.deterministic_relations], ['model_alias', 'Etkin Uzman', workers],
-    ['verification_status', 'Desteklenen İddia', claims.supported],
+    ['batches', 'Yapısal İlişki', inventory.deterministic_relations],
+    ['verification_status', 'İncelenen İddia', claims.validated_reviews], ['verification_status', 'Desteklenen İddia', claims.supported],
   ] as const
   return <section className="overview-panel" aria-label="Analiz Planı">
     <h2>Analiz Planı</h2>
@@ -172,7 +243,9 @@ function PlanSummary({ plan, workers }: { plan: Plan; workers: number }) {
     </section>}
     {(states.OPEN > 0 || states.BLOCKED > 0 || states.DEFERRED > 0 || (plan.synthesis_states?.OPEN ?? 0) > 0) && plan.finished &&
       <Alert type="warning" title="Analiz kapsamı kısmi" showIcon />}
-    {plan.budget_plan && <BudgetSummary plan={plan.budget_plan} />}
+    {plan.budget_plan && <details className="job-diagnostics"><summary>Tarihsel Bütçe Planı</summary>
+      <BudgetSummary plan={plan.budget_plan} />
+    </details>}
     {Object.keys(plan.reasons).length > 0 && <details className="job-diagnostics">
       <summary>Analiz Teşhisi</summary>
       <ul className="job-events">{Object.entries(plan.reasons).map(([reason, count]) => <li key={reason}>

@@ -57,6 +57,7 @@ class BuildPolicy:
     gateway: str | None = None
     instruction_versions: dict | None = None
     specialists: dict | None = None
+    specialist_profiles: list | None = None
 
     @property
     def assignments(self):
@@ -104,7 +105,7 @@ class BuildPolicy:
             raise ModelFault("MODEL_ASSIGNMENT_UNAVAILABLE")
         return cls(budget, revision, encoding, discovery, specialist, synthesis, verification, int(workers),
                    embedding, profiles, settings.get("efforts"), settings.get("gateway"), settings.get("instruction_versions"),
-                   settings.get("specialists"))
+                   settings.get("specialists"), settings.get("specialist_profiles"))
 
     @classmethod
     def environment(cls):
@@ -126,6 +127,8 @@ class BuildPolicy:
                             efforts=self.efforts, gateway=self.gateway)
         if self.specialists:
             settings["specialists"] = self.specialists
+        if self.specialist_profiles is not None:
+            settings["specialist_profiles"] = self.specialist_profiles
         if self.instruction_versions:
             settings["instruction_versions"] = self.instruction_versions
         return settings
@@ -163,6 +166,7 @@ class ModelTask:
     prompt_version: str
     input_identity: object = None
     limits: RequestLimits | None = None
+    specialist_key: str | None = None
 
 
 class BuildModels:
@@ -262,6 +266,8 @@ class BuildModels:
     @staticmethod
     def _task_details(spec):
         details = dict(model_alias=spec.alias, model_role=spec.role, prompt_version=spec.prompt_version)
+        if spec.specialist_key:
+            details["specialist_key"] = spec.specialist_key
         if spec.limits:
             details.update(request_input_limit=spec.limits.input_tokens, request_output_limit=spec.limits.output_tokens)
         return details

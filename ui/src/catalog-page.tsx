@@ -2,7 +2,7 @@ import { Alert, Button, Empty, Input, Select, Space, Spin } from 'antd'
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
-import { objectLabel } from './graph'
+import { objectField, objectLabel } from './graph'
 import type { Row } from './grid'
 import { KnowledgeGraph, SourceEvidence, type KnowledgeNode, type KnowledgeRelation } from './knowledge-graph'
 import { Semantic } from './semantic'
@@ -18,8 +18,8 @@ const categories = [
   { key: 'document', label: 'Belge', pattern: /^(document|report|jrxml)/ },
 ]
 
-export function CatalogPage({ project, jobId, initialComponent, initialKind, initialEntity, fullContext }: {
-  project: string; jobId: string; initialComponent: string; initialKind: string; initialEntity: string; fullContext: () => void
+export function CatalogPage({ project, jobId, initialComponent, initialKind, initialEntity, initialRelation, fullContext }: {
+  project: string; jobId: string; initialComponent: string; initialKind: string; initialEntity: string; initialRelation: string; fullContext: () => void
 }) {
   const [inventory, setInventory] = useState<Inventory>()
   const [filterError, setFilterError] = useState('')
@@ -73,7 +73,7 @@ export function CatalogPage({ project, jobId, initialComponent, initialKind, ini
         <div className="overview-heading"><h2>Sonuçlar</h2><span role="status">{items.length.toLocaleString('tr-TR')} gösterilen sonuç</span></div>
         <ul>{items.map(row => <li key={String(row.entity_id)}>
           <button type="button" aria-pressed={row === selected} onClick={() => setSelection(String(row.entity_id))}>
-            <Semantic field={String(row.kind)} label={String(row.qualified_name ?? row.display_name)} />
+            <Semantic field={objectField(String(row.kind))} label={String(row.qualified_name ?? row.display_name)} />
             <small>{objectLabel(String(row.kind))} · {String(row.component_id ?? 'Bilinmiyor')}</small>
           </button>
         </li>)}</ul>
@@ -83,12 +83,13 @@ export function CatalogPage({ project, jobId, initialComponent, initialKind, ini
           <Empty description="Görünür sonuç bulunamadı." />}
         {group && !inventory && !filterError && <Spin aria-label="Nesne türleri yükleniyor" />}
       </section>
-      {selected && <ObjectDetail key={String(selected.entity_id)} row={selected} project={project} jobId={jobId} />}
+      {selected && <ObjectDetail key={String(selected.entity_id)} row={selected} project={project} jobId={jobId}
+        initialRelation={selected === linked ? initialRelation : ''} />}
     </div>
   </>
 }
 
-function ObjectDetail({ row, project, jobId }: { row: Row; project: string; jobId: string }) {
+function ObjectDetail({ row, project, jobId, initialRelation }: { row: Row; project: string; jobId: string; initialRelation: string }) {
   const [relations, setRelations] = useState<Relations>()
   const [error, setError] = useState('')
   const [direction, setDirection] = useState('both')
@@ -100,13 +101,13 @@ function ObjectDetail({ row, project, jobId }: { row: Row; project: string; jobI
     setRelations(undefined)
     setError('')
     api<Relations>(queryPath('/catalog/relations', { project_id: project, entity_id: entity, direction, depth,
-      ...(jobId ? { job_id: jobId } : {}) }), { signal: controller.signal })
+      ...(jobId ? { job_id: jobId } : {}), ...(initialRelation ? { relation_id: initialRelation } : {}) }), { signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) setRelations(value) })
       .catch(reason => { if (!controller.signal.aborted) setError((reason as Error).message) })
     return () => controller.abort()
-  }, [project, jobId, entity, direction, depth])
+  }, [project, jobId, entity, direction, depth, initialRelation])
   return <article className="overview-panel catalog-detail" aria-label="Seçili Nesne">
-    <header><h2><Semantic field={String(row.kind)} label={String(row.qualified_name)} /></h2>
+    <header><h2><Semantic field={objectField(String(row.kind))} label={String(row.qualified_name)} /></h2>
       <Space wrap><span>{objectLabel(String(row.kind))}</span><span>{String(row.component_id ?? 'Bilinmiyor')}</span>
         <Semantic field={String(row.verification_status)} status /></Space></header>
     <dl className="catalog-summary">
@@ -128,7 +129,7 @@ function ObjectDetail({ row, project, jobId }: { row: Row; project: string; jobI
       </div>
       {error ? <Alert type="error" title={error} /> : <KnowledgeGraph project={project} jobId={jobId || undefined}
         focus={{ id: entity, label: String(row.qualified_name), kind: String(row.kind) }}
-        relations={relations?.items} nodes={relations?.nodes} partial={relations?.partial} />}
+        relations={relations?.items} nodes={relations?.nodes} partial={relations?.partial} initialRelation={initialRelation} />}
     </section>
     {proofIds.length > 0 ? <SourceEvidence project={project} jobId={jobId} proofIds={proofIds}
       title="Kaynak Kanıtları" /> : <p className="muted">Görüntülenebilir nesne kanıtı yok.</p>}

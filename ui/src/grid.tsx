@@ -79,7 +79,6 @@ export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [keys, onOpen, rowAction])
   return <section className="grid-panel" aria-label={label}>
-    <div className="grid-bar"><strong>Kayıtlar</strong></div>
     <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
       rowSelection={onSelectionChange ? { selectedRowKeys: selectedKeys, onChange: onSelectionChange, preserveSelectedRowKeys: true,
         getCheckboxProps: row => ({ 'aria-label': String(row.source_name ?? row.display_name ?? 'Kaydı Seç') }),
@@ -88,10 +87,9 @@ export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, 
       locale={{ emptyText: <Empty description={emptyText ?? 'Kayıt bulunamadı'} /> }}
     />
     <Modal title="Kayıt Ayrıntısı" open={detail !== null} footer={null} onCancel={close} destroyOnHidden width={detailWidth}
-      styles={detailWidth ? { wrapper: { paddingBlock: 'min(4vh, 40px)' }, body: { maxHeight: '76dvh', overflowY: 'auto' } } : undefined}
-      style={detailWidth ? { top: 0 } : undefined}>
+      centered={Boolean(detailWidth)} styles={detailWidth ? { body: { maxHeight: '72dvh', overflowY: 'auto' } } : undefined}>
       {detail && <>
-        <RecordFields record={detail} keys={detailKeys} />
+        {detailKeys.length > 0 && <RecordFields record={detail} keys={detailKeys} />}
         {detailContent?.(detail)}
         {actions?.(detail, close)}
       </>}

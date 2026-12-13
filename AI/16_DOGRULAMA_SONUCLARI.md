@@ -1,5 +1,29 @@
 # Doğrulama Sonuçları
 
+## Aşama 03B · Uzman, derleme ve katalog kabulü
+
+13.12.2026 tarihinde 1e3a533 başlangıcından Cortex origin/main hedefiyle çalışıldı. İlk görsel ve katalog düzeltmesi 9bacbc0 revizyonunda yayınlandı. Geliştirme ayrı çalışma ağacında yürütüldü. Bu koşumda gerçek LiteLLM çağrısı sıfırdır.
+
+| Kapı | Sonuç | Gözlenen davranış ve sınır |
+|---|---|---|
+| B01 | PASS | tests.test_model_catalog fixture'ında eski model ataması iki kez açılan veritabanında korundu. İki Oracle alt uzmanı yönetim arayüzünden kaydedildi. Worker model, efor ve talimatı işin sabit sürümünden aldı. Çakışma, bilinmeyen teknoloji, yetkisiz yazma, güncel olmayan düzenleme ve eksik model reddedildi. Devre dışı bırakma yeni işi genel uzmana yönlendirdi. Eski iş aynı model/talimatla tamamlandı. Yeni ve eski uzman görev parmak izleri ayrıldı. Arayüzde bir sentetik talimat çağrısı yapıldı. |
+| B02 | PASS | Edge normal UI → API → worker → SSE → paket yolunda aşama kanıtı ve ayrı analiz ölçümleri. Yapısal işte AI aşamaları atlandı ve model çağrısı sıfırdı. Kontrollü model işinde kısmi analiz, açık birimler ve başarılı paket birlikte görüldü. Rate-limit ile duran embedding, iptal, resume, eski lease ve Last-Event-ID gerilemeleri geçti. Tarihsel dağılım daha yeni derlemeden sonra da seçilen eski pakete bağlı kaldı. |
+| B03 | PASS | Gerçek yerel GPU/SKY paketleri yetkili katalogla karşılaştırıldı. Edge'de gerçek yerel kaynaklardan yapısal paket alınarak mimari ve nesne ilişkisi açıldı. Sabit UI senaryosunda 2×2 hazırlık, harita genişletme, seçili kenara derin bağlantı, tek kod parçalı kanıt penceresi, Escape ile kapatma ve odak dönüşü geçti. Yetkisi dar kullanıcının kaynak/nesne/ilişki özetleri boş döndü. |
+| B04 | BLOCKED | İki proje ve iki ayrı profil ile geçici kalıcı store açılışında profil, varsayılan dal ve 15 dakikalık takvim korundu. Bir kaynak hatası diğer projeyi durdurmadı. Yeni iş ve model çağrısı sıfırdı. Normal kurulum yükleyicisi ORIGIN_REQUIRED döndürdü. Bu nedenle mevcut beş kurum deposu için canlı kalıcı depo, dal ve commit akışı çalıştırılamadı. Aşama 03'ün ayrı süreçteki canlı 5/5 sonucu tarihsel kanıttır. |
+| B05 | Yerel PASS · Kurumsal referans doğrulaması açık | Yönetim 166 test çalıştırdı, 161 test geçti ve yönetim ortamından ayrılan beş runtime testi atlandı. Ayrı runtime 12/12, iki pip check, TypeScript/Vite ve ayrı süreçte beş MCP aracı geçti. Edge'de yönetim regresyonu 12/12, sabit iki senaryo üç bağımsız koşumda 2/2 ve kontrollü uzman/analiz senaryoları üç bağımsız koşumda 2/2 geçti. 1440 ve 1920 masaüstü ile 320 piksel açık/koyu kanıtları incelendi. Kurulu ortak dosyalar ve Cortex'teki AKIŞ semantik sözleşmesi uygulandı. Yerel ortak kopyanın Git revizyonu ile doğrudan AKIŞ kaynak dosyaları doğrulanamadı. |
+
+| Yerel mevcut aday | Kaynak | Görünür nesne | Görünür ilişki | İş kuralı | Yapısal ayrıştırma |
+|---|---:|---:|---:|---:|---:|
+| GPU | 6 | 46.604 | 48.991 | 0 | 2.560 / 4.530 dosya |
+| SKY | 3 | 42.770 | 39.958 | 0 | 3.500 / 5.287 dosya |
+
+Ölçülen adaylarda AI ve inceleme planına ait iş kaydı bağlı değildi. Embedding bu paketlerde uygulanmış görünmedi. GPU ODI 11g için 35 join, 391 ifade/kolon dönüşümü ve 666 fiziksel ilişki açığı önceki kabuldeki kapsamını korudu. SKY ODI export'u bulunmuyor. 02C kabulü PAUSED_BY_USER durumundadır.
+
+- Yönetim ve runtime için python -m unittest discover -s tests -p test_*.py -q ve ayrı runtime ortamında python -m unittest tests.test_t01 tests.test_t10 -q kullanıldı. CORTEX_PILOT_RUNTIME_PYTHON ile tests.test_t16 ayrı HTTP MCP sürecini açtı. Yerel exact benchmark sentetik 24/24 eşleşme ve 24/24 kanıt kimliği kontrolü verdi.
+- B01 için tests.test_model_catalog ve Edge analysis.spec.ts kullanıldı. B02 için tests.test_analysis_integration, tests.test_t13, Edge management.spec.ts ve analysis.spec.ts kullanıldı. B03 için Edge real-data.spec.ts içindeki gerçek GPU/SKY paket toplamları senaryosu ve management.spec.ts kullanıldı. B04 için tests.test_sources_ui içindeki proje profili, restart ve dal akışı ile uygulamanın Bitbucket bağlantı kontrolü kullanıldı.
+- 03B regresyonu proje, kaynak, model ve paket yetkilerini, kayıt sürümü ve origin doğrulamasını, kanıt kontrolünü, TLS ve izinli origin kurallarının mevcut testlerini ve iş lease sınırını kapsadı. Kuruma bağlı güvenlik matrisi ve gerçek PROD koşumu bu aşamada yeniden çalıştırılmadı.
+- Edge ekran kanıtları yerel çalışma ağacında ui/test-results/03b-verified-*, ui/test-results/03b-verified-model-* ve ui/test-results/03b-real dizinlerinde tutuldu. Bilinen Vite ana paket boyutu uyarısı ile Python test istemcisi deprecation uyarısı sürdü.
+
 ## Aşama 03 · Üst proje seçici
 
 b3e1cc9 tabanındaki ilk değişiklik için `cd ui; npm run build` geçti. `npx playwright test management.spec.ts --grep 'sol menü|yetkili proje|proje okuyucusu|taşmaz|Ana İçeriğe' --workers=1` ile Edge'de altı sentetik kontrol geçti. Seçimden sonra eski proje kayıtları görünmedi. Proje okuyucusu yönetim aksiyonlarını görmedi ve oluşturma/düzenleme istekleri 403 döndü. 320, 390, 768, 1440 ve 1920 px genişliklerde sayfa taşması görülmedi. Bu koşumda kurum modelleri kullanılmadı. UI01 ekran görüntüsü ve bütüncül görsel kabul, UI02–UI06 kontrolleri açık.

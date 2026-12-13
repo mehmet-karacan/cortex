@@ -79,6 +79,16 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.screenshot({ path: info.outputPath('genel-bakis-320-koyu.png'), fullPage: true, animations: 'disabled' })
   await page.setViewportSize({ width: 1280, height: 900 })
+  const edge = page.getByRole('region', { name: 'Mimari Harita' }).locator('.graph-edge-control').first()
+  await edge.press('Enter')
+  await page.getByRole('button', { name: 'Kanıtı İncele' }).click()
+  const relation = page.getByRole('region', { name: 'Seçili İlişki' })
+  await expect(relation).toContainText('İçerir')
+  await expect(page.getByRole('textbox', { name: 'Arama Metni' })).toHaveValue('GPU.DEMO')
+  await relation.getByRole('button', { name: 'İlişki Kaynak Kanıtları' }).click()
+  await expect(page.getByRole('dialog', { name: 'İlişki Kaynak Kanıtları' }).locator('pre')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Genel Bakış' }).click()
   await page.getByRole('button', { name: 'Bilgi Keşfinde Aç' }).click()
   await expect(page).toHaveURL(/#catalog\?component=db$/)
   const matches = page.getByRole('region', { name: 'Arama Sonuçları' })
@@ -300,13 +310,23 @@ test('beş kaynak ekleme ile tekli, seçili ve tam tarama gerçek worker ve kata
       await expect(page.getByText('Yalnız bu tarama işinin kapsadığı kaynaklar gösteriliyor.')).toBeVisible()
     }
     await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
+    return result.id as string
   }
-  await runScan(() => page.getByRole('row').filter({ hasText: 'Tarama Kaynağı 1' }).getByRole('button', { name: 'Tara', exact: true }).click(), 1, true)
+  const firstJob = await runScan(() => page.getByRole('row').filter({ hasText: 'Tarama Kaynağı 1' }).getByRole('button', { name: 'Tara', exact: true }).click(), 1, true)
   await page.getByRole('checkbox', { name: 'Tarama Kaynağı 2', exact: true }).check()
   await page.getByRole('checkbox', { name: 'Tarama Kaynağı 3', exact: true }).check()
   await runScan(() => page.getByRole('button', { name: 'Seçilenleri Tara (2)', exact: true }).click(), 2, true)
   const total = (await (await page.request.get('/api/v1/sources?project_id=' + project.id)).json()).items.length
   await runScan(() => page.getByRole('button', { name: 'Tümünü Tara', exact: true }).click(), total, false)
+  await page.goto('/#jobs?job=' + firstJob)
+  const old = await (await page.request.get(path + '&job_id=' + firstJob)).json()
+  const latest = await (await page.request.get(path)).json()
+  expect(old.sources).toHaveLength(1)
+  expect(latest.sources).toHaveLength(total)
+  const distribution = page.getByRole('region', { name: 'Seçili Paketin Dağılımı' })
+  const technical = old.kinds.filter((kind: { kind: string }) => kind.kind !== 'business_rule')
+    .reduce((sum: number, kind: { count: number }) => sum + kind.count, 0)
+  await expect(distribution.getByRole('progressbar', { name: 'Teknik Nesne' })).toHaveAttribute('value', String(technical))
 })
 
 test('bağlantı formları maskeli yazar ve yeni oturumda güvenli ayarları okur', async ({ page }, info) => {

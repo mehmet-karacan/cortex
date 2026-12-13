@@ -5,6 +5,7 @@ import re
 import time
 from decimal import Decimal, InvalidOperation
 
+from apps.management import specialist_profiles
 from apps.management.models import (
     DEEPSEEK, EMBEDDING, QWEN, ModelFault, completion_content, embedding_dimensions, from_environment, model_registry,
 )
@@ -16,7 +17,6 @@ from packages.contracts import parse_json
 ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,125}")
 ROLES = {"discovery": DEEPSEEK, "specialist": QWEN, "synthesis": DEEPSEEK,
          "verification": QWEN, "embedding": EMBEDDING}
-SPECIALISTS = ("oracle", "application", "odi", "document")
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 
 
@@ -178,12 +178,13 @@ def configuration(db):
     stored = {record["role"]: record for record in db.execute("SELECT role,alias,effort FROM managed_model_role")}
     roles = {role: {"alias": stored[role]["alias"], "effort": stored[role]["effort"]} if role in stored
              else {"alias": alias, "effort": None} for role, alias in ROLES.items()}
-    for technology in SPECIALISTS:
-        key = "specialist:" + technology
-        choice = stored.get(key)
-        roles[key] = {"alias": choice["alias"], "effort": choice["effort"]} if choice else roles["specialist"].copy()
+    specialists = specialist_profiles.profiles(db)
+    for profile in specialists:
+        roles["specialist:" + profile["key"]] = ({"alias": profile["alias"], "effort": profile["effort"]}
+            if profile["alias"] is not None else roles["specialist"].copy())
     return {"models": parse_json(row["models"]) if row else [], "checked_at": row["checked_at"] if row else None,
-            "metadata_status": row["metadata_status"] if row else None, "roles": roles}
+            "metadata_status": row["metadata_status"] if row else None, "roles": roles,
+            "specialist_profiles": specialists, "specialist_selectors": specialist_profiles.options()}
 
 
 def _profile(models, role, alias, effort):
@@ -198,12 +199,22 @@ def _profile(models, role, alias, effort):
 
 
 def assign(path, role, alias, effort, actor):
-    if (role not in ROLES and role not in {"specialist:" + item for item in SPECIALISTS}
-        or not isinstance(alias, str) or not ALIAS.fullmatch(alias)):
+    if not isinstance(alias, str) or not ALIAS.fullmatch(alias):
         raise ModelFault("MODEL_ASSIGNMENT_INVALID")
     with transaction(path) as db:
         config = configuration(db)
         _profile(config["models"], role, alias, effort)
+        if role.startswith("specialist:"):
+            key = role.split(":", 1)[1]
+            profile = next((p for p in config["specialist_profiles"] if p["key"] == key), None)
+            if profile is None:
+                raise ModelFault("MODEL_ASSIGNMENT_INVALID")
+            specialist_profiles.save(db, key, profile | {"alias": alias, "effort": effort,
+                                     "expected_revision": profile["revision"]}, actor,
+                                     lambda value, level: _profile(config["models"], role, value, level))
+            return
+        if role not in ROLES:
+            raise ModelFault("MODEL_ASSIGNMENT_INVALID")
         other = {"synthesis": "verification", "verification": "synthesis"}.get(role)
         if other and config["roles"][other]["alias"] == alias:
             raise ModelFault("BUILD_MODEL_ROLES_INVALID")
@@ -222,13 +233,23 @@ def job_configuration(db):
         return None
     config = configuration(db)
     model_profiles = {}
-    roles = config["roles"]
+    active = [p for p in config["specialist_profiles"] if p["enabled"]]
+    roles = {role: config["roles"][role] for role in ROLES}
+    roles.update({"specialist:" + p["key"]: config["roles"]["specialist:" + p["key"]] for p in active})
     for role, choice in roles.items():
         alias = choice["alias"]
         model_profiles[alias] = {key: value for key, value in _profile(config["models"], role, alias, choice["effort"]).items()
                                  if key in {"alias", "operation", "input_limit", "output_limit", "dimensions",
                                             "prices", "efforts", "revision"}}
-    return {"revision": identity(catalog["gateway"], roles, model_profiles), "gateway": catalog["gateway"],
+    snapshots = [p | roles["specialist:" + p["key"]] for p in active]
+    return {"revision": identity(catalog["gateway"], roles, model_profiles, snapshots), "gateway": catalog["gateway"],
             "model_profiles": model_profiles, "efforts": {role: choice["effort"] for role, choice in roles.items()},
-            "specialists": {technology: roles["specialist:" + technology]["alias"] for technology in SPECIALISTS},
+            "specialist_profiles": snapshots,
             **{role: roles[role]["alias"] for role in ROLES}}
+
+
+def save_specialist(path, key, body, actor):
+    with transaction(path) as db:
+        config = configuration(db)
+        return specialist_profiles.save(db, key, body, actor,
+            lambda alias, effort: _profile(config["models"], "specialist", alias, effort))

@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from threading import Event, Thread
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +15,7 @@ from apps.management.api import Principal, create_app
 from apps.management.deployment import Deployment
 from apps.management.pipeline import worker_build
 from apps.management.source_checks import poll_sources
-from apps.management.models import LiteLLM
+from apps.management.models import DEEPSEEK, EMBEDDING, QWEN, LiteLLM
 from apps.management.queue import Queue
 from apps.management.registry import new_project, transaction
 from apps.management.worker import run_once
@@ -66,6 +66,14 @@ def upload_source(client, gpu, ddl=b"CREATE TABLE GPU.DEMO (ID NUMBER);", *, fil
     }, headers=headers)
     assert created.status_code == 201, created.text
     return created.json()
+
+
+def closing_context(enabled, gateway):
+    stack = ExitStack()
+    if enabled:
+        for name in ("pipeline", "model_catalog", "instructions"):
+            stack.enter_context(patch(f"apps.management.{name}.from_environment", gateway))
+    return stack
 
 
 def analysis_fixture_reply(request, on_call=None, mutate=None):
@@ -148,11 +156,20 @@ class ManagementTests(unittest.TestCase):
         self.assertIn("event: completed", event.text)
         self.assertNotIn("event: queued", event.text)
         rows = queue.replay(job, {"gpu"})
-        self.assertEqual([entry["message_code"] for entry in rows if entry["event_type"] == "progress"], [
+        self.assertEqual([entry["message_code"] for entry in rows if entry["event_type"] == "progress" and entry["message_code"] != "BUILD_PHASE"], [
             "SOURCE_STARTED", "SOURCE_READY", "SNAPSHOT_READY", "PARSE_STARTED", "RESOLUTION_STARTED", "INDEX_STARTED",
             "VALIDATION_STARTED", "PACKAGE_READY",
         ])
-        self.assertEqual(rows[3]["file_count"], 1)
+        self.assertEqual([(row["phase"], row["phase_status"]) for row in rows if row["message_code"] == "BUILD_PHASE"], [
+            ("snapshot", "RUNNING"), ("snapshot", "SUCCEEDED"), ("parse", "RUNNING"), ("parse", "SUCCEEDED"),
+            ("discovery", "SKIPPED"), ("analysis", "SKIPPED"), ("synthesis", "SKIPPED"), ("verification", "SKIPPED"),
+            ("vectorize", "SKIPPED"), ("package", "RUNNING"), ("package", "SUCCEEDED"),
+        ])
+        pipeline = self.client.get("/api/v1/jobs/" + job, headers=self.headers).json()["pipeline"]
+        self.assertEqual([(row["phase"], row["status"]) for row in pipeline],
+                         [(phase, "SUCCEEDED" if phase in {"parse", "snapshot", "package"} else "SKIPPED")
+                          for phase in ("snapshot", "parse", "discovery", "analysis", "synthesis", "verification", "vectorize", "package")])
+        self.assertEqual(next(row["file_count"] for row in rows if row["message_code"] == "SOURCE_READY"), 1)
         self.assertNotIn("ddl.sql", event.text)
         self.assertEqual(self.client.get(f"/api/v1/jobs/{job}/model-calls", headers=self.headers).json()["items"], [])
         for suffix in ("", "/model-calls"):
@@ -468,7 +485,6 @@ def seed_real_browser(client, projects, project_root, odi_path, queue, workspace
 
 
 if __name__ == "__main__":
-    from contextlib import nullcontext
     import uvicorn
     with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as source_root:
         root = Path(directory)
@@ -491,6 +507,7 @@ if __name__ == "__main__":
         application, gpu, sky = fixture(db, root, assets=Path("ui/dist"))
         queue, stop = Queue(db), Event()
         analysis_fixture = os.getenv("CORTEX_UI_ANALYSIS_FIXTURE") == "1"
+        specialist_fixture = os.getenv("CORTEX_UI_SPECIALIST_FIXTURE") == "1"
         with TestClient(application) as local:
             if project_root := os.getenv("CORTEX_UI_REAL_PROJECTS"):
                 odi_path = os.getenv("CORTEX_UI_REAL_ODI")
@@ -505,6 +522,8 @@ if __name__ == "__main__":
                 upload_source(local, gpu)
                 if analysis_fixture:
                     upload_source(local, gpu, b"CREATE TABLE GPU.OPEN_ITEM (ID NUMBER);", filename="open.sql")
+                if specialist_fixture:
+                    upload_source(local, gpu, b"CREATE VIEW GPU.DEMO_VIEW AS SELECT 1 AS ID FROM DUAL;", filename="view.sql")
 
         @application.get("/__browser_test__/folder")
         def browser_test_folder(request: Request):
@@ -519,6 +538,19 @@ if __name__ == "__main__":
 
         def gateway(*_args):
             def respond(request):
+                aliases = (DEEPSEEK, QWEN, EMBEDDING)
+                if request.url.path.endswith("/models"):
+                    return httpx.Response(200, json={"data": [{"id": alias} for alias in aliases]})
+                if request.url.path.endswith("/model/info"):
+                    return httpx.Response(200, json={"data": [{"model_name": alias, "model_info": {
+                        "mode": "embedding" if alias == EMBEDDING else "chat",
+                        "max_input_tokens": 262144, "max_output_tokens": 8192, "output_vector_size": 1024,
+                        "supported_openai_params": ["reasoning_effort"], "supported_reasoning_efforts": ["medium"],
+                    }} for alias in aliases]})
+                body = parse_json(request.content)
+                if "Sentetik Cortex kontrolüdür." in body.get("messages", [{}])[0].get("content", ""):
+                    data = {"evidence": ["sentetik-kanıt"], "status": "SUPPORTED"}
+                    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(data)}}]})
                 def mutate(role, inputs, result):
                     if role == "analysis" and any(row["path"].endswith("open.sql")
                                                   for row in inputs["batch"]["evidence"].values()):
@@ -533,7 +565,7 @@ if __name__ == "__main__":
         if analysis_fixture:
             os.environ.update(CORTEX_BUILD_MODEL_MAX_NANO_USD="100000000", CORTEX_BUILD_MODEL_MAX_ATTEMPTS="16",
                               CORTEX_BUILD_MODEL_REVISION="browser-fixture")
-        with patch("apps.management.pipeline.from_environment", gateway) if analysis_fixture else nullcontext():
+        with closing_context(analysis_fixture or specialist_fixture, gateway):
             thread = Thread(target=worker, daemon=True)
             thread.start()
             try:

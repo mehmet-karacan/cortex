@@ -1,7 +1,8 @@
-import { Alert, App, Button, Form, Input, Modal, Select, Spin, Tabs } from 'antd'
+import { Alert, App, Button, Form, Input, Modal, Select, Switch, Spin, Tabs } from 'antd'
 import { RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import { objectLabel } from './graph'
 import { formatDateTime, DataGrid } from './grid'
 import { InstructionsSettings, instructionRoles } from './instructions-settings'
 import { Semantic } from './semantic'
@@ -22,11 +23,8 @@ const roles = [
   { name: 'discovery', label: 'Keşif' }, { name: 'specialist', label: 'Uzman Analizi' },
   { name: 'synthesis', label: 'Sentez' }, { name: 'verification', label: 'Bağımsız Doğrulama' },
   { name: 'embedding', label: 'Embedding' },
-  { name: 'specialist:oracle', label: 'Oracle Uzmanı' }, { name: 'specialist:application', label: 'Uygulama Uzmanı' },
-  { name: 'specialist:odi', label: 'ODI Uzmanı' }, { name: 'specialist:document', label: 'Belge Uzmanı' },
 ] as const
 type Role = typeof roles[number]['name']
-const instructionKey = (role: Role) => role.startsWith('specialist:') ? role.slice('specialist:'.length) : role
 type LiteForm = { base_url?: string; secret?: string }
 type LiteLLM = Connection & { credential_override?: boolean }
 type Assignment = { alias: string; effort: string | null }
@@ -34,7 +32,13 @@ type Model = { alias: string; operation: 'completion' | 'embedding' | null; stat
   input_limit: number | null; output_limit: number | null; dimensions: number | null;
   prices: [number | null, number | null, number | null]; efforts: string[]; revision: string | null }
 type ModelSettings = { models: Model[]; checked_at: string | null; metadata_status: string | null;
-  roles: Record<Role, Assignment> }
+  roles: Record<string, Assignment>;
+  specialist_profiles: Specialist[];
+  specialist_selectors: { technologies: Record<string, string>; source_kinds: Record<string, string>;
+    object_kinds: Record<string, string[]> } }
+type Specialist = { key: string; revision: number; name: string; description: string; technology: string;
+  source_kind: string | null; object_kind: string | null; enabled: boolean; alias: string | null;
+  effort: string | null; instruction_role: string }
 type Settings = { local_write_available: boolean; litellm: LiteLLM }
 
 const messages: Record<string, string> = {
@@ -213,30 +217,112 @@ function effortLabel(effort: string | null) {
   return ({ minimal: 'En Düşük', low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'Çok Yüksek' } as Record<string, string>)[effort ?? ''] ?? 'Otomatik'
 }
 
+function SpecialistDialog({ profile, catalog, close, saved }: {
+  profile?: Specialist; catalog: ModelSettings; close: () => void; saved: (catalog: ModelSettings) => void;
+}) {
+  const [form] = Form.useForm<Specialist>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const technology = Form.useWatch('technology', form) ?? profile?.technology
+  const alias = Form.useWatch('alias', form)
+  const models = catalog.models.filter(model => model.operation === 'completion' && ['METADATA', 'VERIFIED'].includes(model.status))
+  const efforts = models.find(model => model.alias === alias)?.efforts ?? []
+  const selectors = catalog.specialist_selectors
+  const templates = Object.entries(selectors.technologies)
+  const choices = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }))
+  async function submit(values: Specialist) {
+    setError('')
+    setBusy(true)
+    try {
+      const body = { ...values, instruction_role: values.instruction_role || null,
+        expected_revision: profile?.revision ?? 0 }
+      const response = await api<ModelSettings>('/settings/models/specialists' + (profile ? '/' + profile.key : ''), {
+        method: profile ? 'PUT' : 'POST', body: JSON.stringify(body),
+      })
+      saved(response)
+    } catch (reason) { setError((reason as Error).message) }
+    finally { setBusy(false) }
+  }
+  return <Modal open title={profile ? 'Uzman Profilini Düzenle' : 'Yeni Uzman Profili'} onCancel={close}
+    onOk={() => form.submit()} okText="Kaydet" cancelText="Vazgeç" confirmLoading={busy}>
+    {error && <Alert type="error" title={error} role="alert" />}
+    <Form form={form} layout="vertical" initialValues={profile ? { ...profile,
+      instruction_role: profile.instruction_role === profile.key ? null : profile.instruction_role } : { enabled: true }}
+      onFinish={submit}>
+      <Form.Item label="Profil Adı" name="name" rules={[{ required: true, whitespace: true }]}><Input maxLength={80} /></Form.Item>
+      <Form.Item label="Açıklama" name="description"><Input.TextArea maxLength={400} autoSize={{ minRows: 2, maxRows: 4 }} /></Form.Item>
+      <Form.Item label="Teknoloji" name="technology" rules={[{ required: true }]}>
+        <Select virtual={false} aria-label="Teknoloji" options={choices(selectors.technologies)} onChange={() => form.setFieldValue('object_kind', null)} />
+      </Form.Item>
+      <Form.Item label="Kaynak Türü" name="source_kind">
+        <Select virtual={false} allowClear placeholder="Tüm uygun kaynaklar" options={choices(selectors.source_kinds)} />
+      </Form.Item>
+      <Form.Item label="Nesne Türü" name="object_kind">
+        <Select virtual={false} allowClear disabled={!technology} placeholder="Tüm uygun nesneler"
+          options={(selectors.object_kinds[technology ?? ''] ?? []).map(value => ({ value, label: objectLabel(value) }))} />
+      </Form.Item>
+      <Form.Item label="Model" name="alias">
+        <Select allowClear showSearch placeholder="Genel uzman ataması" onChange={() => form.setFieldValue('effort', null)}
+          options={models.map(model => ({ value: model.alias, label: model.alias }))} />
+      </Form.Item>
+      {efforts.length > 0 && <Form.Item label="Efor" name="effort">
+        <Select virtual={false} allowClear placeholder="Otomatik" options={efforts.map(value => ({ value, label: effortLabel(value) }))} />
+      </Form.Item>}
+      <Form.Item label="Talimat" name="instruction_role">
+        <Select virtual={false} allowClear placeholder="Bu profile ait talimat"
+          options={templates.map(([value, label]) => ({ value, label }))} />
+      </Form.Item>
+      <Form.Item label="Etkin" name="enabled" valuePropName="checked"><Switch aria-label="Etkin" /></Form.Item>
+    </Form>
+  </Modal>
+}
+
 function RoleSettings({ catalog, saved, onInstruction }: {
-  catalog: ModelSettings; saved: (catalog: ModelSettings) => void; onInstruction: (role: Role) => void
+  catalog: ModelSettings; saved: (catalog: ModelSettings) => void; onInstruction: (role: string, profile?: string) => void
 }) {
   const [selected, setSelected] = useState<Role>()
+  const [specialist, setSpecialist] = useState<Specialist | 'new'>()
+  const templates = catalog.specialist_selectors.technologies
   return <section className="cortex-settings-section" aria-label="Ajanlar ve Görevler">
     <DataGrid label="Görev Atamaları" keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
       rows={roles.map(role => {
         const choice = catalog.roles[role.name]
         const model = catalog.models.find(item => item.alias === choice.alias)
-        return { id: role.name, task_role: role.label, model_alias: choice.alias, instruction: instructionRoles[instructionKey(role.name)] ?? '—',
+        return { id: role.name, task_role: role.label, model_alias: choice.alias, instruction: instructionRoles[role.name] ?? '—',
           model_effort: role.name === 'embedding' ? null : effortLabel(choice.effort), status: model?.status ?? 'MISSING' }
       })}
       rowAction={row => <>
         <Button onClick={() => setSelected(row.id as Role)}>Düzenle</Button>
-        {row.id !== 'embedding' && <Button type="link" onClick={() => onInstruction(row.id as Role)}>Talimat</Button>}
+        {row.id !== 'embedding' && <Button type="link" onClick={() => onInstruction(String(row.id))}>Talimat</Button>}
       </>} />
+    <div className="graph-heading"><h2>Uzman Profilleri</h2>
+      <Button type="primary" onClick={() => setSpecialist('new')}>Uzman Profili Ekle</Button>
+    </div>
+    <DataGrid label="Uzman Profilleri" keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
+      rows={catalog.specialist_profiles.map(profile => {
+        const choice = catalog.roles['specialist:' + profile.key]
+        const model = catalog.models.find(item => item.alias === choice.alias)
+        return { id: profile.key, task_role: profile.name, model_alias: choice.alias, model_effort: effortLabel(choice.effort),
+          instruction: profile.instruction_role === profile.key ? profile.name : templates[profile.instruction_role],
+          status: profile.enabled ? model?.status ?? 'MISSING' : 'INACTIVE' }
+      })} rowAction={row => {
+        const profile = catalog.specialist_profiles.find(item => item.key === row.id)!
+        return <>
+          <Button onClick={() => setSpecialist(profile)}>Düzenle</Button>
+          <Button type="link" onClick={() => onInstruction(profile.instruction_role, profile.enabled ? profile.key : undefined)}>Talimat</Button>
+        </>
+      }} />
     {selected && <RoleDialog role={selected} catalog={catalog} close={() => setSelected(undefined)}
       saved={value => { saved(value); setSelected(undefined) }} />}
+    {specialist && <SpecialistDialog profile={specialist === 'new' ? undefined : specialist} catalog={catalog}
+      close={() => setSpecialist(undefined)} saved={value => { saved(value); setSpecialist(undefined) }} />}
   </section>
 }
 
 export function SettingsPage({ project }: { project?: string }) {
   const [active, setActive] = useState('litellm')
   const [instructionRole, setInstructionRole] = useState('common')
+  const [instructionProfile, setInstructionProfile] = useState<string>()
   const [settings, setSettings] = useState<Settings>()
   const [catalog, setCatalog] = useState<ModelSettings>()
   const [error, setError] = useState('')
@@ -273,6 +359,9 @@ export function SettingsPage({ project }: { project?: string }) {
 
   if (error) return <Alert type="error" title={error} role="alert" />
   if (!settings || !catalog) return <Spin aria-label="Ayarlar yükleniyor" />
+  const instructionLabels = { ...instructionRoles, ...catalog.specialist_selectors.technologies,
+    ...Object.fromEntries(catalog.specialist_profiles.filter(profile => profile.instruction_role === profile.key)
+      .map(profile => [profile.key, profile.name])) }
   return <>
     {discoverError && <Alert type="error" title={discoverError} role="alert" />}
     <Tabs activeKey={active} onChange={setActive} items={[
@@ -280,9 +369,13 @@ export function SettingsPage({ project }: { project?: string }) {
         <LiteSettings config={settings.litellm} writable={settings.local_write_available} refresh={load}
           discover={discover} probe={probe} loading={discovering} catalog={catalog} /> },
       { key: 'agents', label: <Semantic field="agents" />, children: <RoleSettings catalog={catalog} saved={setCatalog}
-        onInstruction={role => { setInstructionRole(instructionKey(role)); setActive('instructions') }} /> },
+        onInstruction={(role, profile) => { setInstructionRole(role); setInstructionProfile(profile); setActive('instructions') }} /> },
       { key: 'instructions', label: <Semantic field="instructions" />, children:
-        <InstructionsSettings project={project} role={instructionRole} onSelect={setInstructionRole} /> },
+        <InstructionsSettings project={project} role={instructionRole} labels={instructionLabels}
+          profile={instructionProfile} onSelect={role => {
+            setInstructionRole(role)
+            setInstructionProfile(catalog.specialist_profiles.find(item => item.key === role && item.enabled)?.key)
+          }} /> },
     ]} />
   </>
 }

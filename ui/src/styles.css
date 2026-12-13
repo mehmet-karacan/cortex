@@ -189,3 +189,7 @@ details.overview-panel[open] > summary { margin-bottom: 14px; }
   .catalog-layout { grid-template-columns: minmax(0, 1fr); }
   .catalog-results ul { max-height: 14rem; }
 }
+
+.job-outcome > * + * { margin-top: 12px; }
+.job-outcome { padding-block: 12px; }
+.build-steps li small { padding-inline-start: 0; }

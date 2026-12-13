@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 from starlette.concurrency import run_in_threadpool
 
+from apps.management import build_progress
 from apps.management.catalog import PACKAGE_ERRORS, candidate_catalog, package_difference, read_catalog
 from apps.management.bitbucket import branch_ref
 from apps.management.bitbucket_profiles import PRIVATE_PROFILE, create_profile
@@ -155,6 +156,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     migrate_source_checks(path)
     model_catalog.migrate_model_catalog(path)
     instructions.migrate_instructions(path)
+    model_catalog.specialist_profiles.migrate(path)
+    instructions.migrate_defaults(path)
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -615,10 +618,13 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
 
     def job_state(job_id, user, project_id=None):
         with read_db() as db:
+            db.execute("BEGIN")
             job = queue._select(db, job_id, user.projects)
             if project_id is not None and job["project_id"] != project_id:
                 raise PermissionError("JOB_PROJECT_MISMATCH")
-            return as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (job_id,)).fetchone())
+            value = as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (job_id,)).fetchone())
+            return value | {"pipeline": build_progress.snapshot(db, job),
+                            "can_view_diagnostics": "usage:read" in user.scopes}
 
     @app.get("/api/v1/jobs/{job_id}")
     def job(request: Request, job_id: str, project_id: str | None = None):
@@ -643,8 +649,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             if str(error) == "BUILD_IDEMPOTENCY_CONFLICT":
                 raise HTTPException(409, "BUILD_IDEMPOTENCY_CONFLICT") from None
             raise
-        with read_db() as db:
-            return as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (key,)).fetchone())
+        return job_state(key, user)
 
     @app.post("/api/v1/jobs/{job_id}/cancel", status_code=202)
     def cancel(request: Request, job_id: str):
@@ -804,10 +809,12 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/v1/settings/instructions/{role}/test")
-    def test_instruction(request: Request, role: str, project_id: str | None = None):
+    def test_instruction(request: Request, role: str, project_id: str | None = None,
+                         profile_key: str | None = None, revision: int | None = None):
         user = authorized(request, "settings:manage")
         try:
-            return instructions.test_instruction(path, role, project_id, user.projects, user.subject)
+            return instructions.test_instruction(path, role, project_id, user.projects, user.subject,
+                                                 profile_key, revision)
         except (ModelFault, OSError):
             raise HTTPException(422, "INSTRUCTION_TEST_UNAVAILABLE") from None
 
@@ -846,6 +853,20 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             model_catalog.assign(path, role, body["alias"], body.get("effort"), user.subject)
         except ModelFault as error:
             raise HTTPException(422, str(error)) from None
+        with read_db() as db:
+            return model_catalog.configuration(db)
+
+    @app.post("/api/v1/settings/models/specialists", status_code=201)
+    @app.put("/api/v1/settings/models/specialists/{key}")
+    async def save_specialist(request: Request, key: str | None = None):
+        user = authorized(request, "settings:manage")
+        body = await payload(request, "SpecialistProfileInput")
+        try:
+            model_catalog.save_specialist(path, key, body, user.subject)
+        except (ValueError, ModelFault) as error:
+            code = str(error)
+            raise HTTPException(409 if code in {"SPECIALIST_PROFILE_CONFLICT", "SPECIALIST_SELECTOR_CONFLICT"}
+                                else 422, code) from None
         with read_db() as db:
             return model_catalog.configuration(db)
 
@@ -986,11 +1007,13 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
 
     @app.get("/api/v1/catalog/relations")
     def catalog_relations(request: Request, project_id: str, entity_id: str, direction: str = "both", depth: int = 1,
-                          job_id: str | None = None):
+                          job_id: str | None = None, relation_id: str | None = None):
         user = authorized(request, "catalog:read")
-        if not re.fullmatch(r"[a-f0-9]{64}", entity_id) or direction not in {"outgoing", "incoming", "both"} or not 1 <= depth <= 3:
+        if (not re.fullmatch(r"[a-f0-9]{64}", entity_id) or direction not in {"outgoing", "incoming", "both"}
+            or not 1 <= depth <= 3 or relation_id is not None and not re.fullmatch(r"[a-f0-9]{64}", relation_id)):
             raise ValueError("CATALOG_ENTITY_INVALID")
-        return catalog_view(project_id, user, entity=entity_id, direction=direction, depth=depth, job_id=job_id)
+        return catalog_view(project_id, user, entity=entity_id, direction=direction, depth=depth, job_id=job_id,
+                            preferred=relation_id)
 
     @app.get("/api/v1/catalog/evidence")
     def catalog_evidence(request: Request, project_id: str, ids: str, job_id: str | None = None):

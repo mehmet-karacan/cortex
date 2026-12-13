@@ -282,7 +282,7 @@ def _relations(database, reports, policies, allowed, proofs, entities, planned):
     return edges, parents, deterministic
 
 
-def _groups(planned, parents):
+def _groups(planned, parents, specialist_kinds):
     roots, groups = {}, defaultdict(list)
     for identifier in sorted(planned):
         path, trail = [], set()
@@ -294,7 +294,7 @@ def _groups(planned, parents):
             path.append(node)
             trail.add(node)
             options = parents.get(node, ())
-            if len(options) != 1:
+            if len(options) != 1 or planned[node][0].kind in specialist_kinds:
                 break
             node = next(iter(options))
         root = roots.get(node, node)
@@ -383,7 +383,7 @@ def _assign_atom(batch, unit, atom, scopes, labels, limit):
                     "estimated_context_bytes": cost}
 
 
-def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit):
+def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, specialist_kinds):
     def emit(value):
         if _bytes(value) > BATCH_BYTES:
             raise ValueError("ANALYSIS_BATCH_STORAGE_LIMIT")
@@ -394,7 +394,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit):
     for root in sorted(groups, key=lambda key: (planned[key][0].file.source, planned[key][0].file.path, key)):
         entity, _ = planned[root]
         source = entity.file.source
-        location = source, entity.file.path.rpartition("/")[0]
+        location = source, entity.file.path.rpartition("/")[0], entity.kind if entity.kind in specialist_kinds else None
         if module != location:
             if batch and batch["units"]:
                 yield emit(batch)
@@ -427,7 +427,8 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit):
         yield emit(batch)
 
 
-def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES):
+def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES,
+               specialist_kinds=()):
     """Beklenen kaynaklar küme veya açık eksiklik durumu içeren bir haritadır."""
     project, persisted_snapshot = database.execute(
         "SELECT project_id,snapshot_id FROM package_metadata WHERE singleton=1"
@@ -441,10 +442,10 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     proofs, rejected = _evidence(database, files, policies, allowed)
     entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected)
     edges, parents, deterministic = _relations(database, reports, policies, allowed, proofs, entities, planned)
-    groups = _groups(planned, parents)
+    groups = _groups(planned, parents, specialist_kinds)
     evidence_limit = context_limit - min(context_limit // 3, MIN_CODE_CONTEXT)
     labels = {identifier: _label(entity, qualified=True) for identifier, entity in entities.items() if entity.scopes <= allowed}
-    batches = list(_batches(snapshot, reports, planned, groups, edges, proofs, labels, evidence_limit))
+    batches = list(_batches(snapshot, reports, planned, groups, edges, proofs, labels, evidence_limit, specialist_kinds))
     summaries = [reports[key] for key in sorted(reports)]
     exclusions, ingest_exclusions = Counter(), Counter()
     for report in summaries:

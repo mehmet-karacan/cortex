@@ -15,7 +15,8 @@ const relationLabels: Record<string, string> = {
   used_in_condition: 'Koşulda kullanılır', uses_condition: 'Koşulu kullanır', uses_expression: 'İfadeyi kullanır',
 }
 export const relationLabel = (kind: string) => relationLabels[kind] ?? kind.replaceAll('_', ' ')
-export const objectLabel = (kind: string) => fields[kind]?.label ?? kind.replaceAll('_', ' ')
+export const objectField = (kind: string) => kind === 'view' ? 'database_view' : kind
+export const objectLabel = (kind: string) => fields[objectField(kind)]?.label ?? kind.replaceAll('_', ' ')
 
 export type GraphNode = { id: string; label: string; field: string; subtitle?: string; detail?: ReactNode }
 export type GraphEdge = { id: string; from: string; to: string; status: 'VERIFIED' | 'CANDIDATE'; label: string }
