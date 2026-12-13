@@ -1,5 +1,31 @@
 # Doğrulama Sonuçları
 
+## Aşama 04A · Oracle metadata kabulü
+
+Ürün revizyonu `788d2d50a2aba32ab8cd133675ef8a0576c5055d`. Başlangıç `daa556a1d5c889bbda53dbe2a2e6ec35c034dc14`. 13.12.2026 yerel doğrulaması ve açık canlı kabul kapısı aşağıda kayıtlıdır.
+
+| Kapı | Durum | Kanıt |
+| --- | --- | --- |
+| O01 | PASS | Kurumsal `SKYRSM/gpu-db-ddl-sync` kodu `d5c46d6eff90` revizyonunda incelendi. Yönetim migration 6 öncesi DDL dosya kaydı yükseltme sonrasında okunabildi. Referans dosyaları, izin matrisi ve uyarlama kararı kaydedildi. |
+| O02 | PASS | Kontrollü sürücü senaryolarında sabit sorgu ve bind kontrolleri, TCPS/TLS seçenekleri, onaysız DNS ve PROD hedefi, DSN ve proje kapsamı reddi, özel parola yazımı ve rotasyonu, zaman aşımı, yetki reddi, iptal ve yeniden başlatma geçti. Edge'de kullanıcı profil oluşturdu, bağlantıyı test etti ve şema seçti. |
+| O03 | PASS | Altı fixture nesnesi ve iki tekrarlı derlemede aynı snapshot kimliği ve içerik hash'i. Ayrı spec/body dosyaları, quoted identifier, PK/FK, indeks ve synonym kanıtı, görünür bağımlılık, CLOB sınırı ve kısmi edinimde önceki tam adayın korunması geçti. Eşzamanlı envanter değişikliği işi başarısız bıraktı. Çakışan canlı kapsam reddedildi. Canlı ve dosya snapshot ilişkileri iki kanıt bileşeninde kaldı ve kapsam uyarısı görüldü. |
+| O04 | BLOCKED | Manuel kontrol ve zamanlayıcı fixture'da ilk tarama, şüpheli değişiklik, belirsiz sonuç, erişim reddi ve yeniden başlatma geçişlerini gösterdi. Hafif kontrol DDL ve model çağrısı açmadı. Yönetim yükleyicisinde `PI_ORACLE_TARGETS_FILE` tanımlı değildi. Onaylı non-PROD hedef/servis, dar şema kapsamı, metadata izni ve güvenli sır sağlama olmadan gerçek erişim, TCPS ve aday paket doğrulaması NOT_RUN. |
+| O05 | PASS | Yönetim paketi 166 PASS ve izole runtime için ayrılmış 5 atlama, ayrı runtime 12/12 PASS. Yerel imzalı dağıtım pilotunda beş MCP aracı doğrulandı. TypeScript/Vite PASS. Edge 159 ile 13 yönetim ve 2 kontrollü analiz regresyonu PASS. Oracle profilinden DDL kanıtına kadar 1440, 1920 ve 320 px açık/koyu tema ve klavye kontrolü üç bağımsız turda PASS. |
+
+GPU `da9b8ac06ebe` ve SKY `9891bd89ea2e` sabit yerel Git revizyonlarının her birinden bir tablo, bir paket spec, bir paket body ve bir bağımlılık JSON kaydı okundu. GPU tablo nesne sayısı 22/24, spec 10/10 ve body 6/6. SKY karşılıkları 6/6, 4/4 ve 4/4. Canlı edinim ayrıştırma yolundaki ek nesneler kanıtlı kısıtlardır. Sözlükte 4 GPU ve 3 SKY bağımlılığı kaynak JSON konumuyla okundu. Kaynakların Oracle ortamı bilinmiyor. Kurum DDL içeriği, şema adı veya bağlantı değeri kanıt kaydına taşınmadı.
+
+| Koşum | Tekrar komutu ve sonuç |
+| --- | --- |
+| Oracle fixture | Yönetim ortamında `python -m unittest tests.test_oracle_metadata -q`. Üç turda 5/5. Son sabit koşum süreleri 3,46 / 3,70 / 2,70 sn. |
+| Gerçek DDL snapshot | Yönetim ortamında `python -m tests.oracle_snapshot_pilot <yerel-depo> <revizyon> <şema-klasörü>`. Her turda GPU ve SKY PASS. |
+| Yönetim ve MCP pilotu | `CORTEX_PILOT_RUNTIME_PYTHON` izole runtime Python yoluna ayarlanarak `python -m unittest discover -s tests -p "test_*.py" -q`. 51,13 sn. `tests.test_t16` yerel yayın ve MCP kabulünü yürüttü. |
+| Runtime | Ayrı runtime ortamında `python -m unittest tests.test_t01 tests.test_t10 -q`. 12/12, 2,83 sn. Runtime ortamında Oracle sürücüsü bulunmadığı doğrulandı. |
+| Edge | UI dizininde `npm run build` ve `npx playwright test management.spec.ts revision-acceptance.spec.ts --workers=1` ile 13/13, 52,8 sn. `CORTEX_UI_ANALYSIS_FIXTURE=1` ve `CORTEX_UI_SPECIALIST_FIXTURE=1` ile `analysis.spec.ts` 2/2, 16,5 sn. `CORTEX_UI_ORACLE_FIXTURE=1` ile `npx playwright test oracle-metadata.spec.ts --workers=1` üç ayrı servis başlangıcında 8,8 / 10,4 / 10,0 sn. |
+
+Oracle yapısal derleme ve yoklamalarında model çağrı kaydı sıfır. Edge analiz regresyonu taklit taşıma kullandı. Gerçek LLM çağrısı sıfır. Ekran kanıtı repo dışında `%LOCALAPPDATA%/cortex/kanit/04a-oracle-tur-1`, `04a-oracle-tur-2`, `04a-oracle-tur-3` ve `04a-Edge-regression-son` dizinlerinde. Yerel Oracle fixture yönetim DB'si ve aday paketleri geçici dizinde doğrulandı. [Referans ve tasarım kararı](02_KARAR_KAYDI.md#aşama-04a--oracle-metadata-edinim-kararı) · [İşletim ve canlı kabul gereksinimi](18_ISLETIM_VE_KABUL.md#aşama-04a--oracle-metadata-işletimi)
+
+04A açık. O04 için gerçek Oracle kabulü bekleniyor.
+
 ## Aşama 03B · Uzman, derleme ve katalog kabulü
 
 ### Son kabul · Kalıcı kurum bağlantısı ve ortak kaynak

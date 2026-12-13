@@ -8,7 +8,7 @@ Kaynaklar ekranında Veritabanı → Canlı Metadata Bağlantısı yoluyla bir O
 
 İlk kurulum öncesi yönetim SQLite yedeği alınır. Migration 6 eklentiseldir ve eski kaynakları dönüştürmez. Geri dönüşte canlı kaynak etkin tarama kapsamından çıkarılabilir veya worker durdurulup önceki uygulama revizyonu ve işletim yedeği geri yüklenebilir. Mevcut etkin pakete geçiş ya da geri dönüş, mevcut imzalı yayın/işletim akışıyla yönetilir.
 
-O04 canlı doğrulama açık. Kurum tarafından onaylanmış bir non-PROD hedef, service, TCPS ve sertifika güveni, dar şema/nesne listesi, bu nesneleri listelemeye ve DDL'lerini okumaya izin veren hesap ve güvenli sır sağlama yöntemi gerekir. Yönetim yükleyicisinde 04A hedef kayıt dosyası tanımlı bulunmadı. Gerçek Oracle sorgusu yapılmadı. [Kabul matrisi ve tekrar komutları](16_DOGRULAMA_SONUCLARI.md#aşama-04a--oracle-metadata-kabulü)
+Ürün revizyonu `788d2d50a2aba32ab8cd133675ef8a0576c5055d`. O01, O02, O03 ve O05 yerel kabulü geçti. O04 canlı doğrulama açık. Kurum tarafından onaylanmış bir non-PROD hedef, service, TCPS ve sertifika güveni, dar şema/nesne listesi, bu nesneleri listelemeye ve DDL'lerini okumaya izin veren hesap ve güvenli sır sağlama yöntemi gerekir. Yönetim yükleyicisinde 04A hedef kayıt dosyası tanımlı bulunmadı. Gerçek Oracle sorgusu yapılmadı. [Kabul matrisi ve tekrar komutları](16_DOGRULAMA_SONUCLARI.md#aşama-04a--oracle-metadata-kabulü)
 
 ## Aşama 03B · İşletim ve açık kapılar
 
