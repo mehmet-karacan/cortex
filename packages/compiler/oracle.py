@@ -290,6 +290,9 @@ class _SqlLineage:
         while pending:
             term = pending.pop()
             if isinstance(term, exp.Column):
+                if (not term.table and not term.db and not term.catalog and isinstance(term.this, exp.Identifier)
+                        and not term.this.quoted and term.name.upper() == "ROWNUM"):
+                    continue
                 found = self.resolve(term, sources, require_qualifier=require_qualifier)
                 if found is None:
                     self.gap()
@@ -298,6 +301,9 @@ class _SqlLineage:
                 for binding in found:
                     self.emit(kind, binding.name, clause, binding, term.this)
                 inputs.extend(found)
+            elif isinstance(term, exp.Count) and isinstance(term.this, exp.Star) and not any(term.this.args.values()):
+                # COUNT(*) consumes rows. It has no physical column dependency of its own.
+                pending.extend(child for child in term.iter_expressions() if child is not term.this)
             elif isinstance(term, exp.Subquery):
                 columns = self.select(term.this, ctes, nested=True)
                 if len(columns) != 1 or columns[0].inputs is None:

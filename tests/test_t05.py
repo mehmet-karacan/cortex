@@ -13,6 +13,25 @@ from packages.knowledge import open_package
 
 
 class OracleTests(unittest.TestCase):
+    def test_count_star_and_rownum_do_not_require_physical_column_bindings(self):
+        result = analyze_ddl(
+            'CREATE VIEW APP.V (TOTAL) AS SELECT COUNT(*) FROM APP.T WHERE ROWNUM <= 20;',
+            exported_ddl=True,
+        )
+        self.assertEqual(result.gaps, [])
+        self.assertEqual([(edge.kind, edge.target) for edge in result.relations if edge.kind == "reads"],
+                         [("reads", ("oracle_object", "APP.T"))])
+        self.assertFalse(any(edge.target[0] == "oracle_column" for edge in result.relations))
+        self.assertIn("SQL izdüşümü: COUNT(*)", [proof.excerpt for entity in result.entities
+                                               for proof in entity.context_proofs])
+        stored = analyze_ddl(
+            'CREATE VIEW APP.V (TOTAL) AS SELECT COUNT(t."ROWNUM") FROM APP.T t;', exported_ddl=True,
+        )
+        self.assertTrue(any(edge.origin == ("oracle_column", "APP.T.ROWNUM")
+                            and edge.kind == "transforms_to" for edge in stored.relations))
+        wildcard = analyze_ddl("CREATE VIEW APP.V AS SELECT t.* FROM APP.T t;", exported_ddl=True)
+        self.assertIn("ORACLE_COLUMN_SCOPE_UNRESOLVED", wildcard.gaps)
+
     def test_exported_force_view_preserves_source_offsets_and_lineage_direction(self):
         ddl = (
             'CREATE OR REPLACE FORCE EDITIONABLE VIEW APP.V (TOTAL) AS\n'

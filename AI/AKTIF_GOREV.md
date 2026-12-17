@@ -7,6 +7,8 @@ F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Kalan zorunl
 
 `GPU-03` sabit kaynak hash'leri ve normal worker doğrulamasıyla `PASS` oldu. Geniş uzman kapsamı açık.
 
+Oracle v16, `COUNT(*)` ve nitelemesiz `ROWNUM` için fiziksel kolon bağı aramıyor. GPU DEV karma adayında aynı kaynak snapshot ile 56 açık yapısal kayıt çözüldü. Altı zorunlu kaynak engeli sürüyor.
+
 ## 1. Amaç ve yetki
 
 Bu, Aşama 08'in nihai devam görevidir. Yeni aşama veya özellik açma. Mevcut Cortex'i gerçek GPU ve SKY kaynakları üzerinde doğrulanmış, güvenli, güncel bilgi paketi üreten ve ayrı MCP servislerinden kullanılabilen son teknik teslim durumuna getir. Önceki tamamlanmış aşamaları yeniden başlatma. Açık teknik sorunları sadece raporlamakla kalma; kök nedenlerini gider, test et ve aynı görevde devam et.

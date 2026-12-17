@@ -18,7 +18,7 @@ SOURCE_CODE_COMPILER = "cortex-structural-v13"
 CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"} | WEB_SUFFIXES
 JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
 JAVA_IMPORT_CACHE_REVISION = "java-type-import-v1"
-ORACLE_LIVE_CACHE_REVISION = "oracle-full-metadata-v4"
+ORACLE_LIVE_CACHE_REVISION = "oracle-full-metadata-v5"
 ORACLE_TRIGGER_CACHE_REVISION = "oracle-trigger-declare-v1"
 
 

@@ -27,6 +27,12 @@ GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` k
 
 Gerçek hedefli worker iki sabit dosyayı ve 12 planlı birimden ilgili birini kullandı. Geçmiş işten 53 doğrulanabilir checkpoint adayı yüklendi. GPU-03 aynı kaynak ve hedef özetleriyle bağımsız doğrulamada `PASS` oldu. İlk uzman isteği bu tekrarda dağılmadan tamamlandı. Sonraki iki dar isteğin biri aynı ilişkiyi taşıdı. Kesik yanıtın dar yola aktarılması regresyonda ayrıca üretildi. Toplam 14 gerçek çağrıda 35.116 giriş, 22.265 çıktı tokenı ve 0,067720705 USD hesaplanan maliyet kaydedildi. Hedefli adayın manifestinde `ANALYSIS_INCOMPLETE` kaldı. Repo dışı kanıt `02c-gpu03-kurtarma.local.json`.
 
+### Oracle v16 yayın kapsamı
+
+Oracle ayrıştırıcısı `COUNT(*)` için tablo okumasını ve hesaplama kanıtını korur. Nitelemesiz, tırnaksız `ROWNUM` fiziksel kolon bağı üretmez. Açık kolon başvuruları ve gerçek wildcard izdüşümleri mevcut kapsam denetiminden geçer. Eski Oracle ayrıştırma önbelleği geçersizleşir. Ayrıştırıcı, önbellek ve artımlı doğrulama grubu 64/64 geçti. [Oracle COUNT](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COUNT.html) · [Oracle ROWNUM](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ROWNUM-Pseudocolumn.html)
+
+GPU DEV v16 karma adayında mevcut onaylı snapshot yeniden kullanıldı. Açık yapısal kayıt sayısı 12.416'dan 12.360'a indi. Nesne, ilişki ve kanıt kaybı 0. Uygun 63.126 vektörün tamamı v15 adayından geldi. Yeni model isteği 0. Altı zorunlu kaynak yayın engeli kaldı. Repo dışı ölçümler `oracle-vektor-v16.local.json` ve `v16-oracle-yayin-kapsami.local.json`.
+
 ### Üç ardışık nihai gerçek hibrit koşumu
 
 | Tekrar | GPU olumlu | SKY olumlu | 08 olumsuz | Kritik hata | 05 ilk beş | 05 kanıt | 05 exact ilk sıra | 05 olumsuz | 05 p95 |
