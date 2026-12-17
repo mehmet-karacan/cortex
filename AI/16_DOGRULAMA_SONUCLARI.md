@@ -10,6 +10,8 @@ Cortex kökündeki kullanıcı tarafından belirtilen yapılandırma, yerel yön
 
 İlk gerçek iş model çağrısı başlamadan iptal edildi. Ağ geçidi 32 sentetik girdiyi Base64 biçiminde 1.024 boyutla döndürdü. Yeni iş altı paralel uzman ve Base64 embedding ayarlarıyla normal API üzerinden başlatıldı. Plan, artımlı iş, model kataloğu ve günlük tarama regresyonlarında 21 test geçti.
 
+Gerçek plan 153.996 nesneden 120.525 yapısal kaydı model çağrısı dışında tuttu ve 10.157 uzman grubu hazırladı. Keşif bir gerçek çağrıyla tamamlandı. Qwen'in doğrulanmış katalog kaydında girdi sınırı bildirilmediği için genel sınır devreye girdi ve uzman istekleri geçide ulaşmadan yerelde reddedildi. Yerelde tanımlı sınır, yalnız aynı bilinen takma ad için katalog değeri eksik olduğunda kullanılacak şekilde düzeltildi. Geçit, 10.412 bayt tahminli sentetik Qwen isteğine geçerli metin döndürdü. Model, katalog ve uzman yürütme regresyonlarında 30 test geçti. Aynı SKY işi başarılı keşif checkpoint'i ve dört kaynaklı snapshot korunarak devam ettirildi.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.

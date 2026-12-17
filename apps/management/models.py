@@ -107,7 +107,7 @@ def request_limits(alias, operation, data, *, max_input=None, max_output=None, p
     else:
         if profile["operation"] != operation:
             raise ModelFault("MODEL_BLOCKED")
-        capacity = profile["input_limit"] or 8192
+        capacity = profile["input_limit"] or INPUT_LIMITS.get(alias) or 8192
         if operation == "completion" and profile["output_limit"] is not None:
             max_output = min(max_output or MAX_ANALYSIS_OUTPUT, profile["output_limit"])
     if operation == "completion":

@@ -7,12 +7,21 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from apps.management.models import (
-    DEEPSEEK, EMBEDDING, LiteLLM, ModelFault, candidate_explanation, embedding_dimensions, usage_metrics,
+    DEEPSEEK, EMBEDDING, QWEN, LiteLLM, ModelFault, candidate_explanation, embedding_dimensions, request_limits, usage_metrics,
 )
 from apps.management.build_models import BuildPolicy
 
 
 class ModelTests(unittest.TestCase):
+    def test_verified_known_model_without_metadata_uses_its_input_contract(self):
+        profile = {"operation": "completion", "input_limit": None, "output_limit": None}
+        request = {"messages": [{"role": "user", "content": "x" * 10000}], "max_tokens": 4096}
+        result = request_limits(QWEN, "completion", request, max_output=4096, profile=profile)
+        self.assertEqual(result.input_tokens, 10320)
+        for alias, limit in ((QWEN, 8192), ("fixture/custom", None)):
+            with self.subTest(alias=alias, limit=limit), self.assertRaisesRegex(ModelFault, "ANALYSIS_CONTEXT_LIMIT"):
+                request_limits(alias, "completion", request, max_output=4096, profile=profile | {"input_limit": limit})
+
     def test_missing_and_inconsistent_usage_not_zero(self):
         self.assertEqual(usage_metrics({}, DEEPSEEK), (None, None, None, None, "MISSING", None, "UNKNOWN"))
         bad = {"usage": {"prompt_tokens": 1, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 3}}}
