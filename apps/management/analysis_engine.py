@@ -5,12 +5,14 @@ from collections import Counter, defaultdict, deque
 from dataclasses import replace
 from itertools import chain, islice
 from pathlib import PurePosixPath
+from threading import Lock
 from uuid import uuid4
 
 from apps.management import build_progress
 from apps.management.analysis_claims import (
     CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION,
-    CORRECTABLE_OUTPUT_ERRORS, OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    CORRECTABLE_OUTPUT_ERRORS, OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED, REFERENCE_REJECTED, RELATION_UNPROVEN,
+    ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
@@ -386,6 +388,7 @@ class AnalysisEngine:
         self.counts = Counter()
         self.rejections = Counter()
         self.recovery_errors = set()
+        self.recovery_lock = Lock()
         self.review_errors = set()
         self.deferred = Counter()
         self.nodes = []
@@ -653,13 +656,10 @@ class AnalysisEngine:
         for _, window, statement_keys, missing in sorted(pending, key=lambda item: -item[0])[:MAX_STATEMENT_FOLLOWUPS]:
             spec = self.claim_spec(window, "analysis", self.policy.specialist, source_role=source_role)
             added, problem = self.run_if_admitted(spec)
-            if problem:
-                self.rejections[problem] += 1
-                self.recovery_errors.add(problem)
-            elif added:
+            self.record_recovery(added, problem)
+            if added:
                 recovered.extend(claim for claim in added["claims"] if claim_type(claim) in missing
                                  and statement_keys.intersection(ref["id"] for ref in claim["evidence"]))
-                self.rejections.update(added.get("rejections", {}))
         if not recovered:
             return result
         if result is None:
@@ -690,15 +690,27 @@ class AnalysisEngine:
                 added, problem = self.run_if_admitted(spec)
             if added is None:
                 problem = problem or issue
-                self.rejections[problem] += 1
-                self.recovery_errors.add(problem)
                 unresolved.extend({"unit_id": unit["id"], "reason": problem} for unit in group)
-                continue
-            received = True
-            claims.extend(added["claims"])
-            unresolved.extend(added["unresolved"])
-            self.rejections.update(added.get("rejections", {}))
+            else:
+                received = True
+                claims.extend(added["claims"])
+                unresolved.extend(added["unresolved"])
+            self.record_recovery(added, problem)
         return {"claims": claims, "unresolved": unresolved, "rejections": {}} if received else None
+
+    def record_recovery(self, result, issue):
+        with self.recovery_lock:
+            if issue:
+                self.rejections[issue] += 1
+                self.recovery_errors.add(issue)
+            if result:
+                self.rejections.update(result.get("rejections", {}))
+
+    def recover_specialist(self, batch, result, issue, source_role):
+        original = result
+        if not self.semantic_only or issue in {OUTPUT_INCOMPLETE, REASONING_EXHAUSTED}:
+            result = self.complete_statements(batch, result, issue, source_role)
+        return original, issue, self.retry_specialist_units(batch, result, issue, source_role)
 
     def specialist(self, plan, outcomes, discovery, candidate_links=None, *, incremental=False):
         successful = []
@@ -741,21 +753,29 @@ class AnalysisEngine:
                 ready.append((batch, spec))
             specs = [spec for _, spec in ready]
             self.models.plan_tasks(specs)
-            for (batch, spec), (result, issue) in zip(ready, self.models.run_specialists(specs, self.run)):
+            responses = self.models.run_specialists(specs, self.run)
+            parallel_recovery = self.semantic_only and self.policy.budget.unlimited
+            if parallel_recovery:
+                # Kurtarma başlamadan birincil grup tamamlanır. Toplam eşzamanlı çağrı sınırı korunur.
+                responses = list(responses)
+            recoveries = ((batch, result, issue, source_hints.get(batch["source"], "unknown"))
+                          for (batch, _), (result, issue) in zip(ready, responses))
+            recovered = (self.models.run_specialists(recoveries, lambda args: self.recover_specialist(*args))
+                         if parallel_recovery else (self.recover_specialist(*args) for args in recoveries))
+            for (batch, spec), (result, issue, final) in zip(ready, recovered):
                 if result is not None and self.models.reusable(spec):
                     self.counts["reused_specialist_claims"] += len(result["claims"])
-                source_role = source_hints.get(batch["source"], "unknown")
-                if not self.semantic_only or issue in {OUTPUT_INCOMPLETE, REASONING_EXHAUSTED}:
-                    result = self.complete_statements(batch, result, issue, source_role)
-                result = self.retry_specialist_units(batch, result, issue, source_role)
+                result = final
                 if issue and result is None:
                     deferred = issue == "BUDGET_EXCEEDED"
                     outcomes[batch["id"]] = ("DEFERRED" if deferred else "OPEN",
                                              "MODEL_BUDGET_DEFERRED" if deferred else issue, {}, {})
-                    self.rejections[issue] += 1
+                    with self.recovery_lock:
+                        self.rejections[issue] += 1
                 else:
                     successful.append((batch, result))
-                    self.rejections.update(result.get("rejections", {}))
+                    with self.recovery_lock:
+                        self.rejections.update(result.get("rejections", {}))
                     outcomes[batch["id"]] = ("AWAITING_VERIFICATION", None, {}, {})
         return successful
 
@@ -1164,7 +1184,7 @@ class AnalysisEngine:
         if self.semantic_only:
             # Geçersiz iddia ve biçim yanıtları kanıt sayılmaz. Sağlıklı komşu birimlerin
             # sonuçları ve açık birim nedenleri, kesinti veya yetki hatasından ayrı tutulur.
-            output_gaps = CORRECTABLE_OUTPUT_ERRORS | {"ANALYSIS_CONTEXT_LIMIT"}
+            output_gaps = CORRECTABLE_OUTPUT_ERRORS | {"ANALYSIS_CONTEXT_LIMIT", REFERENCE_REJECTED, RELATION_UNPROVEN}
             batch_errors = {reason for _, reason, _, _ in outcomes.values() if reason}
             synthesis_errors = {node["reason"] for node in self.nodes if node["reason"]}
             execution_failed = (any(self.deferred.values()) or self.counts["discovery_open"] > 0

@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from threading import Lock
 
 from packages.compiler.ingest import SIGNATURE, digest, file_status
 from packages.compiler.model import canonical, identity
@@ -584,6 +585,7 @@ class SourceContext:
                       and PurePosixPath(item.path).suffix.lower() in CODE_SUFFIXES}
         self.context_limit = context_limit
         self.lines = {}
+        self.lines_lock = Lock()
 
     def _source_lines(self, proof):
         key = proof["source"], proof["path"]
@@ -592,7 +594,8 @@ class SourceContext:
             return (), (), "SOURCE_CODE_UNAVAILABLE"
         if item.sha256 != proof["source_hash"]:
             return (), (), "SOURCE_HASH_MISMATCH"
-        cached = self.lines.get(key)
+        with self.lines_lock:
+            cached = self.lines.get(key)
         if cached is not None:
             return cached
         suffix = PurePosixPath(item.path).suffix.lower()
@@ -607,9 +610,10 @@ class SourceContext:
             masked = tokens.sub(_mask_token, item.text)
             breaks = tuple(match.start() for match in re.finditer("\n", item.text))
             result = tuple(_safe_context(line) for line in masked.splitlines()), breaks, None
-        if len(self.lines) >= 16:
-            self.lines.pop(next(iter(self.lines)))
-        self.lines[key] = result
+        with self.lines_lock:
+            if key not in self.lines and len(self.lines) >= 16:
+                self.lines.pop(next(iter(self.lines)))
+            self.lines[key] = result
         return result
 
     def _window(self, proof, limit, *, exact_sql=False, exact_predicates=False):

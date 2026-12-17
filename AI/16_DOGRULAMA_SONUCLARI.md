@@ -18,6 +18,8 @@ ODI'de iki doğrulanmış kolon bağının yalın eşitliği yapısal kanıtıyl
 
 Yönetim regresyonunda 259 test geçti, ayrı ortam gerektiren 11 test atlandı. İzole runtime'da 20 test ve yönetimden ayrı MCP sürecine yapılan 2 uçtan uca test geçti. Edge ana koşumunda 14 senaryo, kontrollü Oracle, uzman profili ve analiz koşumlarında birer senaryo geçti. TypeScript ve Vite derlemesi ile iki Python ortamının `pip check` denetimi başarılı. Vite mevcut giriş parçası boyutu uyarısını verdi.
 
+SKY devam koşusu özgün planı kabul etti ve gerçek uzman çağrılarına döndü. Geçersiz kanıt referansına sahip bir uzman sonucu reddedildi. Günlük akış bu birimi açık bırakır. Geçerli komşu birimler kanıt kontrolleri ve bağımsız inceleme ile işlenir. Dar kurtarma çağrıları birincil grup bittikten sonra mevcut eşzamanlı çağrı sınırı içinde yürütülür. 70 odaklı yönetim ve analiz testi geçti.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.

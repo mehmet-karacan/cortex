@@ -42,12 +42,19 @@ class DailyScanTests(unittest.TestCase):
         self.calls = []
         self.available = True
         self.rejected_source = None
+        self.rejected_reference_source = None
         self.enterContext(patch.dict("os.environ", {"CORTEX_BUILD_MODEL_REVISION": "daily-fixture"}))
         self.enterContext(patch("apps.management.pipeline.from_environment", self.gateway))
 
     def gateway(self, _profile):
         if not self.available:
             raise ValueError("OFFLINE")
+
+        def mutate(role, context, result):
+            if (self.rejected_reference_source and role == "analysis"
+                and context["batch"]["source"] == self.rejected_reference_source):
+                result["claims"][0]["anchor_id"] = "N999"
+
         def reply(request):
             payload = json.loads(request.content)
             messages = payload.get("messages")
@@ -55,7 +62,8 @@ class DailyScanTests(unittest.TestCase):
                 context = json.loads(messages[1]["content"])
                 if isinstance(context, dict) and context.get("batch", {}).get("source") == self.rejected_source:
                     return httpx.Response(200, json={"choices": [{"message": {"content": '{"malformed":true}'}}]})
-            return analysis_fixture_reply(request, on_call=lambda role, alias, _payload: self.calls.append((role, alias)))
+            return analysis_fixture_reply(request, on_call=lambda role, alias, _payload: self.calls.append((role, alias)),
+                                          mutate=mutate)
         return LiteLLM(base="https://fixture.invalid", origin="https://fixture.invalid", key="synthetic",
                       transport=httpx.MockTransport(reply))
 
@@ -145,13 +153,17 @@ class DailyScanTests(unittest.TestCase):
                       filename="routine.sql")
         upload_source(self.client, self.project, b"CREATE FUNCTION APP.PRICE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 3; END;",
                       filename="open.sql", component="other")
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.FEE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 4; END;",
+                      filename="reference.sql", component="reference")
         self.rejected_source = "open"
+        self.rejected_reference_source = "reference"
         result = self.scan()
         self.assertEqual(result["status"], "SUCCEEDED")
         analysis = self.client.get(f"/api/v1/jobs/{result['id']}/analysis").json()["plan"]
         self.assertGreater(analysis["claims"]["validated_reviews"], 0)
         self.assertGreater(analysis["unit_states"]["OPEN"], 0)
         self.assertIn("ANALYSIS_OUTPUT_SHAPE", analysis["reasons"])
+        self.assertIn("ANALYSIS_REFERENCE_REJECTED", analysis["reasons"])
 
     def test_custom_embedding_alias_is_recorded_and_isolates_vector_reuse(self):
         ddl = "CREATE TABLE SAMPLED (ID NUMBER);"
