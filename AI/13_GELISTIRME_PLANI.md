@@ -4,15 +4,11 @@
 
 13.12.2026 tarihli TLCSKY-11585 görevi, doğrulanmış 06 tabanı `873c5dc` üzerinden 08'i açtı. Sabit F01–F05 ölçütleri geçerlidir. GPU ve SKY başına 6 olumlu ve 2 olumsuz gerçek kaynak vakası, değişiklikten ve model çağrısından önce donduruldu. Eşikler her projede en az 5/6, toplam 11/12, olumsuzlarda 4/4 ve kritik hata 0 olarak kalır. Önceki 05 için exact 8/8, kanıt 24/24 ve ilk beşte en az 23/24 aranır. Gerçek hibrit ayrıca ölçülür.
 
-Oracle snapshot ve artımlı muhasebenin ürün düzeltmesi ve yerel doğrulaması tamamlandı. LiteLLM dağıtım kimliği iki profilde gerçek yanıtla doğrulandı. GPU Git ve SKY Git adaylarının tam gerçek indeksleri ile üç ardışık 12/4 hibrit MCP koşumu geçti. Geniş adayların yayın kapsamı, tam anlamsal kapsam, SKY ODI girdisi, tarihsel Oracle arama vakalarının gerçek hibriti ve kurum kanıtları açık olduğu için 08 `COMPLETED` durumuna geçmedi. Güncel [model ve 12/4 kanıtları](16_DOGRULAMA_SONUCLARI.md#aşama-08--model-revizyonu-ve-124-devam-kontrolü) ile [F01–F05 kabul kapıları](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım) aynı göreve aittir. 07, PROD ve daha önce durdurulan 02C koşumu kapsam dışı kalır.
+Oracle snapshot ve artımlı muhasebe düzeltmeleri, GPU Git ve SKY Git v12 tam indeksleri ve üç tarihsel 12/4 hibrit koşumu başlangıç kanıtıdır. 17.12.2026 talimatıyla SKY ODI ilk teslimin kapsamı dışındadır. GPU ODI 11g ve 12c zorunludur. Aşama 08'de kaynak ve yayın engelleri, hedefli gerçek uzman analizi, güncel indeksler, gerçek MCP ve yerel işletim kabulü sırasıyla yürütülür. Son durum [aktif görevde](AKTIF_GOREV.md) izlenir.
 
-## Onaylı güncel sıra
+## Önceki aşamalar
 
-TLCSKY-11585 için 04A.1 → 04B → 05 → 06 sırası geçerlidir. Her aşamada sabit zorunlu kabul kapıları geçtikten sonra doğrulanmış commit ve normal `origin/main` push tamamlanır. Açık FAIL, BLOCKED veya NOT_RUN varken sıradaki aşama başlamaz. 06 tamamlanınca yürütme durur. [Aktif görev ve kabul kapıları](AKTIF_GOREV.md)
-
-04B yalnız ODI Smart Export XML ve güvenli ZIP içindeki XML girdileriyle çalışır. Canlı ODI repository erişimi, sürekli kurumsal dağıtım ve otomatik yayın kapsam dışıdır. 07 yol haritasından çıkarılmıştır. 02C tarihsel `PAUSED_BY_USER` durumundadır. 08 nihai MCP ve kurumsal kabulü için yeni talimat gerekir.
-
-04A.1, 04B, 05 ve 06 kabulü tamamlandı. Cortex geliştirme yürütmesi 06'da durdu. Kalan planlı aşama 08, kurum güvenliği, gerçek tam anlamsal kalite, tam vektör kapsamı ve kontrollü yayın kabulünü içerir. [Son durum ve kabul kayıtları](AKTIF_GOREV.md#birleşik-görev-tamamlandı)
+04A.1, 04B, 05 ve 06 kabul kayıtları korundu. 07 ve PROD kapsam dışıdır. 02C açık uçlu kalibrasyonu `PAUSED_BY_USER` durumundadır. Aşama 08 için dondurulmuş vakalara yönelik çalışma sürer.
 
 ## Tarihsel çekirdek plan
 

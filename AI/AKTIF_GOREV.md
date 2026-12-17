@@ -1,13 +1,96 @@
-# Aktif Görev · Cortex Nihai MCP ve Kurumsal Kullanım Kabulü
+# Aktif Görev — Cortex Nihai Teknik ve MCP Kabulü
 
-**Aşama 08 | TLCSKY-11585 | AÇIK**
+**Aşama 08 | TLCSKY-11585 | AÇIK | 17.12.2026**
+**Başlangıç:** `dd5326cfcbe5d179e66c8df6a2ea2bd107b2ac9a` (14.12.2026, doğrulanmış Cortex `origin/main`).
 
-13.12.2026 tarihli onaylı talimat, başlangıç `873c5dc2905a0f492cce877c3b57d681ec8bb1db` üzerinden yalnız Aşama 08'i kapsar. Önceki birleşik görev aynı başlangıç revizyonunun belge geçmişinde korunur.
+## 1. Amaç ve yetki
 
-Oracle snapshot ve artımlı analiz değişiklikleri normal Cortex `origin/main` hedefine gönderildi. LiteLLM dağıtım kimliği iki gerçek profille doğrulandı. Normal worker, GPU Git adayında 61.482 ve SKY Git adayında 46.833 parçanın tamamını vektörledi. Dondurulmuş 12 olumlu ve 4 olumsuz vaka ayrı yerel aday servislerinde üç gerçek hibrit MCP koşumunu geçti.
+Bu, Aşama 08'in nihai devam görevidir. Yeni aşama veya özellik açma. Mevcut Cortex'i gerçek GPU ve SKY kaynakları üzerinde doğrulanmış, güvenli, güncel bilgi paketi üreten ve ayrı MCP servislerinden kullanılabilen son teknik teslim durumuna getir. Önceki tamamlanmış aşamaları yeniden başlatma. Açık teknik sorunları sadece raporlamakla kalma; kök nedenlerini gider, test et ve aynı görevde devam et.
 
-F01–F05 için Oracle DEV karma adayında gerçek model koşumu, SKY ODI girdisi, tam anlamsal kapsam, önceki Oracle DEV arama vakalarının gerçek hibriti, geniş adayların yapısal yayın engelleri ve kurum kanıtları açık. Geniş adayların yayın kapsamı denetimi iki projede de reddetti.
+Kullanıcının 17.12.2026 tarihli kararıyla **SKY ODI ilk teslimin zorunlu kapsamından çıkarılmıştır**. SKY ODI desteği kodda korunur; eksik SKY ODI girdisi `OUT_OF_SCOPE` olarak kaydedilir, yayın/kabul engeli sayılmaz. Bu tek kaynak kapsamı değişikliğidir. GPU ODI zorunludur. Önceden kapsam dışına alınan 07, canlı ODI repository, LDAP/SSO geliştirmesi ve PROD yayını yeniden açılmaz. 02C'nin açık uçlu model kalibrasyonu `PAUSED_BY_USER` kalır; nihai anlamsal kabul için gerekli sabit gerçek vakaların hedefli tamamlanması bu görevdedir.
 
-14.12.2026 tarihli devamda aynı GPU ve SKY kaynaklarıyla v13 yapısal adayları doğrulandı. Backend ayrıştırmasında 533 bulgu çözüldü. Yayın engeli sayısı GPU'da 6, SKY'da 3 olarak sürüyor. [Kaynak bazında engel ve gereken kanıtlar](16_DOGRULAMA_SONUCLARI.md#aşama-08--yayın-engellerinin-kaynak-doğrulaması)
+Doğrulanmış her iç adımın kodunu, testini ve kanıt kaydını TLCSKY-11585 önekli commit ile yalnız Cortex `origin/main` hedefine normal push yap. Kullanıcıdan her adımda onay isteme. Mevcut yerel değişiklikleri ve diğer projeleri koru; force push, dış repo push, PROD, kurum güvenlik onayı verme, uygulama DB'sinde işlem yapma ve yetki genişletme yasaktır. Gerçek kurum onayı veya eksik kaynak sahibinden bilgi gerekiyorsa bağımsız işleri bitir, tek toplu engel kaydı bırak; sahte kabul üretme.
 
-Kriterler, ölçümler ve kanıt konumu [08 devam kaydında](16_DOGRULAMA_SONUCLARI.md#aşama-08--model-revizyonu-ve-124-devam-kontrolü) bulunur. [Yerel kullanım](18_ISLETIM_VE_KABUL.md#aşama-08--yerel-kullanım). 02C `PAUSED_BY_USER`. 07, LDAP/SSO ve PROD yayını kapsam dışıdır. Yeni aşama açılmaz.
+## 2. Başlangıç ve sabit kapsam
+
+Repo kökündeki AGENTS.md, AI/00_DOSYA_HARITASI.md, AI/13_GELISTIRME_PLANI.md, AI/16_DOGRULAMA_SONUCLARI.md ve AI/18_ISLETIM_VE_KABUL.md üzerinden ilgili bölümleri oku. Güncel `origin/main`, mevcut çalışma ağacı, yerel paketler, job/checkpoint'ler ve doğrulama kanıtlarının hash/sürüm eşliğini kontrol et. Önceki aşama 04A.1, 04B, 05 ve 06 sonuçları ile 03/03B UI kabulünü tarihsel olarak koru.
+
+| Proje | Zorunlu kaynaklar |
+|---|---|
+| GPU | gpu-fusion (backend, frontend ve Partner bileşenleri), gpu-db Git DDL, onaylı GPU DEV Oracle metadata snapshot'ı, mevcut GPU ODI 11g ve 12c Smart Export XML |
+| SKY | sky-microservis, sky-spring-ui, sky-db Git DDL; ODI kapsam dışı |
+
+Partner ayrı proje değildir. GPU Git DDL adayı ve GPU DEV karma adayını farklı, açıkça tanımlı kaynak kapsamlarında değerlendir; aynı Oracle nesnesini iki kez birleştirip çelişkili kaynak üretme. Gerçek bir sürümle eşleştirilmeyen DEV/Git verisini PROD bilgisi sayma. Mevcut kaynakların seçili Git revizyonları, XML hash'leri ve erişim politikalarını temel al; kapsam veya revizyon farkı oluşursa eski/yeni kanıtı karşılaştır ve yalnız gerekli işi tekrar et. Sabit dizin, dil veya teknolojiye bağımlı proje varsayımı ekleme.
+
+Mevcut v12 GPU Git 61.482/61.482 ve SKY Git 46.833/46.833 vektör kabulü, üç ardışık 12 olumlu/4 olumsuz gerçek hibrit sonucu ve v13 yapısal adayları geçerli başlangıç kanıtlarıdır. v13 için önceki ölçümde GPU 241 ve SKY 495 yeni eşsiz vektör girdisi belirlenmiştir; bu bir tahmindir, kesin üst sınır değildir. Son kapsamı yeniden ölç. Mevcut tüm doğrulanmış girdileri koru.
+
+## 3. Tamamlanacak işler (aynı görev içinde sırayla)
+
+### 3.1 Kaynak kapsamı ve yayın engelleri
+
+- Aşama 08 v13 raporundaki altı GPU ve üç SKY zorunlu kaynak engelini kayıt türü, kök neden, kanıt ve etkisine göre ayır. GPU DB 12.828 ve SKY DB 27.802 bulgunun her birini bağımsız hata sayma; ortak parser/kural eksiklerini grupla. Aynı nedene tek genel çözüm ve regresyon testi yaz.
+- Oracle DDL/PLSQL söz dizimi, constraint, supplemental log, tablo/kolon, paket/rutin, okuma-yazma, join, filtre, hesaplama ve dönüşüm lineage eksiklerini gerçek kaynaklarla gider. Export yönetim JSON'larını içerik ve işlevine göre doğru sınıflandır; teknik girdi muhasebesini gizleme.
+- Backend, frontend ve Partner güvenlik filtresi işaretlerini incele. Güvenli normalizasyonla gereksiz yanlış pozitifleri gider; gerçek sır ve zararlı içerik karantinasını koru. Dinamik URL, Spring route, proxy/yol öneki, servis ve DB bağı için sürümle eşleşen kaynak kanıtını ara. Kesin ilişkileri doğru yönle üret.
+- GPU ODI 11g/12c için mevcut Smart Export XML'i, native anahtar, alias/dataset, expression, mapping, physical/logical schema ve context bağlarını kullanarak çöz. XML'de gerçekten bulunmayan hedefi uydurma. Yerelde mevcut tamamlayıcı yetkili kaynakları araştır; canlı ODI bağlantısı kurma.
+- Dinamik SQL, belirsiz hedef, eksik XML alanı, kaynak filtresi veya kanıtsız yönlendirme için sınırı açık kaydet. Kanıtsız ilişkiyi VERIFIED yapma. Var olan onaylanmış dışlama ve güvenlik politikasını uygula; salt sayaç düşürmek için zorunlu kaynağı isteğe bağlıya alma, blokeri gizleme, kabul kontrolünü gevşetme veya aday içeriğini elle düzenleme.
+- Aynı gerçek kaynaklar üzerinde önce/sonra envanter, nesne/ilişki/kanıt kimliği ve açık bulgu karşılaştırması yap. Mevcut doğrulanmış kayıtlarda açıklanmamış kayıp, sahte ilişki ve yetki sızıntısı 0. Tüm kapsam içinde çözülebilen teknik engelleri kapat; gerçekten eksik kaynak, kanıt veya harici yetki varsa kalan kayıt ve gerekli girdiyi ayrı göster. Normal onay kapısının sonucunu ölç.
+
+### 3.2 Gerçek uzman analizi ve anlamsal kalite
+
+- Normal yönetim API → worker → keşif → teknoloji/bileşen uzmanları → sentez → bağımsız doğrulama → indeks → paket hattını kullan. GPU DEV karma adayı ve seçili GPU/SKY kapsamlarının tam anlamsal analiz boşluklarını tamamla. Önceden doğrulanmış işi geçerli hash, profil, talimat, efor ve kanıt eşliğinde tekrar kullan.
+- Yapısal katalogdan çıkarılabilen olguları ayrı model çağrısıyla tekrar sorma. Birim ve benzer kaynakları güvenli kanıt sınırında gruplandır; model çağrısını yalnız anlamsal katkı gerektiren açık birimlere yap. Bağlam veya model cevabı doğrulaması eksikse ilgili birimi hedefle; tüm projeyi yeniden derleme.
+- Gerçek model profili ve sürümünü yönetim ayarlarından al. Uzman, sentez ve bağımsız doğrulama rollerinin mevcut sözleşmesini koru. Gerçek çıktı ve kaynak kanıtı olmadan tamamlanmış durum verme; ANALYSIS_INCOMPLETE engelini gerçekten çöz. İş kuralları, hesaplama, kaynak-hedef lineage, çağrı/etki analizi ve test verisi taslağı gibi rol senaryolarında doğru bilgi ve kanıtı sınayarak sonuçları kaydet.
+- Mevcut 02C sabit 29 gerçek vaka kaydını incele; nihai kaliteye bağlı önceki başarısız/eksik veya geçerliliğini yitirmiş vakaları hedefli tamamla. Tarihsel eşikleri, dondurulmuş vaka kimliklerini ve kaynak dayanaklarını düşürme; rastgele model yarışması veya yeniden kapsamlı kalibrasyon açma. Aşama 08'in 12/4 kaynağa dayalı MCP kabulünden ayrı olarak nihai üretilen yanıtın doğruluğunu ölç. Model iddiasını kendi kendisiyle doğrulanmış sayma.
+- Model erişimi sınırsız bütçelidir; yeni toplam istek/para kotası koyma. Ancak gereksiz çağrı, sonsuz tekrar, her modelde tekrar ve tam projeyi defalarca analiz etme yok. Çağrılar ölçümlensin (model/rol, girdi-çıktı/cache tokenı, süre, durum, biliniyorsa maliyet). Gateway rate limit, model context ve gerçek güvenlik sınırlarına uy; checkpoint/resume ile başarılı işi yeniden çağırma. Süreğen hatada yöntemi düzelt; değişmeyen bir hatayı körlemesine tekrarlama. Sabit kabul üç ardışık başarı verdiğinde o koşumu bitir.
+
+### 3.3 Tam güncel indeks ve bilgi paketi
+
+- Nihai gerçek GPU Git, GPU DEV karma ve SKY Git kapsamlarına ait doğrulanmış paketleri normal üretim hattında hazırla. GPU/SKY proje izolasyonu, ayrı runtime kökü ve Partner'in GPU altında kalması zorunlu.
+- Contextual Embedding, exact/FTS, graph ve vektörleri birlikte oluştur. Aynı kaynak, kapsam, ön işleme ve doğrulanmış LiteLLM dağıtım fingerprint'ine sahip vektörleri kullan. Yalnız yeni/değişmiş eşsiz girdileri çağır. Oracle DEV karma adayının açık gerçek embedding/model koşumunu tamamla. Değişen dağıtım kimliğini, vektör boyutunu veya kapsamı uyumsuz cache ile karıştırma.
+- Her son adayda uygun parça/vektör kapsamı %100, 1.024 boyut ve normalize vektör (mevcut Embedding-IT sözleşmesi), manifest hash, SQLite bütünlüğü, FTS, kaynak kanıtı, yetki kapsamı ve güncel sürüm eşliği. Silinen bilgi aktif katalogdan kalkmalı; eski release ve önceki geçerli paketin güvenliği korunmalı.
+- Artımlı işi temiz tam derleme referansıyla karşılaştır. Değişikliksiz işte yeni model çağrısı ve yeni paket 0. Rate limit, iptal, kesinti, yeniden başlatma ve lease değişiminde doğru checkpoint sürsün.
+- Tek etkin güncel paket ilkesini koru. Aday paketi otomatik PROD kabul etme. Normal paket onay/yayın kontrolünü ve yerel test makbuzuyla gerçek geniş paket aktivasyonunu çalıştır; kapsamı açık adayı bypass ile aktive etme.
+
+### 3.4 Son MCP, güvenlik ve işletim doğrulaması
+
+- Ayrı GPU ve SKY runtime süreçlerinde gerçek nihai paketleri normal CLI/Streamable HTTP üzerinden aç. Mevcut beş MCP aracını gerçek istemciyle doğrula; Codex istemcisi ve desteklenen OpenCode yapılandırmasındaki açık entegrasyon sorununu araştırıp ürün kaynaklıysa gider. Gerçek sorgu profiliyle hibrit arama, exact önceliği, graph yönü, kaynak kanıtı, paket sabitleme ve model kesintisinde sözcüksel fallback; zorunlu hybrid isteğinde açık bağımlılık hatası.
+- Aşağıdaki sabit kabul senaryolarını son paket sürümünde ve gerçek model ile tamamla. Üç tarihsel Oracle DEV arama vakasını Git adayına zorla uyarlama; doğru DEV snapshot/paket ve kaynak hash'leriyle çalıştır. Son kaynak kanıtı ve sonuç derecesini bağımsız doğrula.
+- Runtime salt okunur SQLite bilgi katmanıdır. Canlı iş DB'sine bağlantı, kullanıcı SQL/DDL/DML veya shell çalıştırma yok. Yönetim/worker yalnız onaylı Oracle hedefinde sabit, parametreli metadata okuması yapabilir. SQL/INSERT yalnız taslak olarak üretilir; test verisi sentetiktir.
+- Mevcut güvenlik kabul matrisinin tamamını aynı son ürün revizyonunda kapsayan kontrollü testleri gerçekleştir. Prompt ve SQL injection, yetki/proje/kanıt izolasyonu, sır sızıntısı, Host/Origin/auth, paket bütünlüğü, ZIP/XML/path saldırıları, SSRF ve sahte doğrulama negatiflerini koru. Önceki geçerli paketin korunması, yayın çatışması ve geri dönüşü doğrula. HTTPS/TLS'yi kurum şablonuna uygun, yerel kontrollü test veya mevcut yetkili non-PROD altyapıyla sınayarak yerel HTTP pilotundan ayır; kurum sertifikası/SSO/kurul onayı yoksa uydurma.
+- UI mevcut kurumsal ikon–metin–renk, DataGrid ve audit standartlarını korumalı. Proje seçimi; Genel Bakış ve mimari harita; kaynaklar, toplu/seçili tarama; LiteLLM model/rol/efor ve talimatlar; derleme/analiz ilerlemesi ve gerçek model kullanım kayıtları; Bilgi Keşfi ve kanıt gösterimi gerçek son paketle incelensin. Yeni ekran/özellik açma; sadece gerçek hata ve kabul eksiklerini düzelt. Masaüstü, dar görünüm, açık/koyu tema ve temel klavye davranışlarını koru.
+- Ayrı yönetim/runtime Python regresyonu, UI TypeScript/Vite derlemesi, ilgili Edge/Playwright testleri, bağımlılık kontrolleri ve güncel SBOM; mevcut ortamın izin verdiği container/CI kontrolü. Normal kurulum/çalıştırma komutlarını ve yeniden üretilebilir gerçek kabul kayıtlarını güncelle.
+
+## 4. Değişmez nihai kabul kapıları
+
+| Kapı | Son teknik kabul |
+|---|---|
+| F01 | GPU Git ve GPU DEV karma kaynaklar, GPU ODI 11g/12c ve SKY Git kod/DDL normal gerçek akışta; gerekli gerçek model koşumları ve kapsam/kanıt eşliği tamam. SKY ODI kapsam dışı. |
+| F02 | Son adaylarda tam uygun embedding kapsamı; doğrulanmış uzman/sentez/bağımsız inceleme kapsamı, eksik analizlerin doğru muhasebesi; kayıp kanıt, izinsiz içerik ve sahte VERIFIED bağ yok. |
+| F03 | Nihai gerçek hibrit MCP, gerçek istemci, beş araç, aşağıdaki sabit eşikler ve üç ardışık başarı. Üç Oracle DEV vakası dahil. Üretken yanıt kalitesi ayrıca kanıtlanır. |
+| F04 | Geniş son paketler normal yayın kapsamı ve bütünlük kapısından geçer, ayrı yerel test imzasıyla normal etkinleştirme/geri dönüş doğrulanır. Güvenilir kurumsal non-PROD makbuz ve güvenlik kararı ayrıca gerçek kanıtla değerlendirilir. |
+| F05 | Son revizyonun tüm zorunlu yerel ürün testleri, gerçek UI, kapsam, güvenlik ve işletim kabulü geçer; F01–F04 kanıtları ile kapanış kaydı tamam. |
+
+**Mevcut dondurulmuş kabulü değiştirme:**
+
+- Aşama 08 korpusu: 12 olumlu (GPU 6, SKY 6) ve 4 olumsuz (ikişer) gerçek vaka. Her projede en az 5/6, toplam en az 11/12; olumsuzlar 4/4; kritik hata 0. Üç ardışık koşumda aynı eşikler geçmeli. Önceki 12/12 seviyesi korunmaya çalışılmalı.
+- Aşama 05 korpusu: 24 olumlu, 4 olumsuz; exact Top1 8/8, kaynak kanıtı 24/24, Recall@5 en az 23/24; negatifler 4/4. Gerçek hibrit ölçümü ve üç tarihsel Oracle DEV vakası zorunlu; kontrollü/sentetik vektör veya yalnız lexikal sonuç gerçek hibrit yerine geçmez.
+- Sabit vaka setleri, beklenenler, kaynak hash'leri, izin kapsamı ve eşikler ilk model çağrısından önce kontrol edilir. Sadece SKY ODI kapsam dışı kararı uygulanır; mevcut GPU/SKY kabul vakalarını silme/değiştirme/kolaylaştırma. Aynı son ürün revizyonu / doğrulanmış paket ve dağıtım kimliğiyle üç başarılı tekrardan sonra yeni tekrar yapma. Kod, kaynak veya model değişirse etkilenen kabulü yeniden doğrula; geçmiş geçişi güncel koşum gibi sunma.
+- Birim testlerinin izole runtime'da çalıştırılanları gerçek sonuçlarıyla ayır; beklenen skip ile çözülmemiş skip'i karıştırma. Hiçbir zorunlu yerel test FAIL/BLOCKED/NOT_RUN kalamaz; kurumun dış bağımlı kapıları ayrı ve dürüst gösterilir.
+
+## 5. Kapanış ve teslim
+
+Her doğrulanmış adımda checkpoint, test komutu/sonuçları, kaynak ve paket özeti, gerçek model kullanım muhasebesi ile aynı aktif görevde ilerlemeyi kaydet; commit/push yap. Ham kaynak, iç ağ bilgisi, model promptu, parola/token, gerçek paket veya gizli veri Git'e taşınmayacak. Mevcut repo dışı güvenli yapılandırmayı uygulamanın secret loader'ı üzerinden kullan; yeni anahtar isteme veya sır dosyasını çıktıya alma.
+
+Aşağıdaki belgeleri güncelle: AI/AKTIF_GOREV.md, AI/13_GELISTIRME_PLANI.md, AI/16_DOGRULAMA_SONUCLARI.md, AI/18_ISLETIM_VE_KABUL.md, kapsam kararı için AI/02_KARAR_KAYDI.md ve README.md. Tarihsel ölçümleri silme; güncel durumlarla çelişen eski özetleri, yanlış bağlantıları ve eskimiş kurulum komutlarını düzelt. Ortak skill repo'sunu değiştirme.
+
+Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve somut kanıt; GPU/SKY kapsam ve yayın engellerinin önce/sonrası; gerçek model ve embedding muhasebesi; üç ardışık kabul tablosu; bağımsız runtime/UI/güvenlik testleri; son commit/push ve çalıştırma komutları bulunmalı.
+
+**Duruş kuralı:** Kullanıcı yalnız SKY ODI'yi kapsam dışı bırakmıştır; önceki güvenlik ve yayın kapılarını atlama. Teknik olarak tamamlanabilen her işi bitir. Tüm zorunlu teknik kabul geçerse teknik teslimi tamamlandı olarak kaydet. Gerçek kurum güvenlik kararı veya güvenilir non-PROD makbuzu gibi dış yetkili kanıtlar yoksa bunları `BLOCKED/NOT_RUN` bırak; teknik teslim ile kurum onayını karıştırma ve tüm F01–F05 tamamlanmadan Aşama 08'e `COMPLETED` yazma. Teknik engel kalırsa da nedenini ve çözüm için tam olarak kimin/ne sağlaması gerektiğini tek son raporda göster; yerel bağımsız işleri eksik bırakma. Son doğrulanmış commit'i normal push ile teyit et. Yeni aşama başlatma.
+
+## 6. Doğrulanmış adımlar
+
+### 17.12.2026 · Kapsam ve başlangıç doğrulaması
+
+`origin/main` ucu ve çalışma tabanı `dd5326cfcbe5d179e66c8df6a2ea2bd107b2ac9a` ile eşleşti. Ana yerel çalışma ağacındaki kullanıcı değişiklikleri korunarak mevcut Aşama 08 çalışma ağacı kullanıldı. Dondurulmuş 12/4 vaka dosyasının ve tarihsel hibrit raporun SHA-256 özetleri [önceki kanıt kaydıyla](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım) eşleşti. Eski v12/v13 adayları ve vektör önbelleği yerelde bulundu.
+
+Başlangıç revizyonunda yönetim regresyonu 214 başarılı ve 7 ayrı runtime bağımlılığına ait atlama verdi. Ayrı runtime sözleşme ve MCP koşumu 14/14 geçti. TypeScript/Vite, 14 genel Edge senaryosu ve 3 ayrı Oracle/analiz fixture senaryosu geçti. Yönetim, runtime ve UI bağımlılık taramalarında araçlar bilinen açık bildirmedi. İki LiteLLM profili model kataloğuna erişti ve Embedding-IT kaydı görüldü. Bu adımın üretken model/embedding isteği 0. Son adaylara ait F01–F05 işlemleri açık.

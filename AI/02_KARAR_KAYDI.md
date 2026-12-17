@@ -4,6 +4,8 @@
 
 13.12.2026 tarihli TLCSKY-11585 talimatı 08'i açtı. Doğrulanan Cortex değişiklikleri yalnız mevcut `origin/main` ucuna normal push ile gönderilir. Kullanıcının çalışma ağacı ayrı tutulur. 07 yol haritası dışında, 02C `PAUSED_BY_USER` durumundadır. ODI girişi Smart Export XML ile sınırlıdır. Kurumsal güvenlik ve dağıtım kararları kendi kurum kanıtlarını gerektirir.
 
+17.12.2026 kullanıcı kararıyla SKY ODI ilk teslimde `OUT_OF_SCOPE` durumundadır. GPU ODI 11g ve 12c zorunludur. Sabit F01–F05 kriterleri ve dondurulmuş vaka setleri korunur. 02C açık uçlu kalibrasyon `PAUSED_BY_USER` durumundadır. Nihai kabulü etkileyen dondurulmuş vakalar Aşama 08 içinde hedefli incelenir.
+
 Oracle için kaynak, Oracle profil sürümü, proje, izinli ortam ve içerik özeti aynı olan önceki snapshot açıkça seçilebilir. Geçersiz snapshot işi durdurur. Oracle DEV ve Git DDL kapsamı kesiştiğinde yönetim ayrı kaynak kanıtlarını gösterir ve paket yayın ile model işlemleri engellenir.
 
 Artımlı analiz tüm güncel birimleri ve sentez kapsamını muhasebeleştirir. Model isteği, kanıt kimlikleri, kapsam, derleyici, model ve talimat eşleştiğinde daha önce doğrulanmış görev çıktısı güncel snapshot kimlikleriyle tekrar bağlanır. Önceki doğrulama bulunmadığında yeni sonuç normal doğrulama kapılarından geçer. Küçük artımlı işler için mevcut sınır korunur ve kapsanmayan birimler açık kalır.
@@ -16,7 +18,7 @@ Spring eşlemesi sınıf ve yöntemin sabit yollarından ve tek tanımlı HTTP y
 
 Manuel Artımlı Güncelle, istek anında sabitlenen önceki tam paket ve yeni kaynak snapshot'ı üzerinden yürür. Aynı girdi ve politika yeni paket veya model isteği üretmez. Tam değişmez aday, değişen kaynakların ayrıştırması ve doğrulanmış önceki çıktıların yeniden kullanımıyla oluşturulur. Model ve talimat değişikliği, erişim kaybı veya geniş etki kapsamı yapısal güvenli durumu ve inceleme ihtiyacını açık tutar. Aktif runtime paketinin değiştirilmesi mevcut operatör yayın kapısına bağlıdır. [06 kabulü](16_DOGRULAMA_SONUCLARI.md#aşama-06--artımlı-güncelleme-kabulü)
 
-04A.1, 04B, 05 ve 06 tamamlandı. ODI için Smart Export XML ve güvenli ZIP geçerlidir. 07 yol haritası dışında, 02C PAUSED_BY_USER. 08 nihai MCP ve kurumsal yayın kabulü henüz başlatılmadı.
+04A.1, 04B, 05 ve 06 tamamlandı. ODI için Smart Export XML ve güvenli ZIP geçerlidir. 07 yol haritası dışında, 02C PAUSED_BY_USER. 08 nihai MCP ve kurumsal yayın kabulü açık.
 
 ## Aşama 04A.1 · Oracle tam şema edinimi
 
