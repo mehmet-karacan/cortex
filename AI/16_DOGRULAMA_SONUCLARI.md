@@ -8,18 +8,19 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 
 | Kapı | Sonuç | Kanıt ve açık koşul |
 |---|---|---|
-| F01 | BLOCKED | Üç zorunlu kaynak kapsamı normal yerel derleme hattında doğrulandı. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
-| F02 | BLOCKED | Üç v15 adayının uygun embedding kapsamı %100. Son açık sabit vaka GPU-03 gerçek uzman ve bağımsız incelemeyle geçti. Tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
+| F01 | BLOCKED | v16 üç kaynak kapsamında 373 yapısal kapsam bulgusunu çözdü. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
+| F02 | BLOCKED | Üç v16 adayının uygun embedding kapsamı %100. Son açık sabit vaka GPU-03 gerçek uzman ve bağımsız incelemeyle geçti. Tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
 | F03 | PASS | Son v15 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Gerçek Codex/OpenCode, paket sabitleme, yetki ve fallback geçti. Üretken yanıtlar ayrı ilk koşum ve hedefli kontrollerle doğrulandı. |
 | F04 | BLOCKED | GPU ve SKY dar gerçek kaynak pilotları v16 ile normal onay, yerel imzalı etkinleştirme ve geri dönüşten geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş yayın için kurum non-PROD makbuzu ve güvenlik kararı da bekleniyor. |
 | F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
 
-### Kapanış için gereken girdiler
+### Kurumdan gereken girdiler
 
-- GPU/SKY kaynak sahipleri karantinaya giren dosyaların temiz karşılığını veya güvenlik sahibinin dosyaya bağlı dışlama kararını sağlar. GPU/SKY veri kaynağı sahipleri dinamik SQL hedeflerini, eksik paket gövdelerini ve çapraz şema bağlarını sürümlü metadata veya kaynak kanıtıyla tamamlar.
-- GPU ODI sahibi 11g ve 12c için seçili revizyonlarla eşleşen tamamlayıcı Smart Export sağlar. GPU, Partner ve SKY dağıtım sahipleri frontend yolları, servis ve proxy hedefleri için aynı uygulama sürümünün eşlemesini sağlar.
-- Tam kaynak girdileriyle etkilenen uzman birimleri normal hattın kanıt, sentez ve bağımsız inceleme denetimlerinden geçirilir. Sürüm ve mevcut doğrulanmış girdi önbelleği yeniden kullanılır.
-- Kurum yayın sahibi geçerli non-PROD uygulama sürümü ve kaynak kümesi için imzalı makbuz, güvenlik sahibi karar kaydı sağlar. Kurum CI ortamında container derleme ve yürütme kanıtı alınır. Normal geniş paket onayı ve yerel etkinleştirme/geri dönüş bu paketlerle doğrulanır.
+- **Temiz kaynaklar.** GPU ve SKY kaynak sahiplerinden karantinaya giren dosyaların temiz karşılıkları veya güvenlik sahibinin dosyaya bağlı dışlama kararı.
+- **Oracle kaynakları.** GPU ve SKY veri kaynağı sahiplerinden eksik DEV paket gövdeleri, dinamik SQL hedefleri ve çapraz şema bağları için uygulama sürümüyle eşleşen metadata veya kaynak kanıtı.
+- **GPU ODI.** Seçili 11g ve 12c revizyonlarındaki açık tablo, kolon, ifade ve context anahtarlarını kapsayan tamamlayıcı Smart Export dosyaları.
+- **Yönlendirme eşlemeleri.** GPU, Partner ve SKY frontend yollarını gerçek servis ve proxy hedeflerine bağlayan, uygulama sürümüyle eşleşen dağıtım manifesti.
+- **Kurum yayın kanıtı.** Yetkili sahibinden imzalı non-PROD uygulama ve kaynak makbuzu, kurum güvenlik kararı ve kurum CI ortamından container derleme/çalıştırma çıktısı.
 
 ### GPU-03 uzman kurtarması
 
@@ -32,6 +33,16 @@ Gerçek hedefli worker iki sabit dosyayı ve 12 planlı uzman paketinden ilgili 
 Oracle ayrıştırıcısı `COUNT(*)` için tablo okumasını ve hesaplama kanıtını korur. Nitelemesiz, tırnaksız `ROWNUM` fiziksel kolon bağı üretmez. Açık kolon başvuruları ve gerçek wildcard izdüşümleri mevcut kapsam denetiminden geçer. Eski Oracle ayrıştırma önbelleği geçersizleşir. Ayrıştırıcı, önbellek ve artımlı doğrulama grubu 64/64 geçti. [Oracle COUNT](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COUNT.html) · [Oracle ROWNUM](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ROWNUM-Pseudocolumn.html)
 
 GPU DEV v16 karma adayında mevcut onaylı snapshot yeniden kullanıldı. Açık yapısal kayıt sayısı 12.416'dan 12.360'a indi. Nesne, ilişki ve kanıt kaybı 0. Uygun 63.126 vektörün tamamı v15 adayından geldi. Yeni model isteği 0. Altı zorunlu kaynak yayın engeli kaldı. Repo dışı ölçümler `oracle-vektor-v16.local.json` ve `v16-oracle-yayin-kapsami.local.json`.
+
+| Değişmez kaynak kapsamı | v15 açık yapısal DB kaydı | v16 açık yapısal DB kaydı | Çözülen | Tam v16 vektörü |
+|---|---:|---:|---:|---:|
+| GPU Git | 9.071 | 9.035 | 36 | 64.479 / 64.479 |
+| SKY Git | 21.531 | 21.250 | 281 | 52.806 / 52.806 |
+| GPU DEV karma | 12.416 | 12.360 | 56 | 63.126 / 63.126 |
+
+Toplam 373 açık DB kaydı çözüldü. Üç adayda v15 ile aynı kaynak snapshot ve kaynak özetleri doğrulandı. Önceki nesne, ilişki ve kanıt kimliklerinin tamamı bulundu. 180.411 uygun vektör mevcut önbellekten üretildi. Yeni model çağrısı 0. GPU ve SKY web'de dinamik adresler ile kaynak revizyonuna bağlı yönlendirme ispatı açık kaldı. Karantina karşılaştırmasında kaynak özetleri denetlendi. GPU UI ve Partner UI dosyalarında, izinli ilkel TypeScript alan tipi bildirimiyle tek başına açıklanabilen bir karantina dosyası bulunamadı. Ham değerler rapora alınmadı.
+
+v16 yönetim regresyonu 234 koşumdan 224 başarı ve izole runtime bağımlılığına ait 10 atlama verdi. `CORTEX_PILOT_RUNTIME_PYTHON` ile ayrı runtime yayını da bu grupta çalıştı. İzole runtime 17/17, TypeScript/Vite ve Edge 14/14 genel, 2/2 uzman ve 1/1 Oracle fixture koşumu geçti. Yönetim ve runtime `pip check` temiz, UI `npm audit` toplam bulgu sayısı 0. Docker/Podman ve kayıtlı WSL dağıtımı bu ortamda bulunmadı. Kurum container ve CI yürütmesi `NOT_RUN`.
 
 GPU ve SKY için önceki dar gerçek kaynak kapsamı, yerel imzalı yayın pilotunda yeniden kullanıldı. Normal yönetim API'si v16 adayını onayladı ve etkinleştirdi. Runtime iki ayrı kökten geçerli paketi okudu. Aynı API ile eski geçerli pakete dönüldü. İki projede de kaynak kapsamı eşleşti. Bu çalışma `local-test` ortamına ait ve kanıtı `v16-imzali-yerel-yayin.local.json` dosyasında.
 

@@ -7,7 +7,7 @@ F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Kalan zorunl
 
 `GPU-03` sabit kaynak hash'leri ve normal worker doğrulamasıyla `PASS` oldu. Geniş uzman kapsamı açık.
 
-Oracle v16, `COUNT(*)` ve nitelemesiz `ROWNUM` için fiziksel kolon bağı aramıyor. GPU DEV karma adayında aynı kaynak snapshot ile 56 açık yapısal kayıt çözüldü. Altı zorunlu kaynak engeli sürüyor.
+Oracle v16, `COUNT(*)` ve nitelemesiz `ROWNUM` için fiziksel kolon bağı aramıyor. GPU Git, GPU DEV karma ve SKY Git adaylarında toplam 373 açık yapısal DB kaydı çözüldü. Önceki nesne, ilişki ve kanıtlar korundu. 180.411 vektör yeniden kullanıldı. Geniş yayın için GPU'da altı, SKY'da üç zorunlu kaynak engeli sürüyor.
 
 ## 1. Amaç ve yetki
 
