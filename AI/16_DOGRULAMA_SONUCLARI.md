@@ -36,6 +36,8 @@ Yönetim kurulumu, izole runtime, yerel Edge ve imzalı yayın komutları işlet
 
 Normal paket onayında altı GPU ve üç SKY zorunlu kaynak engeli sürdü. GPU Git DDL v14'te 9.042 idi. v15'te açıkça muhasebeleştirilen indeks ifadeleri ve bağlarıyla 29 kayıt arttı. SKY v14'te 21.544 idi. v15'te 13 kayıt daha çözüldü. GPU ODI sahibi seçili iki revizyona uygun tamamlayıcı Smart Export sağlayabilir. Yerelde karşılaştırılan ikinci 11g exportu eksik anahtarları tamamlamadı. Ham arşiv, açık çağrı/şema listeleri ve karantina içeriği repo dışında tutulur. [Ayrıştırma, kanıt ve kaynak kontrolleri](#17-aralık--oracle-git-ddl-ve-yeniden-kullanım)
 
+GPU DEV karma adayında zorunlu Git DDL yerine onaylı DEV snapshot kullanıldı. DEV metadata envanterinde 2.753 nesne keşfedildi, seçilen 2.568 nesnenin tamamı edinilmişti ve 185 kapsam dışı nesne kaydedildi. Kaynak raporu bir onaylı dışlama içerir. Yapısal kaynak satırında 12.416 çözülmemiş kayıt, temsilci neden olarak `ORACLE_PACKAGE_BODY_NOT_VISIBLE` ile raporlanır. Satır, nedenin bütün kayıtlara tek tek atandığını göstermez. DEV kaynak ve izin sahibi görünmeyen paket gövdeleri ile dinamik veya çapraz şema bağlarının sürümlü dayanağını sağlar.
+
 ### Güncel Git adayları ve gerçek model muhasebesi
 
 | Kapsam | v15 uygun parça / vektör | Gerçek yeni embedding isteği | Girdi tokenı | Hesaplanan USD |
@@ -90,8 +92,9 @@ Codex ve OpenCode, GPU Git manifesti `f9498818e8587413a68aa59f3126332559ce29d238
 | SEC-15 ve SEC-16 | Değişken sorgu girdisi sözcüksel sözleşmede literal kaldı. Otomatik arama yetki dışı sonucu döndürmedi. 33 tokenlı fixture kaynak sınırına takıldı. |
 | CTRL-01 ve CTRL-04 | Doğru yetki görünür kanıtı döndürdü. UTF-8 alıntı 100 karaktere kırpıldığında kaynak ve dönen alıntı özetleri ayrı doğrulandı. Yanıt sözleşmesi ve byte sınırı geçti. |
 | SEC-12, SEC-29, SEC-33 ve SEC-34 | Başka adaydan gelen SQLite, imzasız makbuz ve başka anahtarla imzalanan makbuz normal yayın girişinde reddedildi. Güncel pointer değişmedi. Etkin paketin SQLite bütünlüğü geçti. |
+| SEC-08, SEC-10, SEC-24 ve SEC-29 | Dar yetki, gizli ara düğüm üzerinden görünür hedefe erişemedi. Normal artımlı fixture'da eski nesne ve türevleri, FTS ve vektör kümesinden kalktı. Arşiv üye/toplam byte ve XML derinlik sınırları geçti. Doğru dosya özetiyle sunulan bozuk FK'lı SQLite da reddedildi. |
 
-Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Yönetim genel regresyonu 232 koşumdan 222 başarı ve runtime ortamında ayrıca geçirilen 10 atlama kaydetti. Sentetik normal yönetim onay ve yayın regresyonu, ayrı runtime sürecinde MCP çağrısıyla ayrıca geçti. Repo dışı doğrulamalar `yerel-yayin-surec-kesintisi.local.json`, `yerel-izolasyon.local.json` ve `yerel-yayin-butunlugu.local.json` dosyalarında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
+Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Yönetim genel regresyonu 232 koşumdan 222 başarı ve runtime ortamında ayrıca geçirilen 10 atlama kaydetti. Sentetik normal yönetim onay ve yayın regresyonu, ayrı runtime sürecinde MCP çağrısıyla ayrıca geçti. Repo dışı doğrulamalar `yerel-yayin-surec-kesintisi.local.json`, `yerel-izolasyon.local.json`, `yerel-yayin-butunlugu.local.json`, `yerel-artimli-guvenlik.local.json` ve `yerel-graf-kapsami.local.json` dosyalarında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
 
 ## 17 Aralık · Oracle Git DDL ve yeniden kullanım
 

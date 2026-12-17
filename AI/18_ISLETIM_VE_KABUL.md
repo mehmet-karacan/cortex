@@ -2,6 +2,29 @@
 
 ## Aşama 08 · Yerel kullanım
 
+### Sonuçları yeniden doğrulama
+
+Proje kökünde ayrı Python ortamları ve Edge kurulumuyla şu kontrolleri çalıştırın.
+
+```powershell
+$env:CORTEX_PILOT_RUNTIME_PYTHON = (Resolve-Path .cortex-runtime/Scripts/python.exe).Path
+./.cortex-management/Scripts/python -m unittest discover -s tests -p 'test_*.py' -q
+./.cortex-runtime/Scripts/python -m unittest tests.test_t01 tests.test_t10 -q
+./.cortex-management/Scripts/python -m pip check
+./.cortex-runtime/Scripts/python -m pip check
+npm --prefix ui run build
+npm --prefix ui test -- management.spec.ts revision-acceptance.spec.ts --workers=1
+```
+
+Sabit gerçek vaka tekrarında doğrulanmış yerel kabul dizinini kullanın. Betikler sabit vaka, manifest ve dağıtım özetlerini kontrol eder. Oracle DEV betiğine yalnız normal yönetim/worker ile doğrulanmış son DEV karma adayını verin. İki normal runtime köküyle yerel pilotu ayrı sınayın. [Nihai kabul ve repo dışı kanıt adları](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
+
+```powershell
+$env:PYTHONPATH = (Get-Location).Path
+$cortexEvidence = Join-Path $env:LOCALAPPDATA 'cortex/kanit/08-final-20261217'
+./.cortex-management/Scripts/python "$cortexEvidence/mcp-hibrit-baslat-v15.py"
+./.cortex-management/Scripts/python "$cortexEvidence/oracle-dev-kabul-devam.py"
+```
+
 ### Yönetim ve kaynaklar
 
 1. Windows'ta Python 3.13 yönetim ve runtime ortamlarını ayrı kurun. UI için `npm --prefix ui ci` ve `npm --prefix ui run build` çalıştırın. [Kurulum komutları](#yeniden-çalıştırma)
