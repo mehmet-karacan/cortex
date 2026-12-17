@@ -102,3 +102,7 @@ Kapsam ve başlangıç kaydı `fa70832` olarak doğrulanan Cortex `origin/main` 
 ### 17.12.2026 · Oracle kısıtları ve yerel MCP istemcileri
 
 `69f2dc8` gönderimi doğrulandı. v15 yapısal işinde kısıt durumu, supplemental log ve basit indeks kolonları gerçek GPU/SKY Git kapsamlarında kanıtla işlendi. Geniş yayın retleri sürüyor. Codex, OpenCode ve TLS testleri ayrı etkin yerel pilotlarda geçti. Edge iki gerçek yapısal adayın 60 ekran durumunu kontrol etti. [Kaynak, araç ve test kaydı](16_DOGRULAMA_SONUCLARI.md#17-aralık--oracle-kısıt-ve-ek-log-kanıtları)
+
+### 17.12.2026 · Birleşik Edge regresyonu
+
+`db5fcd0` gönderimi doğrulandı. 13 yönetim senaryosundan sonra Aşama 03 senaryosu, sanallaştırılan kaynak seçicide ilk görünen satırların dışında kalan sabit kaynağı bulamadı. Test, aynı kaynağı seçicinin ad filtresiyle arayacak şekilde düzeltildi. Birleşik Edge koşumu 14/14 geçti. Kapsam, beklenen kaynak ve ekran doğrulamaları korundu.
