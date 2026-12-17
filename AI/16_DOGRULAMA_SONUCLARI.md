@@ -21,7 +21,9 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 - **F01** · GPU ODI 11g’deki 35 ve 12c’deki sekiz açık referansı kapsayan, sabit revizyonlarla eşleşen tamamlayıcı Smart Export kanıtı.
 - **F01** · Açık GPU, Partner ve SKY frontend yollarını sabit uygulama revizyonlarının gerçek proxy ve servis hedeflerine bağlayan sürümlü eşleme.
 - **F02** · Üç geniş adayda tam uzman, sentez ve bağımsız incelemenin kaynak ve aday özetleriyle bağlı koşum kanıtı.
+- **F02** · GPU ODI odak koşumunda yalnız tanımı görülen değişkenin kullanım noktasını veya hedef bağını gösteren aynı revizyona ait kaynak kanıtı.
 - **F04 ve F05** · Geniş aday için uygulama yayın kimliğini, tam kaynak revizyon ve özet kümesini ve aday SHA-256’sını bağlayan güvenilir imzalı non-PROD makbuzu, güvenlik kararı ve kurum hedef CI ortamının yürütme kaydı.
+- **Ayrı SKY ODI 11g pilotu** · Boş join ve kaynak tablo anahtarları, eşleme hedef kolonları ve açık senaryo başarı geçişini doğrulayan Smart Export kayıtları. Hedef tablo uyuşmazlıkları ve açık ifade/fiziksel bağların bir bölümü için tam kaynak dayanağı ayrıca doğrulanmalıdır.
 
 ### Depo, dağıtım ve CI eşleştirmesi
 
@@ -60,6 +62,10 @@ Denetlenen 318.069 sıfır dışı referans tek bir hedefle eşleşti. Senaryo g
 Desteklenen alanların yerel akışında `odi-11g-v4` 84.471 nesne ve 310.320 ilişki üretti. Üç açık kapsam sınıfında 654 yapısal başvuru, 5.396 ifade ve 3.254 fiziksel lineage kaydı var. Yapısal toplamı 515 eşleme hedef kolonu, 36 eşleme hedef tablo uyuşmazlığı, 37 join kolonu, 34 join tablosu, 31 kaynak veri deposu ve bir senaryo başarı geçişi oluşturdu. Tam dosyanın güvenli yapısal normalleştirmesi 46.250.923 bayt. ODI regresyonu 13/13 geçti. Bu inceleme için model çağrısı yok. Geniş F02 işlerinin kaynak snapshot'ları korundu.
 
 Repo dışı kanıt `08-sky-odi-20261217/sky-11g-inceleme.local.json`, `sky-11g-sifir-ve-bos-anahtarlar.local.json`, `sky-11g-normal-yukleme.local.json` ve `sky-11g-kaynak-eksigi.local.json` dosyalarındadır.
+
+Normalleştirilmiş 46.250.923 baytlık dosya, ayrı SKY projesinin yönetim API'sinde HTTP 202 aldı ve normal worker ile yapısal paket oluşturdu. Girdi SHA-256 `8d32babe81463929301e9c4a823af96455525b0fcac26863773898efe4e3428f`. Paket manifesti SHA-256 `318f8b820d6fc8600ec6e2b795ca452a26f5e32d58a88770247bdd34bdc06978`. Paket 84.471 nesne, 226.879 tekil ilişki, 386.962 kanıt ve 310.320 ilişki–kanıt çifti içeriyor. Akışlı ayrıştırma ile normal worker nesne ve ilişki–kanıt sayıları eşleşti.
+
+İzole runtime CLI paketi SKY profiliyle açtı ve GPU profiliyle reddetti. Manifest, SQLite, kaynak kapsamı ve FTS bütünlüğü geçti. Yayın kapsamı kapısı üç açık ODI bulgu sınıfıyla `PACKAGE_COVERAGE_BLOCKED` döndürdü. Model çağrısı 0. Paket ve giriş belgesi repo dışındaki `08-sky-odi-20261217/sky-odi-only` pilot kanıt alanında kayıtlıdır. F02'nin SKY Git kapsamına normalleştirilmiş ODI girdisi eklenmedi.
 
 ### GPU-03 uzman kurtarması
 
