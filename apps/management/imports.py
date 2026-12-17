@@ -1,9 +1,11 @@
+import hashlib
 import os
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from apps.management.registry import now, transaction, verify_project
-from packages.compiler.ingest import Limits, digest, import_archive, import_file, relative_path
+from packages.compiler.ingest import Limits, import_archive, import_file, relative_path
+from packages.compiler.odi_import import ODI_BYTES, import_odi
 
 
 def import_source(database_path, root, project, actor, project_codes, kind, filename, stream, limits=None):
@@ -21,32 +23,39 @@ def import_source(database_path, root, project, actor, project_codes, kind, file
     timestamp = now()
     with transaction(database_path) as database:
         verify_project(database, project, project_codes)
-    uploaded = stream.read(limits.archive + 1)
-    if len(uploaded) > limits.archive:
-        raise ValueError("IMPORT_RESOURCE_LIMIT")
-    checksum = digest(uploaded)
+    maximum = ODI_BYTES if kind == "odi_export" else limits.archive
+    size, hasher = 0, hashlib.sha256()
     with NamedTemporaryFile(dir=root, delete=False) as quarantine:
         temporary = quarantine.name
         try:
-            quarantine.write(uploaded)
+            while block := stream.read(1024 * 1024):
+                size += len(block)
+                if size > maximum:
+                    raise ValueError("IMPORT_RESOURCE_LIMIT")
+                hasher.update(block)
+                quarantine.write(block)
             quarantine.flush()
             os.fsync(quarantine.fileno())
         except BaseException:
             quarantine.close()
             os.unlink(temporary)
             raise
+    checksum = hasher.hexdigest()
     try:
         try:
             with open(temporary, "rb") as source:
-                files = (import_archive(source, limits, kind=kind) if extension == "zip"
-                         else (import_file(source, filename, limits, kind=kind),))
+                if kind == "odi_export":
+                    files = import_odi(source, filename)
+                else:
+                    files = (import_archive(source, limits, kind=kind) if extension == "zip"
+                             else (import_file(source, filename, limits, kind=kind),))
             if not any(file.text is not None for file in files):
                 raise ValueError("IMPORT_EMPTY")
         except ValueError:
             with transaction(database_path) as database:
                 database.execute(
                     "INSERT INTO import_receipt VALUES (?,?,?,?,?,?,'REJECTED',?,?,?,?)",
-                    (receipt, project, kind, filename, checksum, len(uploaded), actor, timestamp, actor, timestamp),
+                    (receipt, project, kind, filename, checksum, size, actor, timestamp, actor, timestamp),
                 )
             raise ValueError("IMPORT_REJECTED") from None
         os.replace(temporary, stored)
@@ -54,7 +63,7 @@ def import_source(database_path, root, project, actor, project_codes, kind, file
             with transaction(database_path) as database:
                 database.execute(
                     "INSERT INTO import_receipt VALUES (?,?,?,?,?,?,'VALIDATED',?,?,?,?)",
-                    (receipt, project, kind, filename, checksum, len(uploaded), actor, timestamp, actor, timestamp),
+                    (receipt, project, kind, filename, checksum, size, actor, timestamp, actor, timestamp),
                 )
         except BaseException:
             stored.unlink(missing_ok=True)

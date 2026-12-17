@@ -1,5 +1,9 @@
 # Ürün Kapsamı Ve Kabul Ölçütleri
 
+## 18.12.2026 yerel kullanım kararı
+
+Güncel ürün, kaynak seçimi kullanıcıya ait olan yerel bir yönetim uygulaması ve güncel SQLite dosyasına salt okunur erişen ayrı MCP sürecidir. [Aktif görev](AKTIF_GOREV.md)
+
 ## Amaç
 
 Cortex, dağıtılmış bir uygulamanın güncel kaynaklarından kanıtlı bilgi paketi üretir. Analist, geliştirici, testçi, operasyon ve ürün ekibi aynı kaynakların kendilerine açık bölümüne MCP üzerinden erişir. Model önce konum ve ilgili nesneleri bulur, sonra gerekli kanıtları okur. Bütün depolar her konuşmada bağlama eklenmez.

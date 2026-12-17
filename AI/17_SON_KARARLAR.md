@@ -1,5 +1,9 @@
 # Son Kararlar Ve Yerel Başlangıç
 
+## 18.12.2026 yerel kullanım kararı
+
+18.12.2026 tarihli sadeleştirme ve SKY kabul kapsamı geçerlidir. Aşağıdaki eski ürün kapsamı kararları tarihsel kayıttır. [Aktif görev](AKTIF_GOREV.md)
+
 ## Aşama 03 kararı
 
 Aşama 02C kullanıcı kararıyla durduruldu. Aşama 03 yalnız [aktif görevdeki](AKTIF_GOREV.md) kurumsal arayüz ve konfigürasyon kapsamını yürütür. Proje kaynak kontrolü yeni analiz işi açmaz. Program, gerçek LiteLLM model kataloğu ve rol atamalarını yeni işte sabitler. Önceki işlerin politika ve kullanım kayıtları korunur. Ajan talimatlarının her kaydı yeni sürüm oluşturur. Kaydedilen metin, görev yetkisi ve kanıt sözleşmesini değiştiremez. Yeni aşama kullanıcı talimatıyla başlar.

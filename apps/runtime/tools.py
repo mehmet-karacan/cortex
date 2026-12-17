@@ -140,7 +140,7 @@ class Tools:
                 snapshot_id=manifest["source_snapshot"]["snapshot_id"], built_at=manifest["built_at"],
                 knowledge_schema_version=1, runtime_contract_version="1.0.0",
                 application_release_id=manifest["compatibility"]["application_release_id"],
-                serving_status="ready" if manifest["compatibility"]["activation_allowed"] else "degraded",
+                serving_status="ready" if "artifacts" not in manifest or manifest["compatibility"]["activation_allowed"] else "degraded",
                 visible_counts=catalog.visible_counts(), component_ids=catalog.components(),
                 embedding=dict(mode="optional" if embedded["enabled"] else "disabled",
                                available=bool(embedded["enabled"] and self.hybrid), model_id=embedded["model_id"],

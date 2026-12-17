@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import jwt
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 from starlette.concurrency import run_in_threadpool
@@ -40,16 +40,19 @@ from apps.management.registry import (
 from apps.management.source_checks import OBSERVATION, check_source as observe_source, migrate_source_checks
 from apps.management.source_forms import branch_name, global_connection, preview, repository_reference
 from packages.compiler.ingest import relative_path
+from packages.compiler.odi_import import ODI_BYTES
 from packages.contracts import read_contract, read_manifest
 
 CONTRACT = read_contract("yonetim-api.openapi.json")
 SCHEMAS = CONTRACT["components"]["schemas"]
 AUDIT = "created_by,created_at,updated_by,updated_at"
 SOURCE_CATEGORY = (
+    "CASE WHEN json_type(s.config_json,'$.folder_path')='text' THEN "
+    "COALESCE(json_extract(s.config_json,'$.source_category'),'application') ELSE "
     "CASE s.kind WHEN 'ddl_export' THEN 'database' WHEN 'odi_export' THEN 'odi' "
     "WHEN 'git' THEN COALESCE(json_extract(s.config_json,'$.source_category'),"
     "CASE WHEN s.component_id IN ('db','database','oracle') THEN 'database' ELSE 'application' END) "
-    "ELSE 'document' END"
+    "ELSE 'document' END END"
 )
 RECORDS = {
     "sources": f"s.id,s.project_id,s.source_key,s.component_id,{SOURCE_KIND} AS kind,s.connection_profile_id,s.repository_ref,"
@@ -66,8 +69,8 @@ RECORDS = {
                "FROM job j LEFT JOIN task t ON t.job_id=j.id AND t.task_key='acquire' "
                "WHERE j.project_id=s.project_id AND (EXISTS(SELECT 1 FROM json_each(t.checkpoint_json,'$.sources') x "
                "WHERE json_extract(x.value,'$.id')=s.id) OR "
-               "EXISTS(SELECT 1 FROM source_snapshot_item r WHERE r.source_snapshot_id=j.source_snapshot_id "
-               "AND r.source_config_id=s.id)) ORDER BY j.created_at DESC,j.id DESC LIMIT 1) AS last_scan,"
+               "(t.id IS NULL AND EXISTS(SELECT 1 FROM source_snapshot_item r WHERE r.source_snapshot_id=j.source_snapshot_id "
+               "AND r.source_config_id=s.id))) ORDER BY j.created_at DESC,j.id DESC LIMIT 1) AS last_scan,"
                "(SELECT i.revision FROM source_snapshot_item i JOIN source_snapshot ss ON ss.id=i.source_snapshot_id "
                "WHERE i.source_config_id=s.id ORDER BY ss.created_at DESC LIMIT 1) AS last_observed_revision",
     "jobs": f"s.id,s.project_id,s.source_snapshot_id,s.status,s.stage,s.completed_units,s.total_units,s.error_code,"
@@ -81,6 +84,9 @@ RECORDS = {
             "WHERE si.source_snapshot_id=s.source_snapshot_id)) AS source_names,"
             "(SELECT a.package_id FROM build_artifact a WHERE a.job_id=s.id AND a.project_id=s.project_id "
             "AND s.status='SUCCEEDED' AND a.status IN ('VALIDATED','APPROVED')) AS package_id,"
+            "(SELECT a.job_id FROM build_artifact a JOIN job j ON j.id=a.job_id AND j.status='SUCCEEDED' "
+            "WHERE a.project_id=s.project_id AND a.status IN ('VALIDATED','APPROVED') "
+            "ORDER BY a.created_at DESC,a.id DESC LIMIT 1)=s.id AS current_sqlite,"
             "(SELECT min(emitted_at) FROM job_event e WHERE e.job_id=s.id AND e.event_type='started') AS started_at,"
             "(SELECT max(emitted_at) FROM job_event e WHERE e.job_id=s.id "
             "AND e.event_type IN ('completed','failed','cancelled','interrupted')) AS finished_at,"
@@ -168,8 +174,23 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     oracle_sources.migrate(path)
     queue = Queue(path)
     app = FastAPI(title="Cortex Yönetim", docs_url=None, redoc_url=None, openapi_url=None)
+    local = authenticate is None
+    local_scopes = frozenset({
+        "catalog:read", "catalog:source.read", "job:cancel", "job:create", "job:read",
+        "package:read", "project:manage", "project:read", "settings:manage", "source:manage",
+        "source:read", "usage:read",
+    })
 
     def authorized(request, scope):
+        invalid_origin = request.method in {"POST", "PUT", "DELETE"} and request.headers.getlist("origin") != [origin]
+        if local:
+            require_secure_settings_channel(request, origin)
+            if invalid_origin:
+                raise HTTPException(403, "ORIGIN_REJECTED")
+            if scope not in local_scopes:
+                raise HTTPException(404, "ROUTE_UNAVAILABLE")
+            with read_db() as db:
+                return Principal("yerel", local_scopes, frozenset(row[0] for row in db.execute("SELECT code FROM project")))
         header = request.headers.get("authorization", "")
         token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else request.cookies.get("cortex_session")
         identity = authenticate(token)
@@ -177,7 +198,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise HTTPException(401, "AUTH_REQUIRED")
         if scope not in identity.scopes:
             raise HTTPException(403, "SCOPE_REQUIRED")
-        if request.method in {"POST", "PUT", "DELETE"} and request.headers.getlist("origin") != [origin]:
+        if invalid_origin:
             raise HTTPException(403, "ORIGIN_REJECTED")
         return identity
 
@@ -229,6 +250,10 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                          blocking_issue_count=manifest["coverage"]["blocking_issue_count"],
                          blocking_issues=manifest["coverage"]["known_limitations"],
                          enrichment_blocked=bool(PACKAGE_ENRICHMENT_BLOCKERS.intersection(manifest["coverage"]["known_limitations"])))
+        if resource == "jobs" and local:
+            package = value.get("package_id")
+            value["sqlite_available"] = bool(package and not (workspace / "packages" / package / "manifest.json").exists())
+            value["current_sqlite"] = bool(value["sqlite_available"] and value["current_sqlite"])
         return value
 
     @app.get("/api/v1/projects")
@@ -244,8 +269,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     async def add_project(request: Request):
         user, body = authorized(request, "project:manage"), await payload(request, "ProjectInput")
         with transaction(path) as db:
-            key = new_project(db, body["code"], body["display_name"], user.subject, user.projects)
-            return as_row(verify_project(db, key, user.projects))
+            project_codes = {body["code"]} if local else user.projects
+            key = new_project(db, body["code"], body["display_name"], user.subject, project_codes)
+            return as_row(verify_project(db, key, project_codes))
 
     @app.put("/api/v1/projects/{project_id}")
     async def update_project(request: Request, project_id: str):
@@ -292,7 +318,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         ("sources", "source:read"), ("connections", "source:manage"), ("jobs", "job:read"),
         ("packages", "package:read"), ("activations", "package:read"),
     ):
-        route_list(resource, permission)
+        if not local or resource not in {"packages", "activations"}:
+            route_list(resource, permission)
 
     def project_connection(db, project_id, connection_id):
         profile = db.execute("SELECT * FROM connection_profile WHERE id=? AND project_id=?",
@@ -365,7 +392,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             branch = await run_in_threadpool(validate_remote, selected_profile, repository, branch, subpath)
         folder = await run_in_threadpool(check_folder, body["folder_path"], workspace, project_code) if kind == "local_folder" else None
         inferred = default_source_component(kind, repository, subpath)
-        if kind == "git" and body.get("source_category") == "database" and not inferred.startswith("partner"):
+        if kind in {"git", "local_folder"} and body.get("source_category") == "database" and not inferred.startswith("partner"):
             inferred = "db"
         component = body.get("component_id") or inferred
         source_key = body.get("source_key") or f"kaynak-{uuid4().hex}"
@@ -385,7 +412,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                                      key=source_key, component=component, repository=repository)
                 db.execute("UPDATE source_config SET default_branch=?,subpath=?,auto_build=?,required_for_publish=?,config_json=? "
                            "WHERE id=?", (branch, subpath, body["auto_build"],
-                                          body["required_for_publish"], json.dumps(config), key))
+                                          body.get("required_for_publish", not local), json.dumps(config), key))
             else:
                 if subpath != "." or any(body.get(key) for key in ("connection_profile_id", "repository_ref", "default_branch")):
                     raise ValueError("SOURCE_INPUT_INVALID")
@@ -408,7 +435,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     "auto_build,required_for_publish,created_by,created_at,updated_by,updated_at) VALUES "
                     "(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (key, project, source_key, kind, component, handle, json.dumps(config),
-                     body["auto_build"], body["required_for_publish"],
+                     body["auto_build"], body.get("required_for_publish", not local),
                      user.subject, timestamp, user.subject, timestamp),
                 )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (key,)).fetchone())
@@ -433,12 +460,14 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         length = request.headers.getlist("content-length")
         if len(length) != 1 or not length[0].isascii() or not length[0].isdecimal() or len(length[0]) > 10:
             raise HTTPException(411, "CONTENT_LENGTH_REQUIRED")
-        if int(length[0]) > 129 * 1024 * 1024:
+        if int(length[0]) > ODI_BYTES + 1024 * 1024:
             raise HTTPException(413, "IMPORT_RESOURCE_LIMIT")
         async with request.form(max_files=1, max_fields=2) as form:
             file, project_id, kind = form.get("file"), form.get("project_id"), form.get("kind")
             if not isinstance(file, UploadFile) or not isinstance(project_id, str) or not isinstance(kind, str):
                 raise HTTPException(422, "IMPORT_INPUT_INVALID")
+            if kind != "odi_export" and int(length[0]) > 129 * 1024 * 1024:
+                raise HTTPException(413, "IMPORT_RESOURCE_LIMIT")
             receipt, _ = await run_in_threadpool(
                 import_source, path, workspace / "quarantine", project_id, user.subject, user.projects,
                 kind, file.filename or "", file.file,
@@ -528,7 +557,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 "default_branch=?,subpath=?,config_json=?,auto_build=?,required_for_publish=?,updated_by=?,updated_at=?,"
                 "resource_version=resource_version+1 WHERE id=?",
                 (component, profile, handle, repository, branch, subpath, json.dumps(config),
-                 body["auto_build"], body["required_for_publish"], user.subject, now(), source_id),
+                 body["auto_build"], body.get("required_for_publish", bool(existing["required_for_publish"])),
+                 user.subject, now(), source_id),
             )
             return as_row(db.execute(f"SELECT {RECORDS['sources']} FROM source_config s WHERE s.id=?", (source_id,)).fetchone())
 
@@ -630,7 +660,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             job = queue._select(db, job_id, user.projects)
             if project_id is not None and job["project_id"] != project_id:
                 raise PermissionError("JOB_PROJECT_MISMATCH")
-            value = as_row(db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (job_id,)).fetchone())
+            value = list_item("jobs", db.execute(f"SELECT {RECORDS['jobs']} FROM job s WHERE s.id=?", (job_id,)).fetchone())
             result = value | {"pipeline": build_progress.snapshot(db, job),
                               "can_view_diagnostics": "usage:read" in user.scopes}
             if report := incremental.report_state(db, job_id):
@@ -644,22 +674,24 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     @app.post("/api/v1/jobs", status_code=202)
     async def add_job(request: Request):
         user, body = authorized(request, "job:create"), await payload(request, "JobInput")
-        if body.get("requested_release_id"):
+        if not local and body.get("requested_release_id"):
             raise HTTPException(409, "RELEASE_RECEIPT_REQUIRED")
         request_key = request.headers.get("idempotency-key")
         if request_key and not KEY.fullmatch(request_key):
             raise HTTPException(422, "INPUT_INVALID")
         try:
-            key = queue_build(queue, body["project_id"], body.get("source_ids"), body["build_mode"], request_key,
-                              actor=user.subject, project_codes=user.projects, structural_only=body.get("structural_only"),
-                              embedding_only=body.get("embedding_only", False),
-                              reuse_oracle_snapshot=body.get("reuse_oracle_snapshot", False))
+            key = queue_build(queue, body["project_id"], body.get("source_ids"),
+                              "incremental" if local else body.get("build_mode", "reuse_validated_cache"), request_key,
+                              actor=user.subject, project_codes=user.projects,
+                              structural_only=False if local else body.get("structural_only"),
+                              embedding_only=not local and body.get("embedding_only", False),
+                              reuse_oracle_snapshot=not local and body.get("reuse_oracle_snapshot", False), daily=local)
         except ModelFault as error:
             raise HTTPException(422, str(error)) from None
         except ValueError as error:
             if str(error) == "BUILD_SOURCE_LIMIT":
                 raise HTTPException(422, "BUILD_SOURCE_LIMIT") from None
-            if str(error) in {"BUILD_IDEMPOTENCY_CONFLICT", "ORACLE_SNAPSHOT_UNAVAILABLE"}:
+            if str(error) in {"BUILD_IDEMPOTENCY_CONFLICT", "ORACLE_SNAPSHOT_UNAVAILABLE", "SCAN_IN_PROGRESS"}:
                 raise HTTPException(409, str(error)) from None
             if str(error) in {"BUILD_MODE_CONFLICT", "ORACLE_SNAPSHOT_SOURCE_REQUIRED"}:
                 raise HTTPException(422, str(error)) from None
@@ -695,6 +727,8 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
     def resume(request: Request, job_id: str, continue_budget: bool = False):
         user = authorized(request, "job:create")
         if continue_budget:
+            if local:
+                raise HTTPException(404, "ROUTE_UNAVAILABLE")
             authorized(request, "settings:manage")
             authorized(request, "usage:read")
             try:
@@ -704,7 +738,12 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 code = str(error)
                 raise HTTPException(409, code if code in known else "ANALYSIS_CONTINUATION_UNAVAILABLE") from None
         else:
-            queue.transition(job_id, user.subject, user.projects, "resume")
+            try:
+                queue.transition(job_id, user.subject, user.projects, "resume")
+            except ValueError as error:
+                if str(error) == "SCAN_RESUME_CONFLICT":
+                    raise HTTPException(409, str(error)) from None
+                raise
         return job_state(job_id, user)
 
     @app.get("/api/v1/jobs/{job_id}/events")
@@ -929,7 +968,7 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     raise PermissionError("JOB_SCOPE_MISMATCH")
                 restriction, params = "j.id=?", (project_id, job_id)
             else:
-                restriction, params = f"{selected_scope}='full'", (project_id,)
+                restriction, params = "1=1" if local else f"{selected_scope}='full'", (project_id,)
             artifact_filter = (
                 "FROM build_artifact a JOIN job j ON j.id=a.job_id AND j.project_id=a.project_id "
                 "WHERE a.project_id=? AND j.status='SUCCEEDED' AND a.status IN ('VALIDATED','APPROVED')"
@@ -966,11 +1005,13 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                 if active:
                     active[1].close()
                 selected = candidate_catalog(workspace, project, candidate)
-                status = "candidate"
+                status = "active" if local and job_id is None else "history" if local else "candidate"
             else:
                 selected, status = active, "active"
             if selected:
                 result = read_catalog(selected, user, status, summary=summary, **options)
+                if local and summary:
+                    result["catalog_warnings"] = selected[0]["coverage"]["known_limitations"]
                 complete_visibility = all(set(policy["requires_all"]) <= user.scopes
                                           for policy in selected[0]["security"]["visibility_policies"])
                 if summary and candidate and complete_visibility and {"job:read", "catalog:source.read"} <= user.scopes:
@@ -997,7 +1038,9 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                     current = {row[0] for row in sources if row[2]}
                     actual = {item["source_key"] for item in active[0]["source_snapshot"]["items"]}
                     changed = bool(sources) and (current != actual or any(row[1] for row in sources if row[2]))
-                return result | {"active_available": bool(active_id),
+                return result | {"active_available": bool(active_id) or local,
+                                 "sqlite_job_id": candidate["job_id"] if local and candidate and
+                                 not (workspace / "packages" / candidate["package_id"] / "manifest.json").exists() else None,
                                  "sources_changed": changed,
                                  "source_scope": candidate["source_scope"] if candidate else "full",
                                  "partial_available": partial_available}
@@ -1040,7 +1083,30 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             raise ValueError("EVIDENCE_INPUT_INVALID")
         return catalog_view(project_id, user, identifiers=identifiers, job_id=job_id)
 
-    @app.get("/api/v1/packages/{package_id}")
+    @app.get("/api/v1/jobs/{job_id}/sqlite")
+    def download_sqlite(request: Request, job_id: str):
+        user = authorized(request, "catalog:source.read")
+        with read_db() as db:
+            job = queue._select(db, job_id, user.projects)
+            project = verify_project(db, job["project_id"], user.projects)["code"]
+            record = db.execute(
+                "SELECT package_id,manifest_sha256 FROM build_artifact "
+                "WHERE job_id=? AND project_id=? AND status IN ('VALIDATED','APPROVED')",
+                (job_id, job["project_id"]),
+            ).fetchone()
+        if not local or job["status"] != "SUCCEEDED" or record is None:
+            raise HTTPException(404, "SQLITE_UNAVAILABLE")
+        try:
+            manifest, database = candidate_catalog(workspace, project, record)
+            with closing(database):
+                if database.execute("SELECT 1 FROM package_info WHERE singleton=1").fetchone() is None:
+                    raise ValueError("SQLITE_UNAVAILABLE")
+        except PACKAGE_ERRORS:
+            raise HTTPException(503, "SQLITE_UNAVAILABLE") from None
+        return FileResponse(workspace / "packages" / manifest["package_id"] / "knowledge.sqlite",
+                            media_type="application/vnd.sqlite3", filename=f"{project}.sqlite",
+                            headers={"Cache-Control": "no-store"})
+
     def package(request: Request, package_id: str):
         user = authorized(request, "package:read")
         with read_db() as db:
@@ -1074,7 +1140,6 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
         except (OSError, sqlite3.Error):
             raise HTTPException(503, "CATALOG_UNAVAILABLE") from None
 
-    @app.post("/api/v1/packages/{package_id}/approve")
     def approve_package(request: Request, package_id: str):
         user = authorized(request, "package:approve")
         try:
@@ -1088,13 +1153,17 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                                 (package_id,)).fetchone()
             return list_item("packages", record)
 
-    @app.post("/api/v1/activations", status_code=202)
     async def publish_package(request: Request):
         from starlette.concurrency import run_in_threadpool
         user, body = authorized(request, "package:publish"), await payload(request, "PublishRequest")
         if deployment is None:
             raise HTTPException(409, "DEPLOYMENT_RECEIPT_REQUIRED")
         return await run_in_threadpool(deployment.publish, user, body)
+
+    if not local:
+        app.add_api_route("/api/v1/packages/{package_id}", package, methods=["GET"])
+        app.add_api_route("/api/v1/packages/{package_id}/approve", approve_package, methods=["POST"])
+        app.add_api_route("/api/v1/activations", publish_package, methods=["POST"], status_code=202)
 
     def oracle_source_result(identifier):
         with read_db() as db:

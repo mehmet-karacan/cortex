@@ -1,5 +1,15 @@
 # Doğrulama Sonuçları
 
+## 18.12.2026 yerel SKY doğrulaması
+
+SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
+
+Yapısal tanı koşumu `SUCCEEDED` durumuna geçti. 4 kaynak, 11.107 dosya, 148.118 nesne, 289.287 ilişki, 486.060 kanıt ve 149.028 metin parçası üretildi. SQLite 1.001.684.992 bayt, SHA-256 `94c555d622df5ce533f37b77e5f3ca4f8f14fa4adeacdd09052f3047439aeb39`. Gerçek model çağrısı ve vektör sayısı 0. Model profili yönetimde `MISSING_ADDRESS`, normal tarama isteği `BUILD_MODEL_POLICY_REQUIRED` verdi. Bu dosya yapısal tanı çıktısıdır.
+
+İzole runtime'da Streamable HTTP ve MCP Python istemcisi beş aracı listeledi. ODI eşlemesi ile Oracle tablosu için arama ilk beşte, doğrudan nesne, giden ilişkiler ve kaynak kanıtı başarılı döndü. Otomatik arama `lexical`, açık hibrit istek `DEPENDENCY_UNAVAILABLE` döndü. Gerçek uzman analizi, inceleme ve bağlamsal vektör kabulü açıktır.
+
+Kontrollü günlük tarama testleri ilk seçili tarama, çoklu kaynak, değişmeyen kaynağı koruma, silinen kaynağı çıkarma, kesinti sonrası devam, değişikliksiz taramada sıfır yeni çağrı, bağımsız dosya ve geçersiz kaynak reddini sınadı. Yönetim test keşfi 264 test, 253 başarılı ve 11 izole runtime ayrımı. İzole runtime 20 test başarılı.
+
 ## Aşama 08 · Nihai teknik kabul
 
 **TLCSKY-11585 · 17.12.2026 · AÇIK**

@@ -1,5 +1,11 @@
 # Karar Kaydı
 
+## 18.12.2026 nihai yerel akış
+
+Yönetim doğrudan loopback oturumuyla açılır. Tarama seçimi kaynak düzeyindedir. Başarılı tarama sonucu, kaynak ve paket üst verisini içeren tek SQLite dosyasıdır. Kullanıcı dosyayı indirip ilgili MCP çalışma dizinine yerleştirir. MCP sağlıklı dosyayı kendi salt okunur kopyasından kullanır ve atomik değiştirmeyi algılar.
+
+Dört SKY kaynağı kabul için yeterlidir. Kullanıcının doğrudan verdiği `SmartExport_SKY_for_11g.xml`, görev belgesindeki arşiv üyesinin yerine gerçek ODI girdisi olarak kullanılır. Üç depo için takip edilen Git snapshot'ları kullanılır. Geçmiş imzalı yayın, rol ve aday paket kararları aşağıda tarihsel olarak korunur.
+
 ## Aşama 08 · Nihai MCP ve yerel işletim kabulü
 
 13.12.2026 tarihli TLCSKY-11585 talimatı 08'i açtı. Doğrulanan Cortex değişiklikleri yalnız mevcut `origin/main` ucuna normal push ile gönderilir. Kullanıcının çalışma ağacı ayrı tutulur. 07 yol haritası dışında, 02C `PAUSED_BY_USER` durumundadır. ODI girişi Smart Export XML ile sınırlıdır. Kurumsal güvenlik ve dağıtım kararları kendi kurum kanıtlarını gerektirir.

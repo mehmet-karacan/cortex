@@ -1,5 +1,9 @@
 # Cortex yerel pilot ve işletim kaydı
 
+## 18.12.2026 yerel kullanım kararı
+
+Güncel kurulum için [README](../README.md) komutları kullanılır. Yönetim ve worker iki yerel süreçtir. İndirilen SQLite, MCP çalışma dizinine geçici dosya üzerinden atomik olarak konur. Aşağıdaki imzalı yayın, JWT, makbuz ve dağıtım komutları önceki doğrulamanın tarihsel kaydıdır. [Aktif görev](AKTIF_GOREV.md)
+
 ## Aşama 08 · Yerel kullanım
 
 ### Sonuçları yeniden doğrulama

@@ -127,7 +127,7 @@ def _safe_expression(text):
         return None
 
 
-def _collect(source, *, only_11g=False):
+def _collect(source, *, only_11g=False, max_nodes=3_000_000):
     rows, duplicate, stack = {}, set(), []
     count = 0
     profile, specs = "11g", SPECS
@@ -136,7 +136,7 @@ def _collect(source, *, only_11g=False):
     ):
         if event == "start":
             count += 1
-            if count > 3_000_000 or len(stack) > 48:
+            if count > max_nodes or len(stack) > 48:
                 raise ValueError("ODI_RESOURCE_LIMIT")
             if node.tag == "Admin" and len(stack) == 1:
                 declared, cfg = _profile(node)
@@ -147,6 +147,9 @@ def _collect(source, *, only_11g=False):
             continue
         stack.pop()
         if node.tag != "Object":
+            if len(stack) == 1:
+                stack[-1].remove(node)
+                node.clear()
             continue
         kind = node.get("class", "").rsplit(".", 1)[-1]
         if only_11g and kind in SPECS_12 and kind not in SPECS:
@@ -334,8 +337,12 @@ def analyze_odi(text, *, only_11g=False):
 
 def sanitize_odi(data, *, only_11g=False):
     """Ham export'tan yalnız kayıtlı yapısal alanları saklar."""
+    return sanitize_stream(io.BytesIO(data), only_11g=only_11g)
+
+
+def sanitize_stream(source, *, only_11g=False, max_nodes=12_000_000):
     try:
-        profile, rows, duplicates = _collect(io.BytesIO(data), only_11g=only_11g)
+        profile, rows, duplicates = _collect(source, only_11g=only_11g, max_nodes=max_nodes)
         if not rows or duplicates:
             raise ValueError
     except UnsupportedOdiVersion:

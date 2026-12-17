@@ -1,4 +1,5 @@
 import argparse
+import logging
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
@@ -8,6 +9,8 @@ from packages.contracts.sqlite_schema import create_database
 
 
 def main():
+    # SQL ayrıştırıcısının tanı iletileri kaynak metni içerebilir.
+    logging.getLogger("sqlglot").disabled = True
     parser = argparse.ArgumentParser(description="Cortex yönetim araçları")
     commands = parser.add_subparsers(dest="operation", required=True)
     commands.add_parser("init").add_argument("database", type=Path)

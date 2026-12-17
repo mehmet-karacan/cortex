@@ -40,22 +40,27 @@ class RuntimeIdentity(TokenVerifier):
 
 
 class CatalogTool(Tool):
-    def __init__(self, specification, service):
+    def __init__(self, specification, service, *, local=False):
         super().__init__(
             name=specification["name"], title=specification["title"], description=specification["description"],
             parameters=specification["inputSchema"], output_schema=specification["outputSchema"],
             annotations=ToolAnnotations(**specification["annotations"]), timeout=5,
-            auth=require_scopes(*specification["x-required-scopes"]),
+            auth=None if local else require_scopes(*specification["x-required-scopes"]),
         )
         self._service = service
+        self._local = local
 
     async def run(self, arguments):
-        access = get_access_token()
-        if not access or not access.subject:
-            raise ToolError("Kimlik doğrulanamadı.")
+        if self._local:
+            subject, scopes = "yerel", frozenset({"catalog:read", "catalog:source.read"})
+        else:
+            access = get_access_token()
+            if not access or not access.subject:
+                raise ToolError("Kimlik doğrulanamadı.")
+            subject, scopes = access.subject, frozenset(access.scopes)
         try:
             result = await anyio.to_thread.run_sync(
-                self._service.execute, self.name, arguments, access.subject, frozenset(access.scopes)
+                self._service.execute, self.name, arguments, subject, scopes
             )
         except (ValueError, PermissionError, OSError):
             raise ToolError("Katalog isteği işlenemedi.") from None
@@ -84,8 +89,16 @@ class RequestBoundary:
 def http_app(service, identity, hosts, origins):
     if not isinstance(identity, RuntimeIdentity) or not hosts or any("*" in value for value in (*hosts, *origins)):
         raise ValueError("RUNTIME_CONFIG_INVALID")
+    return _http_app(service, identity, hosts, origins)
+
+
+def local_http_app(service, port):
+    return _http_app(service, None, [f"127.0.0.1:{port}", f"localhost:{port}"], [])
+
+
+def _http_app(service, identity, hosts, origins):
     runtime = FastMCP("Cortex", auth=identity, strict_input_validation=True, mask_error_details=True,
-                      tasks=False, tools=[CatalogTool(item, service) for item in REGISTRY.values()])
+                      tasks=False, tools=[CatalogTool(item, service, local=identity is None) for item in REGISTRY.values()])
     return runtime.http_app(path="/mcp", transport="streamable-http", stateless_http=True, json_response=True,
                             middleware=[Middleware(RequestBoundary, hosts=hosts, origins=origins)],
                             host_origin_protection=False,

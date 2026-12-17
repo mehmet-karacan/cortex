@@ -1,5 +1,9 @@
 # Kaynak Ve Yapılandırma
 
+## 18.12.2026 yerel kullanım kararı
+
+Güncel SKY kapsamı backend, frontend, DDL ve ODI kullanıcı dosyasından oluşur. Yerel Git snapshot'ı bağlantı kurulamadığında geçerli kaynak girdisidir. [Aktif görev](AKTIF_GOREV.md)
+
 ## Oracle metadata edinimi
 
 Veritabanı kaynakları canlı Oracle metadata bağlantısı, mevcut DDL Snapshot deposu veya DDL dosyası/arşivi ile edinilir. Canlı kaynak Oracle hedef profili, izinli şemalar, isteğe bağlı nesne türü ve tam nesne adı alır. Bağlantı testi Oracle sürümünü ve sözlük görünürlüğünü döndürür. Menüde yalnız Oracle motoru sunulur. Farklı veri motorları ileride kendi edinim sözleşmesini uygulayabilir. API profili, bağlantı testi ve kaynak işlemleri [yönetim API sözleşmesinde](../sozlesmeler/yonetim-api.openapi.json) tanımlıdır.

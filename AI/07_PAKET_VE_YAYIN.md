@@ -1,5 +1,9 @@
 # Paket Ve Yayın Sözleşmesi
 
+## 18.12.2026 yerel kullanım kararı
+
+Günlük taramanın taşıma birimi tek SQLite dosyasıdır. Paket üst verisi ve kaynak parmak izleri SQLite içinde saklanır. Aşağıdaki dağıtım ve makbuz sözleşmesi tarihsel akış içindir. [Aktif görev](AKTIF_GOREV.md)
+
 **Tarih:** 12 Aralık 2026  
 **Durum:** Uygulama öncesi bağlayıcı tasarım; üretim dağıtımı yapılmadı.  
 **Makine sözleşmeleri:** `sozlesmeler/manifest.schema.json`, `sozlesmeler/manifest.ornek.json`, `sozlesmeler/knowledge.sql`.

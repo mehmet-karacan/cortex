@@ -477,7 +477,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
 
 def build_package(destination, project, snapshot, sources, *, expected_sources=None, analyze_file=analyze,
                   package_id=None, built_at=None, embedding=None, embedding_options=None, enrich=None, cache=None, on_stage=None,
-                  sbom=None, on_phase=None):
+                  sbom=None, on_phase=None, standalone=False):
     keys = {source.key for source in sources}
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", project) or not keys or len(sources) != len(keys):
         raise ValueError("BUILD_INPUT_INVALID")
@@ -497,6 +497,10 @@ def build_package(destination, project, snapshot, sources, *, expected_sources=N
             manifest = _manifest(database, project, package_id or str(uuid4()), snapshot, sources, expected,
                                  timestamp, analyze_file, cache, on_stage or (lambda _stage: None), enrich, embedding,
                                  embedding_options, on_phase or (lambda _phase, _state: None))
+            metadata = canonical(manifest)
+            if len(metadata.encode("utf-8")) > 1024 * 1024:
+                raise ValueError("PACKAGE_METADATA_LIMIT")
+            database.execute("INSERT INTO package_info VALUES (1,?)", (metadata,))
         manifest["artifacts"] = {"knowledge": dict(path=path.name, sha256=file_digest(path), bytes=path.stat().st_size),
                                  "sbom": None}
         if sbom:
@@ -505,6 +509,7 @@ def build_package(destination, project, snapshot, sources, *, expected_sources=N
             manifest["artifacts"]["sbom"] = dict(path="sbom.json", sha256=digest(document), bytes=len(document))
         if not manifest_validator().is_valid(manifest):
             raise ValueError("BUILT_MANIFEST_INVALID")
-        (stage / "manifest.json").write_text(canonical(manifest), encoding="utf-8")
+        if not standalone:
+            (stage / "manifest.json").write_text(canonical(manifest), encoding="utf-8")
         os.rename(stage, destination)
     return manifest

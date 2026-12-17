@@ -1122,6 +1122,10 @@ class AnalysisEngine:
                       or any(state != "COMPLETE" and size for state, size in report["unit_states"].items())
                       or any(node["state"] != "COMPLETE" for node in self.nodes)
                       or has_claims and not any(node["level"] == "project" for node in self.nodes))
+        execution_failed = (len(successes) != len(plan["batches"]) or any(self.deferred.values())
+                            or self.counts["discovery_open"] > 0 or self.counts["pending_reviews"] > 0
+                            or any(node["reason"] not in {None, "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED",
+                                                         "VERIFICATION_PENDING"} for node in self.nodes))
         return {"prompt_version": self.prompt_version, "model_id": self.policy.synthesis,
                 "model_revision": self.models.fingerprint(self.policy.synthesis),
-                "analysis_incomplete": incomplete}
+                "analysis_incomplete": incomplete, "model_execution_failed": execution_failed}

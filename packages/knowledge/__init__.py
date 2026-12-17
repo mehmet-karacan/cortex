@@ -41,6 +41,10 @@ def open_package(directory, project):
     path = _verify_artifact(directory, artifacts["knowledge"])
     if artifacts["sbom"] is not None:
         _verify_artifact(directory, artifacts["sbom"])
+    return manifest, connect_readonly(path, manifest, project)
+
+
+def connect_readonly(path, manifest, project):
     database = sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
     try:
         database.execute("PRAGMA query_only=ON")
@@ -80,7 +84,7 @@ def open_package(directory, project):
         if len(policies) != len(manifest_policies) or manifest_policies != recorded_policies:
             raise ValueError("PACKAGE_SCOPE_MISMATCH")
         database.set_authorizer(_readonly_authorizer)
-        return manifest, database
+        return database
     except BaseException:
         database.close()
         raise

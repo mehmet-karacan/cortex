@@ -1309,6 +1309,25 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}/sqlite": {
+      "get": {
+        "summary": "Başarılı yerel taramanın SQLite dosyasını indir",
+        "operationId": "downloadScanSqlite",
+        "security": [],
+        "parameters": [
+          {"name": "job_id", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Bağımsız salt okunur SQLite bilgi kataloğu",
+            "content": {"application/vnd.sqlite3": {"schema": {"type": "string", "format": "binary"}}}
+          },
+          "403": {"description": "Yerel bağlantı doğrulanamadı"},
+          "404": {"description": "İşin indirilebilir SQLite dosyası yok"},
+          "503": {"description": "Arşiv bütünlüğü doğrulanamadı"}
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}/cancel": {
       "post": {
         "operationId": "cancelJob",
@@ -2661,8 +2680,7 @@
         "required": [
           "project_id",
           "kind",
-          "auto_build",
-          "required_for_publish"
+          "auto_build"
         ],
         "if": { "properties": { "kind": { "const": "local_folder" } } },
         "then": { "required": ["folder_path"] },
@@ -2863,8 +2881,7 @@
           }
         },
         "required": [
-          "project_id",
-          "build_mode"
+          "project_id"
         ],
         "oneOf": [{ "required": ["source_ids"] }, { "required": ["selection"] }]
       },

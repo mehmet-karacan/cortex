@@ -1,5 +1,9 @@
 # MCP Araç Sözleşmesi
 
+## 18.12.2026 yerel kullanım kararı
+
+Güncel yerel CLI, proje kodu, SQLite yolu ve loopback portuyla Streamable HTTP açar. Beş katalog aracı aynı taşıma sözleşmesini kullanır. [Aktif görev](AKTIF_GOREV.md)
+
 **Tarih:** 12 Aralık 2026  
 **Durum:** Uygulama öncesi araç/API sözleşmesi.  
 **Makine tanımı:** `sozlesmeler/mcp-araclari.json`, kayıt sürümü `1.0.0`.

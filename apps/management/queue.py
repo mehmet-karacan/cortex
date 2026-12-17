@@ -217,9 +217,20 @@ class Queue:
 
     def transition(self, job, actor, project_codes, command):
         with transaction(self.path) as db:
-            state = self._select(db, job, project_codes)["status"]
+            selected = self._select(db, job, project_codes)
+            state = selected["status"]
             stamp = self._time()
             if command == "resume" and state in {"INTERRUPTED", "FAILED"}:
+                daily = db.execute(
+                    "SELECT json_extract(checkpoint_json,'$.daily') FROM task WHERE job_id=? AND task_key='acquire'",
+                    (job,),
+                ).fetchone()
+                if daily and daily[0] and db.execute(
+                    "SELECT 1 FROM job WHERE id!=? AND project_id=? AND "
+                    "(status IN ('QUEUED','RUNNING','CANCELLING') OR status='SUCCEEDED' AND created_at>?)",
+                    (job, selected["project_id"], selected["created_at"]),
+                ).fetchone():
+                    raise ValueError("SCAN_RESUME_CONFLICT")
                 status, event, cancel_at = "QUEUED", "queued", None
             elif command == "cancel" and state in {"QUEUED", "RUNNING"}:
                 status, event = ("CANCELLED", "cancelled") if state == "QUEUED" else ("CANCELLING", "warning")

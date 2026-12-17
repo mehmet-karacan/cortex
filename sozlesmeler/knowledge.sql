@@ -5,6 +5,11 @@ PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = DELETE;
 PRAGMA user_version = 1;
 
+CREATE TABLE package_info (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    metadata TEXT NOT NULL CHECK(json_valid(metadata))
+);
+
 CREATE TABLE package_metadata (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     package_id TEXT NOT NULL UNIQUE,

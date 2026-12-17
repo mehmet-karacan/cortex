@@ -1,5 +1,9 @@
 # Codex Geliştirme Planı
 
+## 18.12.2026 yerel kullanım kararı
+
+Güncel teslim sırası yerel yönetim, otomatik tarama, tek SQLite, MCP dosya değişimi ve dört gerçek SKY kaynağıyla kullanım kontrolüdür. Aşağıdaki aşama kapıları ve ölçümler tarihsel geliştirme kaydıdır. [Aktif görev](AKTIF_GOREV.md)
+
 ## Aşama 08 · Açık kabul
 
 13.12.2026 tarihli TLCSKY-11585 görevi, doğrulanmış 06 tabanı `873c5dc` üzerinden 08'i açtı. Sabit F01–F05 ölçütleri geçerlidir. GPU ve SKY başına 6 olumlu ve 2 olumsuz gerçek kaynak vakası, değişiklikten ve model çağrısından önce donduruldu. Eşikler her projede en az 5/6, toplam 11/12, olumsuzlarda 4/4 ve kritik hata 0 olarak kalır. Önceki 05 için exact 8/8, kanıt 24/24 ve ilk beşte en az 23/24 aranır. Gerçek hibrit ayrıca ölçülür.

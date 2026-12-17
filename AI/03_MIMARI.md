@@ -1,5 +1,9 @@
 # Mimari
 
+## 18.12.2026 yerel kullanım kararı
+
+Güncel runtime, yapılandırılmış tek proje dosyasını doğrular ve dosya değişimini yerel olarak izler. Yönetim ve worker ayrı bağımlılıklar kullanır. [Aktif görev](AKTIF_GOREV.md)
+
 ## İki Çalıştırma Profili
 
 Tek repo iki bağımsız çalıştırma profili üretir. Yönetim profili kaynak edinir ve paket derler. Runtime profili yalnız doğrulanmış paketi okur. Bağımlılıkların tek klasörde bulunması, runtime container'ına hepsinin kurulacağı anlamına gelmez. Runtime bağımlılık kilidi ve image'ı ayrı üretilir.

@@ -12,6 +12,7 @@ on:
       - 'tests/fixture_package.py'
       - 'tests/test_t01.py'
       - 'tests/test_t10.py'
+      - 'tests/test_standalone_runtime.py'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +39,7 @@ jobs:
             --entrypoint /bin/sh cortex-runtime:ci -ec '
               test "$(id -u)" = 10001
               python -m pip check
-              python -m unittest tests.test_t01 tests.test_t10 -v
+              python -m unittest tests.test_t01 tests.test_t10 tests.test_standalone_runtime -v
               python -m tests.fixture_package /tmp/cortex-fixture
               python -m apps.runtime --project gpu --package /tmp/cortex-fixture
               if python -m apps.runtime --project sky --package /tmp/cortex-fixture; then

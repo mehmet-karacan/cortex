@@ -3,7 +3,8 @@
 import sqlite3
 from contextlib import ExitStack, closing
 
-from packages.knowledge import file_digest, open_package
+from packages.knowledge import connect_readonly, file_digest, open_package
+from packages.knowledge.standalone import validate_file
 from packages.knowledge.catalog import Catalog
 from packages.knowledge.current import IDENTIFIER
 from packages.contracts import parse_json
@@ -17,9 +18,16 @@ def candidate_catalog(workspace, project, record):
     manifest_file = directory / "manifest.json"
     if directory.is_symlink() or directory.is_junction() or manifest_file.is_symlink():
         raise ValueError("RELEASE_PATH_INVALID")
-    if file_digest(manifest_file) != record["manifest_sha256"]:
-        raise ValueError("RELEASE_HASH_MISMATCH")
-    manifest, database = open_package(directory, project)
+    if manifest_file.is_file():
+        if file_digest(manifest_file) != record["manifest_sha256"]:
+            raise ValueError("RELEASE_HASH_MISMATCH")
+        manifest, database = open_package(directory, project)
+    else:
+        path = directory / "knowledge.sqlite"
+        if path.is_symlink() or file_digest(path) != record["manifest_sha256"]:
+            raise ValueError("PACKAGE_HASH_MISMATCH")
+        manifest = validate_file(path, project, check_integrity=False)
+        database = connect_readonly(path, manifest, project)
     if manifest["package_id"] != package:
         database.close()
         raise ValueError("PACKAGE_METADATA_MISMATCH")

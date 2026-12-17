@@ -1,5 +1,9 @@
 # Model Ve Görev Yönetimi
 
+## 18.12.2026 yerel kullanım kararı
+
+Günlük tarama kayıtlı model atamalarını, checkpoint'leri ve kullanım ölçümünü kullanır. Aşağıdaki bütçe ve rezervasyon akışı tarihsel işlere aittir. [Aktif görev](AKTIF_GOREV.md)
+
 ## Aşama 03 model yapılandırması
 
 LiteLLM kataloğu, operatör isteğiyle geçidin liste ve izinli model bilgi uçlarından yenilenir. Model ayrıntıları güvenli alanlarla sınırlıdır. Sağlayıcı alias'ı korunur. Listeleme, metadata ve küçük sentetik çağrı ayrı durumlardır. Fiyat bilgisi yoksa çağrı yapılabilir ve tutar bilinmiyor olarak saklanır. Rol ayarı ve model profili kuyruğa girişte sabitlenir. Yeni işler bağlam, çıktı, aktarım, süre, eşzamanlılık ve sonlu yeniden deneme sınırlarıyla çalışır. Eski işlerin onaylı parasal sınırı ve istek sayısı tarihsel politika kaydında uygulanmaya devam eder.

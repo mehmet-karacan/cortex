@@ -1,5 +1,9 @@
 # Güvenlik Tasarımı Ve Doğrulama Planı
 
+## 18.12.2026 yerel kullanım kararı
+
+Yerel oturumda erişim sınırı loopback, Host ve Origin denetimi ile proje dosyası seçimidir. Aşağıdaki JWT ve yayın makbuzu kontrolleri tarihsel profil içindir. [Aktif görev](AKTIF_GOREV.md)
+
 **Tarih:** 12 Aralık 2026  
 **Durum:** Kaynak incelemesi yapılmış tasarım sözleşmesi; ürünün güvenlik kontrolleri henüz uygulanmadı.  
 **Eşlik Eden Kayıt:** `sozlesmeler/guvenlik-kabul.csv`; ürün testleri `NOT_RUN` durumundadır.

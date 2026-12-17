@@ -1,5 +1,9 @@
 # Ekran Tasarımı Ve Ortak Standartlar
 
+## 18.12.2026 yerel kullanım kararı
+
+Menüde Genel Bakış, Kaynaklar, Taramalar ve Ayarlar bulunur. Arama, ilişkiler ve kanıtlar Genel Bakış'ın sağ panelinde açılır. Taramalar'da Tarama Geçmişi ve Model Kullanımı, Ayarlar'da LiteLLM ve Uzman Ajanlar sekmeleri yer alır. Aşağıdaki önceki ekran tasarımları tarihsel kayıttır. Semantic eşlik, audit alanları ve ortak bileşen standartları geçerlidir. [Aktif görev](AKTIF_GOREV.md)
+
 ## Aşama 03B ekran davranışı
 
 Bilgi Hazırlığı yapısal ayrıştırma, AI kapsamı, inceleme kapsamı ve embedding için ayrı pay ve payda gösterir. Paket kapsamı yetkiyle hesaplanır. Uygulanmayan ve paydası bilinmeyen adımlar ayrı etiketlenir. Mimari harita mevcut seçimi koruyarak geniş pencerede açılır. Seçilen kenardan Bilgi Keşfi'ne geçildiğinde başlangıç nesnesi, görünür ilişki ve kaynak kanıtı aynı paket bağlamında açılır.

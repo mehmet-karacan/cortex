@@ -14,13 +14,15 @@ from packages.contracts import parse_json
 TASK = "incremental-impact"
 
 
-def baseline(database, project, job, queued_at, *, package_id=None):
+def baseline(database, project, job, queued_at, *, package_id=None, daily=False):
+    scope = ("EXISTS(SELECT 1 FROM task WHERE job_id=j.id AND task_key='acquire' "
+             "AND json_extract(checkpoint_json,'$.daily')=1)") if daily else f"{source_scope('j')}='full'"
     return database.execute(
         f"""SELECT a.package_id,a.manifest_sha256,a.source_snapshot_id,a.job_id,
                    (SELECT checkpoint_json FROM task WHERE job_id=j.id AND task_key='build-policy') AS policy
             FROM build_artifact a JOIN job j ON j.id=a.job_id AND j.project_id=a.project_id
             WHERE a.project_id=? AND a.job_id!=? AND a.created_at<=? AND j.status='SUCCEEDED'
-              AND a.status IN ('VALIDATED','APPROVED') AND {source_scope('j')}='full'
+              AND a.status IN ('VALIDATED','APPROVED') AND {scope}
               AND (? IS NULL OR a.package_id=?)
             ORDER BY a.created_at DESC,a.id DESC LIMIT 1""",
         (project, job, queued_at, package_id, package_id),
@@ -45,10 +47,11 @@ def save_report(queue, lease, report):
 
 
 def prepare(queue, lease, root, state, project, records, selection, plan, read_snapshot):
+    daily = bool(selection.get("daily"))
     with transaction(queue.path) as database:
         pinned = selection.get("baseline_package")
         baseline_record = baseline(database, state["project_id"], lease.job, state["created_at"],
-                                   package_id=pinned) if pinned else None
+                                   package_id=pinned, daily=daily) if pinned else None
         previous_items = {} if baseline_record is None else dict(database.execute(
             """SELECT c.source_key,i.content_sha256 FROM source_snapshot_item i
                JOIN source_config c ON c.id=i.source_config_id AND c.project_id=? WHERE i.source_snapshot_id=?""",
@@ -57,7 +60,7 @@ def prepare(queue, lease, root, state, project, records, selection, plan, read_s
         current_policy = database.execute(
             "SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='build-policy'", (lease.job,),
         ).fetchone()
-    partial = selection.get("source_scope") == "partial" or bool(plan.get("unavailable")) or any(
+    partial = (not daily and selection.get("source_scope") == "partial") or bool(plan.get("unavailable")) or any(
         item.get("coverage", {}).get("unavailable", 0) for item in plan.get("oracle_inputs", {}).values()
     )
     report = dict(status="BASELINE_REQUIRED", partial=partial, source_changes=[],
