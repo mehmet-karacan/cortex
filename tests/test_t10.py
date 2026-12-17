@@ -93,6 +93,17 @@ class McpTests(unittest.TestCase):
         result = self.service.execute("search_catalog", {"query": "x", "cursor": "fake"}, "test", scopes)
         self.assertEqual(result["error"]["code"], "CURSOR_INVALID")
 
+    def test_role_fields_and_unregistered_tools_do_not_open_the_package(self):
+        with patch.object(self.service, "package") as open_catalog:
+            rejected = self.post("tools/call", {"name": "get_entity", "arguments": {
+                "entity_id": "dummy", "role": "admin", "allowed_scopes": ["catalog:restricted"],
+            }}).json()
+            self.assertTrue("error" in rejected or rejected["result"]["isError"])
+            for name in ("execute_sql", "run_shell", "fetch_url"):
+                rejected = self.post("tools/call", {"name": name, "arguments": {}}).json()
+                self.assertTrue("error" in rejected or rejected["result"]["isError"])
+            open_catalog.assert_not_called()
+
     def test_runtime_embedding_requires_own_opt_in_and_rejects_wrong_origin(self):
         from apps.runtime.embedding_query import configured_hybrid
 
@@ -154,6 +165,65 @@ class McpTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "^EMBEDDING_DEPLOYMENT_MISMATCH$"):
                             hybrid(catalog, "test")
                         reply.read.assert_not_called()
+
+    def test_embedding_uses_only_its_service_credential(self):
+        from apps.runtime.embedding_query import configured_hybrid
+
+        settings = {
+            "CORTEX_RUNTIME_EMBEDDING_ENABLED": "1", "CORTEX_RUNTIME_EMBEDDING_API_KEY": "synthetic-model-key",
+            "CORTEX_RUNTIME_EMBEDDING_BASE_URL": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_ALLOWED_ORIGIN": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_FINGERPRINT": "a" * 64,
+        }
+
+        def emulate_hybrid(_catalog, _profile, encode, query, *_options, on_fallback):
+            try:
+                encode(query)
+            except TimeoutError:
+                on_fallback("HYBRID_QUERY_FAILED")
+
+        user_token = self.token()
+        with (patch.dict("os.environ", settings, clear=True),
+              patch("apps.runtime.embedding_query.ssl.create_default_context"),
+              patch("apps.runtime.embedding_query.build_opener") as opener,
+              patch("apps.runtime.embedding_query.hybrid_search", side_effect=emulate_hybrid)):
+            opener.return_value.open.side_effect = TimeoutError
+            self.service.hybrid = configured_hybrid()
+            response = self.post("tools/call", {"name": "search_catalog", "arguments": {"query": "example"}},
+                                 headers={"authorization": "Bearer " + user_token})
+            self.assertEqual(response.json()["result"]["structuredContent"]["data"]["mode_used"], "lexical")
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.get_header("Authorization"), "Bearer synthetic-model-key")
+            self.assertNotIn(user_token, request.data.decode())
+            self.assertNotIn(user_token, str(request.header_items()))
+
+    def test_personal_query_stays_local_and_plain_technical_query_can_use_hybrid(self):
+        from apps.runtime.embedding_query import configured_hybrid
+
+        settings = {
+            "CORTEX_RUNTIME_EMBEDDING_ENABLED": "1", "CORTEX_RUNTIME_EMBEDDING_API_KEY": "synthetic",
+            "CORTEX_RUNTIME_EMBEDDING_BASE_URL": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_ALLOWED_ORIGIN": "https://approved.example.test",
+            "CORTEX_RUNTIME_EMBEDDING_FINGERPRINT": "a" * 64,
+        }
+        scopes = {"catalog:read", "project:gpu"}
+        personal = {"query": "SENTETIK_PII_CANARY@example.invalid", "limit": 1}
+        with (patch.dict("os.environ", settings, clear=True),
+              patch("apps.runtime.embedding_query.ssl.create_default_context"),
+              patch("apps.runtime.embedding_query.build_opener") as opener,
+              patch("apps.runtime.embedding_query.hybrid_search", return_value=([], False)) as hybrid):
+            self.service.hybrid = configured_hybrid()
+            local = self.service.execute("search_catalog", personal, "test", scopes)
+            self.assertEqual(local["data"]["mode_used"], "lexical")
+            self.assertEqual(local["warnings"][0]["code"], "HYBRID_QUERY_POLICY_REJECTED")
+            strict = self.service.execute("search_catalog", personal | {"search_mode": "hybrid"}, "test", scopes)
+            self.assertEqual(strict["error"]["code"], "DEPENDENCY_UNAVAILABLE")
+            hybrid.assert_not_called()
+            opener.return_value.open.assert_not_called()
+            technical = self.service.execute("search_catalog", {"query": "SQL OR ifadesi ne yapar"},
+                                             "test", scopes)
+            self.assertEqual(technical["data"]["mode_used"], "hybrid")
+            hybrid.assert_called_once()
 
     def test_hybrid_cursor_keeps_mode_and_reports_failed_page(self):
         scopes = {"catalog:read", "project:gpu"}

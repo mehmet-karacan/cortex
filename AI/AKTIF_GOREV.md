@@ -89,6 +89,10 @@ Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve som
 
 ## 6. Doğrulanmış adımlar
 
+### 17.12.2026 · Runtime veri çıkışı ve yerel yayın kesintisi
+
+Model sorgusu e-posta, telefon kalıbı veya uzun kişisel tanımlayıcı içerdiğinde embedding taşımasına geçmeden yerel sözcüksel aramaya düşer. Açık hibrit isteği bağımlılık hatası döndürür. Ayrı runtime ortamında 17/17 test geçti. Rol alanları ve kayıt dışı araçlar paket açılmadan reddedildi. Embedding isteğinde yalnız model hizmeti kimliği görüldü. Yayın testlerinde kayıt dışı SQLite görünümü engellendi. Sentetik yayın süreci pointer değişiminden hemen önce ve hemen sonra kesildi. Yeniden başlatılan runtime doğrulanmış tam paketi açtı. Kesilmiş süreçten kalan yayın kilidi, sürecin sonlandığı doğrulandıktan sonra operatör tarafından kaldırıldı. Geniş adayların yayın kapsamı bu testlerle değişmedi.
+
 ### 17.12.2026 · Kapsam ve başlangıç doğrulaması
 
 `origin/main` ucu ve çalışma tabanı `dd5326cfcbe5d179e66c8df6a2ea2bd107b2ac9a` ile eşleşti. Ana yerel çalışma ağacındaki kullanıcı değişiklikleri korunarak mevcut Aşama 08 çalışma ağacı kullanıldı. Dondurulmuş 12/4 vaka dosyasının ve tarihsel hibrit raporun SHA-256 özetleri [önceki kanıt kaydıyla](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım) eşleşti. Eski v12/v13 adayları ve vektör önbelleği yerelde bulundu.

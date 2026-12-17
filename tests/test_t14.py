@@ -1,4 +1,6 @@
+import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
@@ -102,3 +104,20 @@ class PublicationTests(unittest.TestCase):
         other = CurrentPackage(self.current.root, "gpu", "different-release", "local-test", self.key.public_key())
         with self.assertRaisesRegex(ValueError, "DEPLOYMENT_MISMATCH"):
             other()
+
+    def test_rejects_an_unregistered_sqlite_view_and_preserves_active_release(self):
+        first, receipt, options = self.candidate("FIRST")
+        activate(self.current.root, first, receipt_bytes=self.sign(receipt), **options)
+        second, receipt, options = self.candidate("SECOND", "FIRST")
+        knowledge = second / "knowledge.sqlite"
+        with closing(sqlite3.connect(knowledge)) as database:
+            database.execute("CREATE VIEW EXTRA AS SELECT 1")
+        manifest_file = second / "manifest.json"
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        manifest["artifacts"]["knowledge"].update(sha256=file_digest(knowledge), bytes=knowledge.stat().st_size)
+        manifest_file.write_text(canonical(manifest), encoding="utf-8")
+        checksum = file_digest(manifest_file)
+        with self.assertRaisesRegex(ValueError, "RELEASE_SCHEMA_REJECTED"):
+            activate(self.current.root, second, receipt_bytes=self.sign(receipt | {"candidate_sha256": checksum}),
+                     **(options | {"expected_hash": checksum}))
+        self.assertEqual(read_pointer(self.current.root)["package_id"], "FIRST")

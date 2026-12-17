@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from packages.contracts import parse_json
+from packages.knowledge.privacy import PERSONAL_VALUE
 from packages.knowledge.vectors import (
     CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING, EmbeddingProfile, check_embedding_deployment,
     decode_embedding, hybrid_search,
@@ -71,10 +72,14 @@ def configured_hybrid():
         except (KeyError, TypeError, ValueError, RecursionError):
             raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
 
-    def search(catalog, *options, on_fallback=None):
+    def search(catalog, query, *options, on_fallback=None):
+        if PERSONAL_VALUE.search(query):
+            if on_fallback is not None:
+                on_fallback("HYBRID_QUERY_POLICY_REJECTED")
+            return None
         version = catalog.manifest["provenance"]["model_profile"]["embedding"]["preprocessing_version"]
         version = version if version in {LEGACY_PREPROCESSING, CONTEXT_PREPROCESSING} else LEGACY_PREPROCESSING
         profile = EmbeddingProfile(fingerprint, 1024, version, "gateway", 1024)
-        return hybrid_search(catalog, profile, encode, *options, on_fallback=on_fallback)
+        return hybrid_search(catalog, profile, encode, query, *options, on_fallback=on_fallback)
 
     return search

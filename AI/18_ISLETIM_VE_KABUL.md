@@ -56,7 +56,9 @@ url = "http://127.0.0.1:8767/mcp"
 bearer_token_env_var = "CORTEX_SKY_MCP_TOKEN"
 ```
 
-Soruya paket durumuyla başlayın. Bir tablo için `get_catalog_status` ile güncel paketi alın, `search_catalog` ile tam adlı tabloyu bulun, `get_entity` ile nesneyi doğrulayın, `get_relations` ile `contains` ilişkilerinin yönünü okuyun ve `get_evidence` ile istenen kapsamda ilgili kaynak kanıtını alın. Araçlar arasında `expected_package_id` kullanarak tutarlı sürümü sabitleyin. Sorgu modeline erişim kesilirse `auto` sözcüksel erişime iner. Yalnız hybrid istenirse `DEPENDENCY_UNAVAILABLE` görünür.
+Soruya paket durumuyla başlayın. Bir tablo için `get_catalog_status` ile güncel paketi alın, `search_catalog` ile tam adlı tabloyu bulun, `get_entity` ile nesneyi doğrulayın, `get_relations` ile `contains` ilişkilerinin yönünü okuyun ve `get_evidence` ile istenen kapsamda ilgili kaynak kanıtını alın. Araçlar arasında `expected_package_id` kullanarak tutarlı sürümü sabitleyin. Sorgu modeline erişim kesilirse `auto` sözcüksel erişime iner. Kişisel veri biçimi yakalandığında sorgu yerelde kalır ve `auto` kipinde `HYBRID_QUERY_POLICY_REJECTED` uyarısı görünür. Yalnız hibrit istenirse `DEPENDENCY_UNAVAILABLE` görünür.
+
+Bir yayın süreci beklenmedik biçimde sonlanırsa runtime'dan geçerli paketi ve sıra numarasını doğrulayın. `PUBLICATION_BUSY` sürüyorsa ilgili yayın sürecinin sonlandığını ve başka operatörün aynı kökte yayın yapmadığını doğrulayın. Kalmış `.publish.lock` dosyasını o zaman kaldırın ve doğrulanmış güncel paket kimliğini beklenen önceki paket olarak verip normal yayın komutunu çalıştırın.
 
 Aşama 08'in tarihsel gerçek adayları ve yerel pilotu `%LOCALAPPDATA%/cortex/kanit/08-final-20261213` içindedir. 17 Aralık devamının model, kaynak ve paket doğrulamaları `%LOCALAPPDATA%/cortex/kanit/08-final-20261217` altında tutulur. `pilot-run-02/runtime-final-gpu` ve `pilot-run-02/runtime-final-sky` normal yayın yolu ile etkinleştirilmiş yerel test dilimleridir. Geniş adaylar ilgili işin yönetim kataloğundan incelenir. [Güncel sonuç ve açık kapılar](16_DOGRULAMA_SONUCLARI.md#17-aralık--oracle-git-ddl-ve-yeniden-kullanım)
 

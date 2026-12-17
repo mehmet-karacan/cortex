@@ -10,6 +10,7 @@ from pathlib import PurePosixPath
 from packages.compiler.ingest import SIGNATURE, digest, file_status
 from packages.compiler.model import canonical, identity
 from packages.contracts import parse_json
+from packages.knowledge.privacy import PERSONAL_VALUE
 
 
 VERSION = "evidence-plan-v2"
@@ -50,10 +51,6 @@ ROUTE_SENSITIVE = re.compile(r"(?i)(?:secret|passwd|password|bearer|token|api[_-
 STATE_POSITION = re.compile(r"\b(?:\w+[_\.]?)?(?:status|state|stage|durum|active|enabled|valid|flag)\s*(?:==?=?|<>|!=|IN\s*\(|\.equals\()\s*$", re.I)
 SAFE_STATES = {"A", "I", "Y", "N", "E", "H", "0", "1", "ACTIVE", "INACTIVE", "ENABLED", "DISABLED", "OPEN", "CLOSED",
                "PENDING", "APPROVED", "REJECTED", "VALID", "INVALID", "READY", "NEW", "COMPLETE", "CANCELLED", "TRUE", "FALSE"}
-PERSONAL_VALUE = re.compile(
-    r"(?i)(?:\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b|"
-    r"\b\d{2,4}[-. ]\d{2,4}[-. ]\d{2,4}(?:[-. ]\d{2,4})?\b|\b\d{10,}\b)"
-)
 
 
 @dataclass(frozen=True)

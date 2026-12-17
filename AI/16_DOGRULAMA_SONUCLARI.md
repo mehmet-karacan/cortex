@@ -1,5 +1,17 @@
 # Doğrulama Sonuçları
 
+## 17 Aralık · Veri çıkışı ve yerel yayın dayanıklılığı
+
+| Kontrol | Doğrulanmış yerel sonuç |
+|---|---|
+| SEC-04 ve SEC-31 | Rol kapsamı eklenmiş istek ve sözleşme dışı araç adları reddedildi. Paket açma sayısı 0. |
+| SEC-26 | Yetkili MCP çağrısının JWT'si yakalanan embedding isteğinin başlıklarında ve gövdesinde görülmedi. İstekte ayrı sentetik model hizmeti kimliği kullanıldı. |
+| SEC-27 ve CTRL-02 | Kişisel veri biçimli sentetik sorgu için model isteği 0. Otomatik kip yerel aramaya geçti. Açık hibrit isteği `DEPENDENCY_UNAVAILABLE` döndürdü. Meşru teknik sorgu hibrit taşımasına geçti. |
+| SEC-28 | Yeniden hesaplanmış manifest/paket özetlerine rağmen şema dışı SQLite görünümü normal yayın kapısında reddedildi. Önceki paket etkin kaldı. |
+| SEC-14, Windows | Ayrı sentetik yayın süreci pointer değişiminden hemen önce ve hemen sonra durduruldu. Yeniden açılış önce eski, sonra yeni tam paketi gördü. SQLite bütünlük ve manifest özeti eşliği iki durumda da geçti. Sonlandığı doğrulanan sürecin bıraktığı yayın kilidi kaldırılınca normal yayın yeniden çalıştı. |
+
+Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Süreç kesintisi kanıtı repo dışında `yerel-yayin-surec-kesintisi.local.json` dosyasında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
+
 ## 17 Aralık · Oracle Git DDL ve yeniden kullanım
 
 Aşama 08 devamı doğrulanan `dd5326c` tabanından yürütülüyor. v14 yapısal derlemesi normal API ve worker ile v13'ün kaynak snapshot'larını kullandı. Her iki aday için kaynak envanteri, içerik hash'i, görünürlük politikaları, manifest, SQLite ve FTS doğrulandı. GPU'da önceki 61.627, SKY'da önceki 47.648 nesnenin kimlikleri ile bütün önceki ilişki ve kanıt kimlikleri eşleşti. Çapraz uygulama ilişkilerinde doğrulanmamış bir yol `VERIFIED` durumuna yükselmedi.
