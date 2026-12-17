@@ -14,6 +14,7 @@ from apps.management.bitbucket import Bitbucket, branch_ref
 from apps.management.bitbucket_profiles import PRIVATE_PROFILE, client_for_profile
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.cache import ParserCache
+from apps.management.catalog import candidate_catalog
 from apps.management.embedding_preview import PREVIEW_TASK, QUERY_TASK, run_preview
 from apps.management.local_sources import import_folder
 from apps.management import build_progress, incremental, instructions, oracle_sources, specialist_profiles
@@ -24,7 +25,7 @@ from apps.management.registry import ACTIVE_SOURCE, SOURCE_KIND, SOURCE_NAME, no
 from apps.management.sbom import installed_sbom
 from apps.management.settings import resolve, BUILD_FIELDS, settings_values
 from apps.management.snapshots import freeze
-from packages.compiler.build import Source, analyze, build_package
+from packages.compiler.build import COMPILER, POLICY, REDACTION, Source, analyze, build_package
 from packages.compiler.embedding import PreviousVectors, _batches
 from packages.compiler.ingest import Limits, SourceFile, digest, import_archive, import_file, inventory_hash
 from packages.compiler.model import canonical, identity
@@ -393,7 +394,7 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
             selection["analysis_accounting"] = 2
             baseline = incremental.baseline(db, project, "", now())
             selection["baseline_package"] = baseline["package_id"] if baseline else None
-        fingerprint = identity(project, selection, request_key)
+        fingerprint = identity(project, selection, request_key, COMPILER)
         if idempotency:
             selection["request_fingerprint"] = request_fingerprint
         fixed_inputs = all(row["kind"] not in {"git", "local_folder", oracle_sources.KIND} for row in sources)
@@ -759,6 +760,39 @@ def continue_analysis(queue, workspace, job, actor, project_codes):
         _queue_continuation(queue, db, job, actor, _continuation_policy(saved), artifact, parse_json(saved))
 
 
+def _previous_vector_index(stack, queue, root, state, project, profile, job):
+    # Paket, kapsam ve embedding dağıtımı kayıtları eşleşmeden vektör kullanma.
+    with transaction(queue.path) as db:
+        records = db.execute(
+            """SELECT a.package_id,a.manifest_sha256 FROM build_artifact a
+               JOIN job j ON j.id=a.job_id AND j.project_id=a.project_id
+               JOIN task t ON t.job_id=j.id AND t.task_key='build-policy'
+               WHERE a.project_id=? AND a.job_id!=? AND a.created_at<=?
+                 AND a.status IN ('VALIDATED','APPROVED') AND j.status='SUCCEEDED'
+                 AND json_extract(t.checkpoint_json,'$.embedding_deployment_sha256')=?
+               ORDER BY a.created_at DESC, a.id DESC LIMIT 8""",
+            (state["project_id"], job, state["created_at"], profile.fingerprint),
+        ).fetchall()
+    for record in records:
+        try:
+            with ExitStack() as candidate:
+                manifest, database = candidate_catalog(root, project, record)
+                candidate.enter_context(closing(database))
+                security = manifest["security"]
+                if (security["policy_version"], security["redaction_version"]) != (POLICY, REDACTION):
+                    continue
+                stored = manifest["provenance"]["model_profile"]["embedding"]
+                if not stored["enabled"] or stored["preprocessing_version"] != profile.preprocessing:
+                    continue
+                vectors = PreviousVectors(database, profile)
+                if vectors.model:
+                    stack.enter_context(candidate.pop_all())
+                    return vectors
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+    return None
+
+
 def _load_legacy_vectors(models, workspace, artifact, project, snapshot):
     if not models.has_legacy_vectors():
         return
@@ -954,9 +988,13 @@ def worker_build(queue, root, lease, cancelled):
             if engine and baseline_db is not None and full_incremental_analysis:
                 models.load_incremental_outputs(impact_report["previous_job"])
             vectors = None
-            if models and baseline_db is not None and preprocessing == CONTEXT_PREPROCESSING:
-                vectors = PreviousVectors(baseline_db, models.embedding)
-                models.embedding_options["previous"] = vectors
+            if models and preprocessing == CONTEXT_PREPROCESSING:
+                if baseline_db is not None:
+                    vectors = PreviousVectors(baseline_db, models.embedding)
+                if (not vectors or not vectors.model) and reuse_cache and policy.embedding_deployment_sha256:
+                    vectors = _previous_vector_index(stack, queue, root, state, project, models.embedding, lease.job)
+                if vectors:
+                    models.embedding_options["previous"] = vectors
 
             def enrich(database):
                 impact = incremental.describe_impact(baseline_db, database, impact_report) if baseline_db is not None else None

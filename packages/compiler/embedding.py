@@ -33,12 +33,16 @@ def _batches(chunks, batch_size, byte_limit, item_limit, *, truncate=True):
         yield batch
 
 
+def _model_id(profile):
+    return identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
+
+
 class PreviousVectors:
     def __init__(self, database, profile):
         self.database, self.profile = database, profile
         model = database.execute(
-            "SELECT id FROM vector_model WHERE deployment_fingerprint=? AND dimensions=?",
-            (profile.fingerprint, profile.dimensions),
+            "SELECT id FROM vector_model WHERE id=? AND deployment_fingerprint=? AND dimensions=? AND max_input_tokens=?",
+            (_model_id(profile), profile.fingerprint, profile.dimensions, profile.max_tokens),
         ).fetchone()
         self.model = model[0] if model else None
         self.keys = {}
@@ -63,7 +67,7 @@ class PreviousVectors:
 
 
 def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None, previous=None):
-    identifier = identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
+    identifier = _model_id(profile)
     database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
                      (identifier, "Embedding-IT", profile.fingerprint, profile.dimensions,
                       profile.tokenizer, profile.max_tokens))

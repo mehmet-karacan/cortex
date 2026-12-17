@@ -22,7 +22,7 @@ from packages.knowledge import file_digest
 from packages.knowledge.vectors import CONTEXT_PREPROCESSING
 
 
-COMPILER = "cortex-structural-v13"
+COMPILER = "cortex-structural-v14"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -57,7 +57,8 @@ def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=Tr
     if file.text is None:
         return Analysis("none", gaps=[file.status])
     if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
-        result = oracle.analyze_ddl(file.text, structural_metadata=structural_metadata)
+        result = oracle.analyze_ddl(file.text, structural_metadata=structural_metadata,
+                                    exported_ddl=kind in {"ddl_export", "git"} and not structural_metadata)
         if file.status == "ORACLE_OBJECT_INVALID":
             result.entities[:] = [replace(entity, state="CANDIDATE") for entity in result.entities]
             result.gaps.append(file.status)
@@ -66,6 +67,9 @@ def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=Tr
         return result
     if Path(file.path).name == "dependencies.json":
         return oracle.analyze_dependencies(file.text)
+    if suffix == ".json" and kind in {"ddl_export", "git"}:
+        if metadata := oracle.export_inventory(file.text):
+            return metadata
     if suffix in {".java", ".ts", ".tsx", ".js", ".jsx"}:
         return source_code.analyze_source(file.text, file.path, java_condition_evidence=java_condition_evidence,
                                           java_import_evidence=java_import_evidence, web_exports=web_exports)
@@ -186,7 +190,9 @@ def _compile_source(database, project, source, analyze_file, cache):
         result = (cache.analyze(source, file, parser, source_dependency=web_dependency if web else None)
                   if cache else parser(file, source.kind))
         gaps.extend(result.gaps)
-        file_status = ("PARTIAL" if result.gaps else "PARSED") if result.entities or result.relations else "UNSUPPORTED"
+        file_status = ("PARTIAL" if result.gaps else "PARSED") if (
+            result.entities or result.relations or result.technical_metadata
+        ) else "UNSUPPORTED"
         database.execute(
             "INSERT INTO source_file VALUES (?,?,?,?,?,?,?,?,?)",
             (file_id, item, scope, path, file.sha256, result.parser, "1", Path(path).suffix.lstrip("."), file_status),

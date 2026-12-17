@@ -3,6 +3,7 @@ import re
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from sqlglot import Dialect, exp, parse
 from sqlglot.errors import ParseError, SqlglotError
@@ -141,8 +142,9 @@ class _Projection:
 
 
 class _SqlLineage:
-    def __init__(self, owner, first, last, breaks, result):
+    def __init__(self, owner, first, last, breaks, result, *, absolute_ast=False):
         self.owner, self.first, self.last, self.result = owner, first, last, result
+        self.ast_offset = 0 if absolute_ast else first.start
         self.context = []
         self.schema = owner.properties.get("schema_name")
         self.line_start = 1 + bisect_right(breaks, first.start)
@@ -155,7 +157,7 @@ class _SqlLineage:
     def locator(self, clause, **nodes):
         return {"line_start": self.line_start, "line_end": self.line_end,
                 "sql_start": self.first.start, "sql_end": self.last.end + 1, "clause": clause,
-                **{key: self.first.start + node.meta["start"] for key, node in nodes.items()}}
+                **{key: self.ast_offset + node.meta["start"] for key, node in nodes.items()}}
 
     def syntactic_evidence(self, clause, kind, excerpt, *leaves):
         if len(self.context) >= SQL_EVIDENCE_LIMIT or SIGNATURE.search(excerpt):
@@ -163,8 +165,8 @@ class _SqlLineage:
         if any(not isinstance(leaf.meta.get("start"), int) for leaf in leaves):
             return
         positions = [leaf.meta["start"] for leaf in leaves]
-        locator = self.locator(clause) | {"context_kind": kind, "term_start": self.first.start + min(positions),
-                                         "term_end": self.first.start + max(leaf.meta.get("end", leaf.meta["start"]) for leaf in leaves) + 1}
+        locator = self.locator(clause) | {"context_kind": kind, "term_start": self.ast_offset + min(positions),
+                                         "term_end": self.ast_offset + max(leaf.meta.get("end", leaf.meta["start"]) for leaf in leaves) + 1}
         item = Proof(locator, excerpt)
         if item not in self.context:
             self.context.append(item)
@@ -218,7 +220,7 @@ class _SqlLineage:
                 if any("start" not in node.meta for node in binding.via):
                     self.gap()
                     return
-                locator["source_references"] = [self.first.start + node.meta["start"] for node in binding.via]
+                locator["source_references"] = [self.ast_offset + node.meta["start"] for node in binding.via]
         if destination:
             locator["target_binding"] = "explicit_schema" if destination.table.db else "declaring_schema"
         origin = ("oracle_column", binding.name) if destination else self.owner.key
@@ -1324,7 +1326,7 @@ def _without_oracle_view_modifiers(text):
 MAX_STRUCTURAL_DDL = 8 * 1024**2
 
 
-def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
+def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_ddl=False):
     result = Analysis("oracle-ddl-v2" if structural_metadata else "oracle-ddl-v1")
     limit = MAX_STRUCTURAL_DDL if structural_metadata else 2_000_000
     if len(text) > limit:
@@ -1337,6 +1339,8 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
             named = _named_oracle_object(text)
             if named is not None:
                 return named
+        if exported_ddl:
+            text = _without_oracle_view_modifiers(text)
         if structural_metadata:
             text = _table_without_storage_attributes(_without_oracle_view_modifiers(text), gaps=result.gaps)
         try:
@@ -1353,7 +1357,16 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
     except (SqlglotError, RecursionError, ValueError):
         result.gaps.append("ORACLE_SYNTAX_UNSUPPORTED")
         return result
-    for unit in filter(None, units):
+    units = [unit for unit in units if unit is not None]
+    if exported_ddl and len(units) == 1 and isinstance(units[0], exp.Command):
+        named = _named_oracle_object(text)
+        if named is not None:
+            named.parser = result.parser
+            return named
+    for unit in units:
+        if exported_ddl and _technical_ddl(unit):
+            result.technical_metadata = True
+            continue
         kind = KINDS.get(unit.args.get("kind")) if isinstance(unit, exp.Create) else None
         if not kind:
             result.gaps.append("ORACLE_STATEMENT_UNSUPPORTED")
@@ -1363,7 +1376,8 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
             table = schema.this if schema else unit.this
             name = table_key(table)
             key = (kind, name)
-            result.entities.append(Entity(kind, name, table.name, _proof(table.this, f"{unit.args['kind']} {name}")))
+            record = Entity(kind, name, table.name, _proof(table.this, f"{unit.args['kind']} {name}"))
+            result.entities.append(record)
             if schema and kind == "table":
                 if structural_metadata:
                     _table_constraints(result, table, key, schema.expressions)
@@ -1374,11 +1388,98 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False):
                         entity = Entity("column", column, parent.name, proof)
                         result.entities.append(entity)
                         result.relations.append(Reference(key, entity.key, "contains", proof))
-            if kind in {"view", "routine"}:
-                result.gaps.append("ORACLE_BODY_LINEAGE_UNRESOLVED")
+            if kind == "view":
+                query = unit.expression
+                if exported_ddl and len(units) == 1 and isinstance(query, (exp.Select, exp.Union)):
+                    view_index = len(result.entities) - 1
+                    result.entities[view_index] = _exported_view_lineage(record, table, schema, query, text, result)
+                else:
+                    result.gaps.append("ORACLE_BODY_LINEAGE_UNRESOLVED")
         except (KeyError, ValueError, AttributeError):
             result.gaps.append("ORACLE_IDENTIFIER_UNSUPPORTED")
+    if result.technical_metadata and not (result.entities or result.relations):
+        result.parser = "oracle-export-auxiliary-ddl-v1"
     return result
+
+
+def _technical_ddl(unit):
+    if isinstance(unit, exp.Comment):
+        return (unit.args.get("kind") in {"TABLE", "COLUMN", "VIEW"}
+                and isinstance(unit.this, (exp.Table, exp.Column))
+                and isinstance(unit.expression, (exp.Literal, exp.Null)))
+    if isinstance(unit, exp.Grant):
+        # Söz dizimi envantere girer. Etkin roller ve yetkiler DDL dosyasından çıkarılmaz.
+        return (isinstance(unit.args.get("securable"), exp.Table)
+                and bool(unit.args.get("privileges")) and bool(unit.args.get("principals")))
+    return False
+
+
+def _exported_view_lineage(record, table, schema, query, text, result):
+    tokens = Dialect.get_or_raise("oracle").tokenize(text)
+    if any(token.token_type == TokenType.PARAMETER or "@" in _word(token) for token in tokens):
+        result.gaps.append("ORACLE_DB_LINK_UNRESOLVED")
+        return record
+    if table.db:
+        record = replace(record, properties={"schema_name": identifier(table.args["db"])})
+    breaks = [match.start() for match in re.finditer("\\n", text)]
+    lineage = _SqlLineage(record, tokens[0], tokens[-1], breaks, result, absolute_ast=True)
+    projections = lineage.select(query, {})
+    labels = schema.expressions if schema else (
+        [item.args.get("alias") if isinstance(item, exp.Alias) else item.this
+         if isinstance(item, exp.Column) else None for item in query.expressions]
+        if isinstance(query, exp.Select) else []
+    )
+    if labels and len(labels) == len(projections) and all(isinstance(label, exp.Identifier) for label in labels):
+        names = [identifier(label) for label in labels]
+        if len(names) == len(set(names)):
+            for label, name, projection in zip(labels, names, projections):
+                qualified = f"{record.name}.{name}"
+                proof = _proof(label, qualified)
+                column = Entity("column", qualified, label.name, proof)
+                result.entities.append(column)
+                result.relations.append(Reference(record.key, column.key, "contains", proof))
+                target = _ColumnInput(qualified, table, label)
+                for binding in projection.inputs or ():
+                    lineage.emit("transforms_to", qualified, "projection", binding, destination=target)
+        else:
+            lineage.gap()
+    else:
+        lineage.gap()
+    return replace(record, context_proofs=tuple(lineage.context))
+
+
+def _export_timestamp(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\\.\d+)?(?:Z|[+-]\d{2}:\d{2})?", value):
+        return False
+    try:
+        datetime.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
+def export_inventory(text):
+    try:
+        data = parse_json(text)
+        if not isinstance(data, dict):
+            return None
+        if set(data) == {"schema", "layout", "layout_version", "object_count", "counts"}:
+            counts = data["counts"]
+            if (type(data["layout_version"]) is int and data["layout_version"] == 1
+                    and isinstance(data["schema"], str) and data["schema"].strip()
+                    and isinstance(data["layout"], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", data["layout"])
+                    and type(data["object_count"]) is int and isinstance(counts, dict)
+                    and all(type(count) is int and count >= 0 for count in counts.values())
+                    and sum(counts.values()) == data["object_count"]):
+                return Analysis("oracle-export-inventory-v1", technical_metadata=True)
+        if set(data) == {"version", "full_refresh_at", "objects"}:
+            objects = data["objects"]
+            if (type(data["version"]) is int and data["version"] == 1 and _export_timestamp(data["full_refresh_at"])
+                    and isinstance(objects, dict) and all(_export_timestamp(value) for value in objects.values())):
+                return Analysis("oracle-export-state-v1", technical_metadata=True)
+    except (ValueError, TypeError, RecursionError):
+        pass
+    return None
 
 
 def dependency_key(kind, name):

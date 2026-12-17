@@ -8,11 +8,50 @@ from tempfile import TemporaryDirectory
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import import_file
 from packages.compiler.model import identity
-from packages.compiler.oracle import analyze_ddl, analyze_dependencies
+from packages.compiler.oracle import analyze_ddl, analyze_dependencies, export_inventory
 from packages.knowledge import open_package
 
 
 class OracleTests(unittest.TestCase):
+    def test_exported_force_view_preserves_source_offsets_and_lineage_direction(self):
+        ddl = (
+            'CREATE OR REPLACE FORCE EDITIONABLE VIEW APP.V (TOTAL) AS\n'
+            'SELECT SUM(s.AMOUNT) FROM APP.SALES s WHERE s.AMOUNT > 1;'
+        )
+        result = analyze_ddl(ddl, exported_ddl=True)
+        self.assertEqual(result.gaps, [])
+        self.assertEqual([item.name for item in result.entities], ["APP.V", "APP.V.TOTAL"])
+        lineage = next(link for link in result.relations if link.kind == "transforms_to")
+        self.assertEqual(lineage.origin, ("oracle_column", "APP.SALES.AMOUNT"))
+        self.assertEqual(lineage.target, ("oracle_column", "APP.V.TOTAL"))
+        self.assertTrue(ddl[lineage.proof.locator["source_column"]:].startswith("AMOUNT"))
+        self.assertTrue(ddl[lineage.proof.locator["target_column"]:].startswith("TOTAL"))
+        ambiguous = analyze_ddl(
+            "CREATE VIEW APP.V AS SELECT ID FROM APP.A JOIN APP.B ON A.ID=B.ID", exported_ddl=True
+        )
+        self.assertIn("ORACLE_COLUMN_SCOPE_UNRESOLVED", ambiguous.gaps)
+        self.assertFalse(any(link.kind == "transforms_to" for link in ambiguous.relations))
+
+    def test_exported_index_and_export_administration_records(self):
+        index = analyze_ddl(
+            "CREATE UNIQUE INDEX APP.I ON APP.T(ID) TABLESPACE TS STORAGE (INITIAL 64K);",
+            exported_ddl=True,
+        )
+        self.assertEqual([item.key for item in index.entities], [("index", "APP.I")])
+        self.assertEqual(index.relations[0].target, ("table", "APP.T"))
+        for statement in ("COMMENT ON COLUMN APP.T.ID IS 'A note';", "GRANT SELECT ON APP.T TO READER;"):
+            result = analyze_ddl(statement, exported_ddl=True)
+            self.assertTrue(result.technical_metadata)
+            self.assertEqual((result.entities, result.relations, result.gaps), ([], [], []))
+        mixed = analyze_ddl("COMMENT ON TABLE APP.T IS 'A note'; DROP TABLE APP.T;", exported_ddl=True)
+        self.assertIn("ORACLE_STATEMENT_UNSUPPORTED", mixed.gaps)
+        data = {"schema": "APP", "layout": "test", "layout_version": 1, "object_count": 2, "counts": {"TABLE": 2}}
+        self.assertTrue(export_inventory(json.dumps(data)).technical_metadata)
+        self.assertIsNone(export_inventory(json.dumps(data | {"object_count": 3})))
+        state = {"version": 1, "full_refresh_at": "2026-12-01T00:00:00", "objects": {"T": "2026-12-01T00:00:00"}}
+        self.assertTrue(export_inventory(json.dumps(state)).technical_metadata)
+        self.assertIsNone(export_inventory(json.dumps(state | {"objects": {"T": "2026-10-99T12:00:00"}})))
+
     def test_plsql_numeric_filter_and_aggregate_have_bounded_static_evidence(self):
         ddl = """CREATE OR REPLACE FUNCTION APP.MEASURED RETURN NUMBER AS
   total NUMBER;

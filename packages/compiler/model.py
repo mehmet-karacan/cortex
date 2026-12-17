@@ -48,3 +48,4 @@ class Analysis:
     entities: list[Entity] = field(default_factory=list)
     relations: list[Reference] = field(default_factory=list)
     gaps: list[str] = field(default_factory=list)
+    technical_metadata: bool = False

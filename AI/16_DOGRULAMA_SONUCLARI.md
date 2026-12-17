@@ -1,5 +1,30 @@
 # Doğrulama Sonuçları
 
+## 17 Aralık · Oracle Git DDL ve yeniden kullanım
+
+Aşama 08 devamı doğrulanan `dd5326c` tabanından yürütülüyor. v14 yapısal derlemesi normal API ve worker ile v13'ün kaynak snapshot'larını kullandı. Her iki aday için kaynak envanteri, içerik hash'i, görünürlük politikaları, manifest, SQLite ve FTS doğrulandı. GPU'da önceki 61.627, SKY'da önceki 47.648 nesnenin kimlikleri ile bütün önceki ilişki ve kanıt kimlikleri eşleşti. Çapraz uygulama ilişkilerinde doğrulanmamış bir yol `VERIFIED` durumuna yükselmedi.
+
+| Zorunlu kaynak | v13 açık kayıt | v14 açık kayıt |
+|---|---:|---:|
+| GPU backend | 32 | 32 |
+| GPU Git DB | 12.828 | 9.042 |
+| GPU frontend | 34 | 34 |
+| GPU Partner UI | 25 | 25 |
+| GPU ODI 11g | 4 | 4 |
+| GPU ODI 12c | 3 | 3 |
+| SKY backend | 8 | 8 |
+| SKY Git DB | 27.802 | 21.544 |
+| SKY frontend | 772 | 772 |
+
+Oracle view başlığı ve indeks hedefi için kaynak konumu korunur. Kolon dönüşümünde yalnız ayrıştırılmış ve bağlanabilen girişlerden görünüm kolonuna yönlü kanıt üretilir. Export envanter ve durum JSON'ları, yorum ve GRANT kayıtları teknik dosya envanterinde izlenir. Bu teknik kayıtlar etkin iş yetkisi üretmez. Belirsiz kolon, dinamik SQL, sınırları aşılan DDL ve çözülmeyen referanslar açık kalır. Normal yayın kapsamı GPU için 6, SKY için 3 zorunlu engelle `PACKAGE_COVERAGE_BLOCKED` döndürdü. SKY ODI `OUT_OF_SCOPE`.
+
+| v14 yapısal aday | Uygun parça | v13 ile aynı vektör girdisini taşıyan parça | v13'e göre yeni eşsiz girdi | Süre |
+|---|---:|---:|---:|---:|
+| GPU Git | 64.027 | 61.498 | 2.529 | 100,237 sn |
+| SKY Git | 51.246 | 46.879 | 4.367 | 93,774 sn |
+
+Yapısal koşumda model isteği 0. Sabit derleme girdilerinde derleyici değiştiğinde yeni iş oluştuğu, uyumlu doğrulanmış vektörlerin çağrısız kopyalandığı ve yeni dağıtımda gerçek isteğe karşılık gelen test taşımasının çağrıldığı ürün akışı regresyonuyla doğrulandı. Vektör uyumu ön işleme, boyut, model kimliği, görünürlük ve birebir girdi üzerinden denetlenir. Ölçüm ve kaynak koruma kanıtları repo dışında `08-final-20261217/yayin-engelleri-v14-yapisal.local.json` ve `yayin-engelleri-v14-fark.local.json` dosyalarındadır.
+
 ## Aşama 08 · Yayın engellerinin kaynak doğrulaması
 
 14.12.2026 tarihinde `6244423` üzerinden devam edildi. Yönetim API ve worker, aynı sabit GPU Git ve SKY Git snapshot'larından `cortex-structural-v13` adayları oluşturdu. SQLite, FTS, kapsam, manifest ve kaynak hash kontrolleri geçti. Önceki 61.394 GPU ve 46.759 SKY nesnesinin kimlikleri ile önceki ilişki ve kanıt kayıtları korundu. İki adayda da normal onay kapsamı kontrolü `PACKAGE_COVERAGE_BLOCKED` döndürdü.

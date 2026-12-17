@@ -60,7 +60,8 @@ class CacheTests(unittest.TestCase):
                 parsed.entities[:] = [replace(entity, context_proofs=()) for entity in parsed.entities]
                 return parsed
 
-            with patch("apps.management.cache.COMPILER", PREVIOUS_PARSER_COMPILER):
+            with (patch("apps.management.cache.COMPILER", PREVIOUS_PARSER_COMPILER),
+                  patch("apps.management.cache.SOURCE_CODE_COMPILER", PREVIOUS_PARSER_COMPILER)):
                 stale = ParserCache(dbpath, root / "cache", project, "version1")
                 for file in (sql, java, document):
                     stale.analyze(source, file, previous)

@@ -14,6 +14,7 @@ from packages.contracts import parse_json
 
 
 PREVIOUS_PARSER_COMPILER = "cortex-structural-v8"
+SOURCE_CODE_COMPILER = "cortex-structural-v13"
 CHANGED_PARSER_SUFFIXES = {".sql", ".ddl", ".pks", ".pkb", ".java"} | WEB_SUFFIXES
 JAVA_CONDITION_CACHE_REVISION = "java-condition-context-v1"
 JAVA_IMPORT_CACHE_REVISION = "java-type-import-v1"
@@ -45,14 +46,18 @@ class ParserCache:
             return Reference(**(item | {"proof": Proof(**item["proof"]),
                                          "origin": tuple(item["origin"]), "target": tuple(item["target"])}))
         return Analysis(parser=data["parser"], entities=[entity(item) for item in data["entities"]],
-                        relations=[reference(item) for item in data["relations"]], gaps=data["gaps"])
+                        relations=[reference(item) for item in data["relations"]], gaps=data["gaps"],
+                        technical_metadata=data.get("technical_metadata", False))
 
     def analyze(self, source, file, analyze_file, *, source_dependency=None):
         if file.text is None:
             return analyze_file(file, source.kind)
         # Diğer adaptörlerin 02B cache kimliği aynı kalır.
         suffix = Path(file.path).suffix.lower()
-        compiler = COMPILER if suffix in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
+        compiler = SOURCE_CODE_COMPILER if suffix in CHANGED_PARSER_SUFFIXES else PREVIOUS_PARSER_COMPILER
+        if not source.oracle_metadata and source.kind in {"ddl_export", "git"}:
+            if suffix in {".sql", ".ddl", ".pks", ".pkb"} or (suffix == ".json" and Path(file.path).name != "dependencies.json"):
+                compiler = COMPILER
         if suffix == ".java" and self.java_condition_evidence:
             compiler = f"{compiler}/{JAVA_CONDITION_CACHE_REVISION}"
         if suffix == ".java" and self.java_import_evidence:

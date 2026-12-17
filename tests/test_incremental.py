@@ -90,6 +90,41 @@ class IncrementalTests(unittest.TestCase):
         self.assertEqual(vectors(updated), vectors(reference))
         self.assertTrue(all("OLD_DATA" not in row[0] for row in vectors(updated)))
 
+    def test_compiler_upgrade_reuses_only_matching_deployed_vectors_from_validated_package(self):
+        from hashlib import sha256
+
+        upload_source(self.client, self.gpu, b"CREATE TABLE GPU.DATASET (ID NUMBER);")
+        calls = []
+        deployment = "embedding-deployment-fixture"
+
+        def gateway(_):
+            def send(request):
+                response = analysis_fixture_reply(
+                    request, on_call=lambda role, _alias, _values: calls.append(role)
+                )
+                response.headers["x-litellm-model-id"] = deployment
+                return response
+            return LiteLLM(base="https://fixture.invalid", origin="https://fixture.invalid", key="synthetic",
+                           transport=httpx.MockTransport(send))
+
+        settings = {"CORTEX_BUILD_MODEL_REVISION": "compiler-upgrade-fixture",
+                    "CORTEX_BUILD_EMBEDDING_DEPLOYMENT_SHA256": sha256(deployment.encode()).hexdigest()}
+        with patch.dict("os.environ", settings), patch("apps.management.pipeline.from_environment", gateway):
+            with patch("apps.management.pipeline.COMPILER", "cortex-old-fixture"):
+                old = self.run_build("reuse_validated_cache", vectors=True)
+            self.assertEqual(calls, ["vectorize"])
+            calls.clear()
+            with patch("apps.management.build_models.BuildModels._vector_cache", return_value=None):
+                new = self.run_build("reuse_validated_cache", vectors=True)
+            self.assertNotEqual(old["id"], new["id"])
+            self.assertNotEqual(old["package_id"], new["package_id"])
+            self.assertEqual(calls, [])
+            deployment = "another-embedding-deployment-fixture"
+            settings["CORTEX_BUILD_EMBEDDING_DEPLOYMENT_SHA256"] = sha256(deployment.encode()).hexdigest()
+            with patch.dict("os.environ", settings):
+                self.run_build("reuse_validated_cache", vectors=True)
+            self.assertEqual(calls, ["vectorize"])
+
     def test_failed_acquisition_keeps_full_candidate_and_marks_unknown_scope(self):
         first = upload_source(self.client, self.gpu)
         upload_source(self.client, self.gpu, b"CREATE TABLE GPU.STABLE (ID NUMBER);", filename="stable.sql", component="stable")
