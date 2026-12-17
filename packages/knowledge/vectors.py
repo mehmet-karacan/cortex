@@ -17,7 +17,8 @@ LEGACY_PREPROCESSING = "proof-title-body-utf8-v1"
 CONTEXT_PREPROCESSING = "evidence-context-title-body-utf8-v1"
 MAX_SCAN_VECTORS = 100_000
 MAX_SCAN_COMPONENTS = 100_000_000
-MAX_SCAN_SECONDS = 5
+MAX_SCAN_CPU_SECONDS = 5
+MAX_SCAN_WALL_SECONDS = 7
 
 
 def check_embedding_deployment(observed, expected_sha256):
@@ -99,7 +100,9 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         return fallback("HYBRID_QUERY_FAILED")
     # Aday dizinin tamamı eşik içinde taranır. Daha pahalı boyutlar için bileşen sınırı geçerlidir.
     count_limit = min(MAX_SCAN_VECTORS, MAX_SCAN_COMPONENTS // profile.dimensions)
-    deadline = time.monotonic() + MAX_SCAN_SECONDS
+    # Keep a CPU budget for scoring and a wall-clock budget that also covers SQLite reads.
+    cpu_deadline = time.thread_time() + MAX_SCAN_CPU_SECONDS
+    wall_deadline = time.monotonic() + MAX_SCAN_WALL_SECONDS
     sql = f"""
         SELECT e.id,v.vector
         FROM chunk_vector v JOIN vector_model m ON v.vector_model_id=m.id
@@ -119,7 +122,7 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
     similarity = {}
     try:
         for index, row in enumerate(rows):
-            if index >= count_limit or time.monotonic() > deadline:
+            if index >= count_limit or time.thread_time() > cpu_deadline or time.monotonic() > wall_deadline:
                 return fallback("HYBRID_SCAN_LIMIT")
             stored = unpack_vector(row["vector"], profile.dimensions)
             score = math.sumprod(stored, vector)

@@ -52,6 +52,28 @@ class VectorTests(unittest.TestCase):
                           embedding=(self.profile, lambda inputs: ("wrong", [])))
         self.assertFalse(self.path.exists())
 
+    def test_scan_allows_io_wait_with_separate_cpu_and_wall_bounds(self):
+        build_package(self.path, "gpu", "snap", (ddl_source("CREATE TABLE APP.T (ID NUMBER);"),),
+                      embedding=(self.profile, lambda texts: (self.profile.fingerprint, [[1, 0] for _ in texts])))
+        manifest, db = open_package(self.path, "gpu")
+        with closing(db):
+            catalog = Catalog(manifest, db, {"catalog:read"})
+            for wall, cpu, passed in ((6, 3, True), (6, 5.1, False), (7.1, 3, False)):
+                with (
+                    self.subTest(wall=wall, cpu=cpu),
+                    patch("packages.knowledge.vectors.time.monotonic", side_effect=[0, wall]),
+                    patch("packages.knowledge.vectors.time.thread_time", side_effect=[0, cpu]),
+                ):
+                    failures = []
+                    result = hybrid_search(catalog, self.profile, lambda _: (self.profile.fingerprint, [1, 0]),
+                                           "APP.T", ["table"], None, 5, on_fallback=failures.append)
+                    if passed:
+                        self.assertEqual(result[0][0]["qualified_name"], "APP.T")
+                        self.assertEqual(failures, [])
+                    else:
+                        self.assertIsNone(result)
+                        self.assertEqual(failures, ["HYBRID_SCAN_LIMIT"])
+
     def test_hybrid_scans_past_v14_component_limit(self):
         profile = replace(self.profile, dimensions=1024)
         sample_count = 64479

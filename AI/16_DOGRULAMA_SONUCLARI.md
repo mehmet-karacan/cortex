@@ -46,6 +46,8 @@ Toplam 373 açık DB kaydı çözüldü. Üç adayda v15 ile aynı kaynak snapsh
 
 v16 yönetim regresyonu 234 koşumdan 224 başarı ve izole runtime bağımlılığına ait 10 atlama verdi. `CORTEX_PILOT_RUNTIME_PYTHON` ile ayrı runtime yayını da bu grupta çalıştı. İzole runtime 17/17, TypeScript/Vite ve Edge 14/14 genel, 2/2 uzman ve 1/1 Oracle fixture koşumu geçti. Yönetim ve runtime `pip check` temiz, UI `npm audit` toplam bulgu sayısı 0. Docker/Podman ve kayıtlı WSL dağıtımı bu ortamda bulunmadı. Kurum container ve CI yürütmesi `NOT_RUN`.
 
+İlk v16 geniş GPU tekrarlarında `HYBRID_SCAN_LIMIT` görüldü. Yerel ölçüm, v15 ve v16'nın 64.479 vektöründe aynı puan kümesini verdi. Beş saniyelik CPU sınırı ayrı izleniyor. Yerel vektör taramasının toplam süresi yedi saniye, genel katalog sorgu sınırı sekiz saniye. Vektör ve bileşen adet sınırları korunuyor. Yeni regresyon altı saniyelik disk beklemesine izin veriyor, CPU veya toplam süre sınırı aşıldığında kontrollü sonuç döndürüyor. Vektör testleri 5/5 ve izole runtime 17/17 geçti. Repo dışı ölçüm `v16-vektor-tarama-tani.local.json`.
+
 GPU ve SKY için önceki dar gerçek kaynak kapsamı, yerel imzalı yayın pilotunda yeniden kullanıldı. Normal yönetim API'si v16 adayını onayladı ve etkinleştirdi. Runtime iki ayrı kökten geçerli paketi okudu. Aynı API ile eski geçerli pakete dönüldü. İki projede de kaynak kapsamı eşleşti. Bu çalışma `local-test` ortamına ait ve kanıtı `v16-imzali-yerel-yayin.local.json` dosyasında.
 
 ### Üç ardışık nihai gerçek hibrit koşumu
