@@ -8,7 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from apps.management.analysis_claims import (
-    CLAIM_FIELDS, CONTRACT_RELATION, OUTPUT_INCOMPLETE, SECURITY_REJECTED, ClaimContract, RelationCandidates, ReviewContract,
+    CLAIM_FIELDS, CONTRACT_RELATION, OUTPUT_INCOMPLETE, REASONING_EXHAUSTED, SECURITY_REJECTED,
+    ClaimContract, RelationCandidates, ReviewContract,
     parse_claims, parse_reviews, publish_claims, structured_output,
 )
 from apps.management.analysis_engine import AnalysisEngine, analysis_targets, calibrated_output, review_format, statement_windows
@@ -163,6 +164,36 @@ class ClaimProtocolTests(unittest.TestCase):
         engine.recover_truncated_statements = False
         self.assertIsNone(engine.complete_statements(batch, None, OUTPUT_INCOMPLETE, "data"))
         engine.claim_spec.assert_called_once()
+
+    def test_failed_odi_batch_retries_smaller_units_without_inventing_coverage(self):
+        batch = {"id": "odi-batch", "source": "odi-export", "component": "odi-11g", "context_scopes": ["catalog:read"],
+                 "units": [{"id": "mapping-unit", "kind": "odi_mapping", "entities": ["mapping"], "evidence_ids": ["reads"]},
+                           {"id": "package-unit", "kind": "odi_package", "entities": ["package"], "evidence_ids": ["defines"]}],
+                 "evidence": {key: {"locator": {"line_start": 1}} for key in ("reads", "defines", "target")},
+                 "links": [{"kind": "reads", "origin": "mapping", "target": "table", "evidence_ids": ["reads"],
+                            "target_evidence_ids": ["target"]}],
+                 "entity_labels": {key: key for key in ("mapping", "package", "table")}}
+        models = SimpleNamespace(policy=SimpleNamespace(specialist="fixture", specialist_profiles=None), snapshot="snapshot")
+        engine = AnalysisEngine(models, set(), [SimpleNamespace(key="odi-export", kind="odi_export", files=[])],
+                                recover_truncated_statements=True)
+        engine.claim_spec = Mock(side_effect=lambda part, *args, **kwargs: part)
+        claim = {"unit_id": "mapping-unit", "evidence": [{"id": "reads"}]}
+        engine.run_if_admitted = Mock(side_effect=[({"claims": [claim], "unresolved": [], "rejections": {}}, None),
+                                                   (None, REASONING_EXHAUSTED)])
+
+        result = engine.retry_specialist_units(batch, None, REASONING_EXHAUSTED, "processing")
+
+        self.assertEqual(result["claims"], [claim])
+        self.assertEqual(result["unresolved"], [{"unit_id": "package-unit", "reason": REASONING_EXHAUSTED}])
+        first, second = (call.args[0] for call in engine.claim_spec.call_args_list)
+        self.assertEqual(set(first["evidence"]), {"reads", "target"})
+        self.assertEqual(set(first["entity_labels"]), {"mapping", "table"})
+        self.assertEqual(set(second["evidence"]), {"defines"})
+        self.assertFalse(second["links"])
+        self.assertEqual(first["context_scopes"], batch["context_scopes"])
+        self.assertEqual(engine.claim_spec.call_args.kwargs["specialist_assignment"], ("odi", None))
+        self.assertIsNone(engine.retry_specialist_units(batch, None, SECURITY_REJECTED, "processing"))
+        self.assertEqual(engine.claim_spec.call_count, 2)
 
     def setUp(self):
         self.checksum = "1" * 64

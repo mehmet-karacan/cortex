@@ -10,7 +10,7 @@ from uuid import uuid4
 from apps.management import build_progress
 from apps.management.analysis_claims import (
     CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION,
-    OUTPUT_INCOMPLETE, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
@@ -230,6 +230,24 @@ def statement_windows(batch):
                 "units": [unit | {"evidence_ids": sorted(proofs)}],
                 "evidence": {key: batch["evidence"][key] for key in sorted(proofs)}, "links": links,
             }, ids
+
+
+def specialist_window(batch, units):
+    entities = {entity for unit in units for entity in unit["entities"]}
+    evidence = {key for unit in units for key in unit["evidence_ids"]}
+    links = []
+    for link in batch["links"]:
+        matching = evidence.intersection(link["evidence_ids"])
+        if matching and (link["origin"] in entities or link["target"] in entities):
+            links.append(link | {"evidence_ids": sorted(matching)})
+    visible = entities | {link[end] for link in links for end in ("origin", "target")}
+    proofs = evidence | {key for link in links for key in link.get("target_evidence_ids", ())}
+    return batch | {
+        "id": identity("analysis-specialist-window", batch["id"], [unit["id"] for unit in units]),
+        "units": units, "links": links,
+        "evidence": {key: batch["evidence"][key] for key in sorted(proofs)},
+        "entity_labels": {key: value for key, value in batch.get("entity_labels", {}).items() if key in visible},
+    }
 
 
 def claim_type(claim):
@@ -503,7 +521,7 @@ class AnalysisEngine:
                 result.update(labels)
         return result
 
-    def claim_spec(self, batch, role, alias, *, source_role=None, findings=None, scope=None):
+    def claim_spec(self, batch, role, alias, *, source_role=None, findings=None, scope=None, specialist_assignment=None):
         exact_context = self.prompt_version in EXACT_VERSIONS
         prioritize = self.prompt_version in CLAUSE_VERSIONS
         preferred = {key for key, proof in batch["evidence"].items() if exact_context
@@ -565,7 +583,8 @@ class AnalysisEngine:
                             "bir arada yaz. Hesap dönüşümünde kaynak işlevini ve argümanını koru. "
                             "Sentezde bir hesapta işlem eksikse o hesabı genel ifadeyle tekrarlama.")
         items = len(batch["units"]) if role == "analysis" else len(findings)
-        technology, expert = self.specialist_profile(batch) if role == "analysis" else (None, None)
+        technology, expert = ((specialist_assignment or self.specialist_profile(batch))
+                              if role == "analysis" else (None, None))
         if expert:
             alias = expert["alias"]
         elif self.policy.specialists:
@@ -643,6 +662,38 @@ class AnalysisEngine:
                       "rejections": {}}
         return result | {"claims": result["claims"] + recovered}
 
+    def retry_specialist_units(self, batch, result, issue, source_role):
+        units = batch["units"]
+        if (result is not None or self.prompt_version != PROMPT or not self.recover_truncated_statements
+            or issue not in {OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED} or len(units) < 2):
+            return result
+        # Aynı büyük isteği tekrarlamak yerine iki ayrık kanıt penceresi dene.
+        middle = len(units) // 2
+        claims, unresolved = [], []
+        assignment = self.specialist_profile(batch)
+        received = False
+        for group in (units[:middle], units[middle:]):
+            window = specialist_window(batch, group)
+            try:
+                spec = self.claim_spec(window, "analysis", self.policy.specialist, source_role=source_role,
+                                       specialist_assignment=assignment)
+            except ModelFault as error:
+                if str(error) != "ANALYSIS_CONTEXT_LIMIT":
+                    raise
+                added, problem = None, str(error)
+            else:
+                added, problem = self.run_if_admitted(spec)
+            if added is None:
+                problem = problem or issue
+                self.rejections[problem] += 1
+                unresolved.extend({"unit_id": unit["id"], "reason": problem} for unit in group)
+                continue
+            received = True
+            claims.extend(added["claims"])
+            unresolved.extend(added["unresolved"])
+            self.rejections.update(added.get("rejections", {}))
+        return {"claims": claims, "unresolved": unresolved, "rejections": {}} if received else None
+
     def specialist(self, plan, outcomes, discovery, candidate_links=None, *, incremental=False):
         successful = []
         existing = self.models.existing_tasks("analysis")
@@ -687,7 +738,9 @@ class AnalysisEngine:
             for (batch, spec), (result, issue) in zip(ready, self.models.run_specialists(specs, self.run)):
                 if result is not None and self.models.reusable(spec):
                     self.counts["reused_specialist_claims"] += len(result["claims"])
-                result = self.complete_statements(batch, result, issue, source_hints.get(batch["source"], "unknown"))
+                source_role = source_hints.get(batch["source"], "unknown")
+                result = self.complete_statements(batch, result, issue, source_role)
+                result = self.retry_specialist_units(batch, result, issue, source_role)
                 if issue and result is None:
                     deferred = issue == "BUDGET_EXCEEDED"
                     outcomes[batch["id"]] = ("DEFERRED" if deferred else "OPEN",
@@ -978,6 +1031,10 @@ class AnalysisEngine:
             projection["retry_nano_usd_upper"] += followup_attempts * RequestLimits(9800, 4096).reservation(self.policy.verification)
             projection["retry_attempts_upper"] += statement_attempts
             projection["retry_nano_usd_upper"] += statement_attempts * RequestLimits(18_000, 8192).reservation(self.policy.specialist)
+        if self.prompt_version == PROMPT and self.recover_truncated_statements:
+            split_attempts = 6 * sum(len(batch["units"]) > 1 for batch in batches)
+            projection["retry_attempts_upper"] += split_attempts
+            projection["retry_nano_usd_upper"] += split_attempts * RequestLimits(18_000, 8192).reservation(self.policy.specialist)
         return projection, {
             key: limit.reservation(self.policy.specialist) for key, limit in batch_limits.items()}
 

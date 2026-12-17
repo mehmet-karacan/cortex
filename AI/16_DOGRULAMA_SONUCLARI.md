@@ -39,6 +39,8 @@ GPU Git, GPU DEV karma ve SKY Git işleri ayrı yerel çalışma dizinlerinde no
 
 Üç işte önceki ayrıştırma kayıtları, kaynak snapshot'ları, vektör dizinleri ve başarılı yerel model checkpoint'leri aday çalışma dizininde hazırlandı. Uzman checkpoint'i yalnız aynı model profili, talimat, kaynak kanıtı ve erişim kapsamı için worker’ın tekrar kullanım denetiminden geçerse kullanılır. İş ve koşum kayıtları repo dışında `08-f02-20261217` dizinindedir.
 
+Gerçek uzman çağrılarında bazı çok birimli ODI ve Oracle grupları `ANALYSIS_REASONING_EXHAUSTED`, `ANALYSIS_OUTPUT_INCOMPLETE` veya `ANALYSIS_OUTPUT_SHAPE` ile açık kaldı. Mevcut SQL ifade takibi ODI gruplarında kullanılabilir SQL kanıtı bulamadı. Bu durumdaki grup, aynı uzman profiliyle en fazla iki küçük kanıt penceresinde yeniden denenir. Pencereler yalnız kendi birimlerinin kanıtlarını ve bu birimlere bağlı hedef kanıtlarını taşır. Bağımsız inceleme sözleşmesi uygulanır ve sonuç alınamayan birim açık kalır. Uzman sözleşmesi, worker ve entegrasyon regresyonları 50/50 geçti.
+
 ### GPU-03 uzman kurtarması
 
 GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` kanıtına bağlandı. Önceki uzman çağrısı `ANALYSIS_OUTPUT_INCOMPLETE` ile kesilmişti. Bu hata derin akıl yürütme kesintisinde kullanılan dar SQL takibine girmiyordu. Yeni işler kesik çıktı aldığında en fazla iki kaynak penceresinde yalnız mevcut okuma, yazma veya çağırma bağlarını yeniden inceler. İstenen bağ ve SQL penceresinin kanıtı eşleştiğinde sonuç bağımsız doğrulamaya gider. Kesik yanıtın içeriği aktarılmaz. Eski işler kayıtlı devam davranışıyla yürür.
