@@ -17,12 +17,12 @@ Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas
 | Adım | Durum | Kanıt |
 | --- | --- | --- |
 | Gerçek SKY kaynak edinimi | PASS | Üç izlenen Git snapshot'ı ve gerçek XML yönetim kaynaklarına kaydedildi. XML yüklemesi HTTP 202. |
-| Gerçek LiteLLM ile normal SKY taraması | BLOCKED | Yerel yönetim profili `MISSING_ADDRESS` döndürdü. |
+| Gerçek LiteLLM ile normal SKY taraması | RUNNING | Yönetim ve sorgu anahtarları aynı Embedding-IT dağıtımında doğrulandı. Dört kaynaklı iş normal yönetim API'sinden kuyruğa alındı. |
 | SKY yapısal tanı koşumu | PASS | Dört gerçek kaynak, 148.118 nesne, 289.287 ilişki ve 486.060 kanıt. Yerel SQLite gerçek MCP istemcisinde açıldı. |
 | Yerel akış, SQLite ve MCP regresyonu | PASS | Kontrollü günlük tarama, tek dosya indirme ve SQLite değişim testleri. |
 | Dört ekranlı yerel yönetim | PASS | Edge standart koşumu, üç hedefli senaryo ve dört gerçek SKY kaynağıyla açık/koyu görünüm. |
 | Son gerçek SKY model ve MCP kabulü | NOT_RUN | Gerçek modelle üretilmiş nihai SKY dosyası bekleniyor. |
 
-Yapısal SKY SQLite dosyası yerelde `local/daily-sky/mcp/sky.sqlite` yolundadır. Nihai gerçek model kabulü için gereken mevcut LiteLLM yönetim profili bu oturumda çözümlenemedi. Uzak Bitbucket doğrulaması yapılmadı ve SKY Git snapshot'larıyla devam edildi.
+Yapısal SKY SQLite dosyası yerelde `local/daily-sky/mcp/sky.sqlite` yolundadır. Yeni iş doğrulanana kadar mevcut dosya kullanılabilir. Uzak Bitbucket doğrulaması yapılmadı ve SKY Git snapshot'larıyla devam edildi.
 
 [Uygulama son kararları](02_KARAR_KAYDI.md) · [Doğrulama kanıtları](16_DOGRULAMA_SONUCLARI.md) · [Yerel kurulum](../README.md)

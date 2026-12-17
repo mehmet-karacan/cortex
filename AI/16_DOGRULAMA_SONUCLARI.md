@@ -2,6 +2,12 @@
 
 ## 18.12.2026 yerel SKY doğrulaması
 
+### Gerçek model taramasının başlatılması
+
+Cortex kökündeki kullanıcı tarafından belirtilen yapılandırma, yerel yönetim ve worker süreçlerine bellekte yüklendi. LiteLLM model kataloğu 5 model listeledi. Yönetim ve sorgu profilleri, dağıtım kimliği eşleşen 1.024 boyutlu Embedding-IT yanıtları döndürdü. Varsayılan uzman rolleri korundu. SKY Git DDL snapshot'ı veritabanı kaynağı olarak sınıflandırıldı ve dört kaynaklı günlük tarama normal yönetim API'sinde HTTP 202 ile başlatıldı. Önceki yapısal SQLite, başarılı sonuç doğrulanana kadar MCP dosyası olarak kullanılmaya devam eder.
+
+### Yapısal tanı koşumu
+
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
 
 Yapısal tanı koşumu `SUCCEEDED` durumuna geçti. 4 kaynak, 11.107 dosya, 148.118 nesne, 289.287 ilişki, 486.060 kanıt ve 149.028 metin parçası üretildi. SQLite 1.001.684.992 bayt, SHA-256 `94c555d622df5ce533f37b77e5f3ca4f8f14fa4adeacdd09052f3047439aeb39`. Gerçek model çağrısı ve vektör sayısı 0. Model profili yönetimde `MISSING_ADDRESS`, normal tarama isteği `BUILD_MODEL_POLICY_REQUIRED` verdi. Bu dosya yapısal tanı çıktısıdır.
