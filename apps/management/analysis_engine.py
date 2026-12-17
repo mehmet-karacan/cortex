@@ -9,7 +9,8 @@ from uuid import uuid4
 
 from apps.management import build_progress
 from apps.management.analysis_claims import (
-    CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION,
+    OUTPUT_INCOMPLETE, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
@@ -352,7 +353,8 @@ def structural_plan(database, queue, lease, snapshot, expected_sources, sources,
 
 
 class AnalysisEngine:
-    def __init__(self, models, expected_sources, sources, *, group_oracle=False, strict_claim_schema=False):
+    def __init__(self, models, expected_sources, sources, *, group_oracle=False, strict_claim_schema=False,
+                 recover_truncated_statements=False):
         # ModelTask is defined by the existing worker checkpoint implementation.
         from apps.management.build_models import ModelTask
         self.ModelTask = ModelTask
@@ -360,6 +362,7 @@ class AnalysisEngine:
         self.policy, self.snapshot = models.policy, models.snapshot
         self.group_oracle = group_oracle
         self.strict_claim_schema = strict_claim_schema
+        self.recover_truncated_statements = recover_truncated_statements
         self.counts = Counter()
         self.rejections = Counter()
         self.deferred = Counter()
@@ -601,21 +604,24 @@ class AnalysisEngine:
         return technology, match(self.policy.specialist_profiles or [], technology, kind, kinds)
 
     def complete_statements(self, batch, result, issue, source_role):
-        if self.prompt_version not in RECOVERY_VERSIONS or issue not in {None, REASONING_EXHAUSTED}:
+        truncated = self.recover_truncated_statements and issue == OUTPUT_INCOMPLETE
+        if self.prompt_version not in RECOVERY_VERSIONS or (not truncated and issue not in {None, REASONING_EXHAUSTED}):
             return result
         recovered = []
         pending = []
         known = result["claims"] if result else []
         for window, statement_keys in statement_windows(batch):
-            context = self.context.for_batch(window, preferred_evidence=statement_keys, exact_sql=True)
-            code = "\n".join(proof.get("code", "") for key, proof in context["evidence"].items() if key in statement_keys)
-            expected = {(kind,) for kind, pattern in (("business_rule", CONDITION), ("transformation", AGGREGATE))
-                        if pattern.search(code)}
-            if self.prompt_version == PROMPT and TRANSFORMATION.search(code):
-                expected.add(("transformation",))
             links = window["links"]
             direct = [link for link in links if link["kind"] in {"reads", "writes", "calls"}]
-            expected.update(("relation", link["origin"], link["target"], link["kind"]) for link in (direct or links)[:3])
+            relevant = direct if truncated else direct or links
+            expected = {("relation", link["origin"], link["target"], link["kind"]) for link in relevant[:3]}
+            if not truncated:
+                context = self.context.for_batch(window, preferred_evidence=statement_keys, exact_sql=True)
+                code = "\n".join(proof.get("code", "") for key, proof in context["evidence"].items() if key in statement_keys)
+                expected.update((kind,) for kind, pattern in (("business_rule", CONDITION), ("transformation", AGGREGATE))
+                                if pattern.search(code))
+                if self.prompt_version == PROMPT and TRANSFORMATION.search(code):
+                    expected.add(("transformation",))
             covered = {claim_type(claim) for claim in known
                        if statement_keys.intersection(ref["id"] for ref in claim["evidence"])}
             missing = expected - covered

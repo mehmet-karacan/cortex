@@ -9,7 +9,7 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 | Kapı | Sonuç | Kanıt ve açık koşul |
 |---|---|---|
 | F01 | BLOCKED | Üç zorunlu kaynak kapsamı normal yerel derleme hattında doğrulandı. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
-| F02 | BLOCKED | Üç v15 adayının uygun embedding kapsamı %100. Gerçek uzman odakları kaynak kanıtı ve bağımsız incelemeyle değerlendirildi. Hedefli uzman adaylarında `ANALYSIS_INCOMPLETE` sürüyor. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
+| F02 | BLOCKED | Üç v15 adayının uygun embedding kapsamı %100. Son açık sabit vaka GPU-03 gerçek uzman ve bağımsız incelemeyle geçti. Tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
 | F03 | PASS | Son v15 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Gerçek Codex/OpenCode, paket sabitleme, yetki ve fallback geçti. Üretken yanıtlar ayrı ilk koşum ve hedefli kontrollerle doğrulandı. |
 | F04 | BLOCKED | Ayrı imzalı yerel pilotlar ve yayın geri dönüş testi geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş etkinleştirme ve geri dönüş kapsam nedeniyle engelli. Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı mevcut kabulde doğrulanamadı. |
 | F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
@@ -20,6 +20,12 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 - GPU ODI sahibi 11g ve 12c için seçili revizyonlarla eşleşen tamamlayıcı Smart Export sağlar. GPU, Partner ve SKY dağıtım sahipleri frontend yolları, servis ve proxy hedefleri için aynı uygulama sürümünün eşlemesini sağlar.
 - Tam kaynak girdileriyle etkilenen uzman birimleri normal hattın kanıt, sentez ve bağımsız inceleme denetimlerinden geçirilir. Sürüm ve mevcut doğrulanmış girdi önbelleği yeniden kullanılır.
 - Kurum yayın sahibi geçerli non-PROD uygulama sürümü ve kaynak kümesi için imzalı makbuz, güvenlik sahibi karar kaydı sağlar. Kurum CI ortamında container derleme ve yürütme kanıtı alınır. Normal geniş paket onayı ve yerel etkinleştirme/geri dönüş bu paketlerle doğrulanır.
+
+### GPU-03 uzman kurtarması
+
+GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` kanıtına bağlandı. Önceki uzman çağrısı `ANALYSIS_OUTPUT_INCOMPLETE` ile kesilmişti. Bu hata derin akıl yürütme kesintisinde kullanılan dar SQL takibine girmiyordu. Yeni işler kesik çıktı aldığında en fazla iki kaynak penceresinde yalnız mevcut okuma, yazma veya çağırma bağlarını yeniden inceler. İstenen bağ ve SQL penceresinin kanıtı eşleştiğinde sonuç bağımsız doğrulamaya gider. Kesik yanıtın içeriği aktarılmaz. Eski işler kayıtlı devam davranışıyla yürür.
+
+Gerçek hedefli worker iki sabit dosyayı ve 12 planlı birimden ilgili birini kullandı. Geçmiş işten 53 doğrulanabilir checkpoint adayı yüklendi. GPU-03 aynı kaynak ve hedef özetleriyle bağımsız doğrulamada `PASS` oldu. İlk uzman isteği bu tekrarda dağılmadan tamamlandı. Sonraki iki dar isteğin biri aynı ilişkiyi taşıdı. Kesik yanıtın dar yola aktarılması regresyonda ayrıca üretildi. Toplam 14 gerçek çağrıda 35.116 giriş, 22.265 çıktı tokenı ve 0,067720705 USD hesaplanan maliyet kaydedildi. Hedefli adayın manifestinde `ANALYSIS_INCOMPLETE` kaldı. Repo dışı kanıt `02c-gpu03-kurtarma.local.json`.
 
 ### Üç ardışık nihai gerçek hibrit koşumu
 

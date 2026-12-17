@@ -131,9 +131,10 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertTrue(schemas)
         self.assertEqual(self.request(f"/api/v1/jobs/{job}")["status"], "SUCCEEDED")
         with transaction(self.database) as db:
-            choice = db.execute("SELECT json_extract(checkpoint_json,'$.analysis_wire_format') FROM task "
+            choice = db.execute("SELECT json_extract(checkpoint_json,'$.analysis_wire_format'), "
+                                "json_extract(checkpoint_json,'$.analysis_statement_recovery') FROM task "
                                 "WHERE job_id=? AND task_key='acquire'", (job,)).fetchone()
-        self.assertEqual(tuple(choice), ("claims-json-schema-v1",))
+        self.assertEqual(tuple(choice), ("claims-json-schema-v1", "truncated-v1"))
 
     def test_api_worker_runs_two_specialists_and_publishes_distinct_reviewed_claims(self):
         sources = [self.source("pricing.py", API_SOURCE, component="api"),

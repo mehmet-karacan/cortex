@@ -1,14 +1,17 @@
 import json
 import unittest
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 from apps.management.analysis_claims import (
-    CLAIM_FIELDS, CONTRACT_RELATION, ClaimContract, RelationCandidates, ReviewContract,
-    parse_claims, parse_reviews, publish_claims,
+    CLAIM_FIELDS, CONTRACT_RELATION, OUTPUT_INCOMPLETE, SECURITY_REJECTED, ClaimContract, RelationCandidates, ReviewContract,
+    parse_claims, parse_reviews, publish_claims, structured_output,
 )
-from apps.management.analysis_engine import analysis_targets, calibrated_output, review_format, statement_windows
+from apps.management.analysis_engine import AnalysisEngine, analysis_targets, calibrated_output, review_format, statement_windows
 from apps.management.models import ModelFault
 from packages.compiler.build import Source, build_package
 from packages.compiler.ingest import Limits, inspect
@@ -125,6 +128,41 @@ class ClaimProtocolTests(unittest.TestCase):
         self.assertEqual(first[0]["links"][0]["target"], "table")
         self.assertEqual(second[1], {"b"})
         self.assertEqual(second[0]["links"], [])
+
+    def test_truncated_response_recovers_only_a_proven_statement_relation(self):
+        proof = {"source": "db", "path": "routine.sql", "locator": {"sql_start": 0, "sql_end": 40}}
+        other = {"source": "db", "path": "routine.sql", "locator": {"sql_start": 45, "sql_end": 80}}
+        batch = {"id": "unit-batch", "units": [{"id": "unit", "entities": ["routine"], "evidence_ids": ["edge", "other"]}],
+                 "evidence": {"edge": proof, "other": other, "target": {"locator": {"line_start": 4}}},
+                 "links": [{"kind": "reads", "origin": "routine", "target": "table", "evidence_ids": ["edge"],
+                            "target_evidence_ids": ["target"]}]}
+        truncated = {"choices": [{"finish_reason": "length", "message": {"content": '{"claims":['}}]}
+        with self.assertRaisesRegex(ModelFault, OUTPUT_INCOMPLETE) as error:
+            structured_output(truncated)
+
+        engine = AnalysisEngine(SimpleNamespace(policy=SimpleNamespace(specialist="fixture"), snapshot="snapshot"), set(), [],
+                                recover_truncated_statements=True)
+        engine.context = Mock()
+        engine.context.for_batch.return_value = {"evidence": {
+            "edge": {"code": "SELECT value FROM t"}, "other": {"code": "SELECT SUM(x) FROM y WHERE x > 1"},
+        }}
+        engine.claim_spec = Mock()
+        recovered = {"kind": "relation", "anchor_id": "routine", "target_id": "table",
+                     "relation_kind": "reads", "evidence": [{"id": "edge"}]}
+        unrelated = recovered | {"evidence": [{"id": "other"}]}
+        engine.run_if_admitted = Mock(return_value=({"claims": [recovered, unrelated], "rejections": Counter()}, None))
+
+        result = engine.complete_statements(batch, None, str(error.exception), "data")
+
+        self.assertEqual(result["claims"], [recovered])
+        self.assertEqual(result["unresolved"], [{"unit_id": "unit", "reason": OUTPUT_INCOMPLETE}])
+        engine.claim_spec.assert_called_once()
+        window = engine.claim_spec.call_args.args[0]
+        self.assertEqual(set(window["evidence"]), {"edge", "target"})
+        self.assertIsNone(engine.complete_statements(batch, None, SECURITY_REJECTED, "data"))
+        engine.recover_truncated_statements = False
+        self.assertIsNone(engine.complete_statements(batch, None, OUTPUT_INCOMPLETE, "data"))
+        engine.claim_spec.assert_called_once()
 
     def setUp(self):
         self.checksum = "1" * 64

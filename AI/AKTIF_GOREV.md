@@ -5,6 +5,8 @@
 
 F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Kalan zorunlu kaynak, uzman kapsamı ve kurum yayın/güvenlik kanıtları [nihai kabul raporunda](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul) kayıtlıdır.
 
+`GPU-03` sabit kaynak hash'leri ve normal worker doğrulamasıyla `PASS` oldu. Geniş uzman kapsamı açık.
+
 ## 1. Amaç ve yetki
 
 Bu, Aşama 08'in nihai devam görevidir. Yeni aşama veya özellik açma. Mevcut Cortex'i gerçek GPU ve SKY kaynakları üzerinde doğrulanmış, güvenli, güncel bilgi paketi üreten ve ayrı MCP servislerinden kullanılabilen son teknik teslim durumuna getir. Önceki tamamlanmış aşamaları yeniden başlatma. Açık teknik sorunları sadece raporlamakla kalma; kök nedenlerini gider, test et ve aynı görevde devam et.
