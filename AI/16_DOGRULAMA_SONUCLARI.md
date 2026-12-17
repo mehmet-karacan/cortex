@@ -55,6 +55,16 @@ Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sa
 
 Onaylı GPU DEV metadata snapshot, GPU kod ve iki GPU ODI XML girdisi normal yönetim API ve worker akışında birlikte kullanıldı. v14 ara adayı 63.126/63.126 uygun parçada tam embedding indeksine ulaştı. 2.139 başarılı gerçek embedding isteği 6.425.329 giriş tokenı ve 0,064253290 USD hesaplanan maliyet kaydetti. Cache tokenı bildirilmedi. v15 karma adayının 63.126 parçasının tamamı aynı 1.024 boyutlu ve L2 normal vektörlerle doğrulandı. Yeni model isteği 0. v15 manifest SHA-256 özeti `43ea7f373d072c3dea16e4e5bdd370f8641180d94629c60f737be5cb8e731c97`. Normal onay iki sürümde de altı zorunlu kaynağın kapsam engelinde durdu. Dondurulmuş 05'in üç Oracle vakası v15 adayındaki DEV ortamı, kaynak özeti ve eşdeğer kaynak konumuna bağlandı. Repo dışı doğrulamalar `oracle-vektor-v14.local.json`, `oracle-vektor-v15.local.json` ve `stage05-oracle-esdegerlik-v15.local.json`.
 
+| 05 DEV hibrit tekrarı | İlk sıra | Kaynak kanıtı | En uzun arama |
+|---|---:|---:|---:|
+| 1 | 3/3 | 3/3 | 2.523,24 ms |
+| 2 | 3/3 | 3/3 | 2.779,42 ms |
+| 3 | 3/3 | 3/3 | 2.887,12 ms |
+
+DEV kaynaklı üç vaka değişmez beklenenler ve eşdeğer kanıtla gerçek sorgu profilinde geçti. Üç yeni çağrıda 59 giriş tokenı ölçüldü. Sonraki tekrarlar aynı dağıtımın doğrulanan sorgu vektörlerini kullandı. Kanıt `stage05-oracle-hibrit-v15.local.json`.
+
+Eşzamanlı yönetim işi sırasında geniş tarama üç saniyelik sürede kesildi. Vektör sayısı ve bileşen sınırları korundu, kendi tarama süresi beş saniye ile sınırlandı. MCP katalog aramasının sekiz saniyelik SQLite sorgu sınırı ve iki saniyelik embedding taşıma zaman aşımı aynı kaldı. 05 DEV koşumunda üç tekrar bu yapılandırmayla geçti.
+
 | Dondurulmuş 02C vakası | Sonuç | İstek | Girdi / çıktı tokenı | Hesaplanan USD |
 |---|---|---:|---:|---:|
 | SKY-JAVA-01 | PASS | 12 | 21.944 / 11.108 | 0,034938400 |

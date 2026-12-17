@@ -17,6 +17,7 @@ LEGACY_PREPROCESSING = "proof-title-body-utf8-v1"
 CONTEXT_PREPROCESSING = "evidence-context-title-body-utf8-v1"
 MAX_SCAN_VECTORS = 100_000
 MAX_SCAN_COMPONENTS = 100_000_000
+MAX_SCAN_SECONDS = 5
 
 
 def check_embedding_deployment(observed, expected_sha256):
@@ -98,7 +99,7 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         return fallback("HYBRID_QUERY_FAILED")
     # Aday dizinin tamamı eşik içinde taranır. Daha pahalı boyutlar için bileşen sınırı geçerlidir.
     count_limit = min(MAX_SCAN_VECTORS, MAX_SCAN_COMPONENTS // profile.dimensions)
-    deadline = time.monotonic() + 3
+    deadline = time.monotonic() + MAX_SCAN_SECONDS
     sql = f"""
         SELECT e.id,v.vector
         FROM chunk_vector v JOIN vector_model m ON v.vector_model_id=m.id

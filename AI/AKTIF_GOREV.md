@@ -93,6 +93,8 @@ Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve som
 
 v15 karma aday normal worker hattında 63.126/63.126 uygun vektörü DEV v14 indeksinden yeniden kullandı. Yeni embedding isteği 0. Paket, 1.024 boyut, L2, SQLite ve kaynak hash kontrollerini geçti. Normal onay `PACKAGE_COVERAGE_BLOCKED` döndürdü. Üç tarihsel Oracle DEV vakası güncel DEV kaynak hash'i ve eşdeğer kanıt konumuna bağlandı.
 
+Bağımsız gerçek sorgu profili üç DEV vakasını üç ardışık koşumda ilk sırada ve beklenen kaynak kanıtıyla buldu. Üç yeni sorgu vektörü ve toplam 59 giriş tokenı ölçüldü. Bu üç vaka 05 toplamına DEV karma adayından eklenir.
+
 ### 17.12.2026 · DEV v14 ara indeksi ve iki dondurulmuş 02C odağı
 
 Onaylı mevcut DEV snapshot, Git kod ve iki zorunlu GPU ODI girdisi ile v14 karma aday 63.126/63.126 vektöre ulaştı. 2.139 gerçek embedding isteğinde 6.425.329 giriş tokenı ölçüldü. Normal onay altı zorunlu kaynak engelini korudu. v15'in artımlı işi bu doğrulanmış ara indeksi temel alır. Dondurulmuş `SKY-JAVA-01` ve `GPU-NAMESPACE-01` vakaları gerçek uzman, sentez ve bağımsız doğrulamayla geçti. İki hedefli koşum 36 gerçek istek kaydetti. Geniş uzman ve 29 vaka kapanışı ayrı izlenir.
