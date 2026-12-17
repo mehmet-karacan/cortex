@@ -57,6 +57,8 @@ Odak adayında 64.479 mevcut vektör bire bir aynı baytlarla korundu. Bir embed
 
 17 Aralık 20:36:44–20:37:25 TSİ aralığında üç işin model taşıması eşzamanlı kesildi. GPU Git'te 661, GPU DEV karmada 674, SKY Git'te 638 çağrı `MODEL_TRANSPORT_UNKNOWN` ile sonuçlandı. 1.973 denemenin son durumu `OUTCOME_UNKNOWN`. Bunlar iş defterindeki teknik çağrı kayıtlarıdır. Yeni worker ilk belirsiz taşıma sonucundan sonra kısa bekleme uygular. Başarılı yanıt alınmadan ikinci belirsiz taşıma sonucu oluşursa yeni çağrıları `MODEL_GATEWAY_UNAVAILABLE` ile durdurur. Başarılı checkpoint'ler ve önceki belirsiz çağrılar korunur. Güvenli devam, henüz model isteği gönderilmemiş görevleri kapsar.
 
+Üç iş, açık model çağrısı sayısı sıfırken bağlantı korumasını içeren worker'a devredildi. GPU Git'te 1.469, GPU DEV karmada 1.568 ve SKY Git'te 1.460 başarılı uzman checkpoint'i aynen bulundu. Devir denetiminde başarılı checkpoint için yinelenen çağrı sayısı 0. 1.973 belirsiz deneme model defterinde korundu. İlk kaynak snapshot kimlikleri ve iş kimlikleri eşleşti. Taşıma kesintisi, aynı isteğin yinelenmesinin engellenmesi ve sağlıklı yanıttan sonra güvenli ilerleme regresyonları geçti. Repo dışı kanıt `08-f02-20261217/model-tasima-kesintisi.local.json` ve `model-tasima-guvenli-devam.local.json`.
+
 ### SKY ODI 11g · Yerel dosya incelemesi
 
 `SmartExport_SKY_for_11g.xml` 731.371.487 bayt. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`. Başlık 11g profiliyle eşleşti. DTD ve dış varlıklar kapalı akışlı kontrolde 6.810.987 XML düğümü ve 542.631 nesne okundu. Ayrıştırıcının desteklediği sınıflarda 261.439 benzersiz yerel anahtar bulundu. Tekrarlı anahtar sayısı 0.
