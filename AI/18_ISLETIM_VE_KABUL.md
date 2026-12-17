@@ -18,6 +18,8 @@ npm --prefix ui test -- management.spec.ts revision-acceptance.spec.ts --workers
 
 Sabit gerçek vaka tekrarında doğrulanmış yerel kabul dizinini kullanın. Betikler sabit vaka, manifest ve dağıtım özetlerini kontrol eder. Oracle DEV betiğine yalnız normal yönetim/worker ile doğrulanmış son DEV karma adayını verin. İki normal runtime köküyle yerel pilotu ayrı sınayın. [Nihai kabul ve repo dışı kanıt adları](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 
+v16 dar yerel yayın pilotunda normal API onayı, etkinleştirme ve geri dönüş her iki projede doğrulandı. Kapsama tam uyan yerel deneme makbuzu kullanıldı. Geniş aday için kurum makbuzu ve normal yayın kapısı uygulanır.
+
 ```powershell
 $env:PYTHONPATH = (Get-Location).Path
 $cortexEvidence = Join-Path $env:LOCALAPPDATA 'cortex/kanit/08-final-20261217'

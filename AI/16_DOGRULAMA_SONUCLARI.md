@@ -11,7 +11,7 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 | F01 | BLOCKED | Üç zorunlu kaynak kapsamı normal yerel derleme hattında doğrulandı. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
 | F02 | BLOCKED | Üç v15 adayının uygun embedding kapsamı %100. Son açık sabit vaka GPU-03 gerçek uzman ve bağımsız incelemeyle geçti. Tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
 | F03 | PASS | Son v15 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Gerçek Codex/OpenCode, paket sabitleme, yetki ve fallback geçti. Üretken yanıtlar ayrı ilk koşum ve hedefli kontrollerle doğrulandı. |
-| F04 | BLOCKED | Ayrı imzalı yerel pilotlar ve yayın geri dönüş testi geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş etkinleştirme ve geri dönüş kapsam nedeniyle engelli. Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı mevcut kabulde doğrulanamadı. |
+| F04 | BLOCKED | GPU ve SKY dar gerçek kaynak pilotları v16 ile normal onay, yerel imzalı etkinleştirme ve geri dönüşten geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş yayın için kurum non-PROD makbuzu ve güvenlik kararı da bekleniyor. |
 | F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
 
 ### Kapanış için gereken girdiler
@@ -25,13 +25,15 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 
 GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` kanıtına bağlandı. Önceki uzman çağrısı `ANALYSIS_OUTPUT_INCOMPLETE` ile kesilmişti. Bu hata derin akıl yürütme kesintisinde kullanılan dar SQL takibine girmiyordu. Yeni işler kesik çıktı aldığında en fazla iki kaynak penceresinde yalnız mevcut okuma, yazma veya çağırma bağlarını yeniden inceler. İstenen bağ ve SQL penceresinin kanıtı eşleştiğinde sonuç bağımsız doğrulamaya gider. Kesik yanıtın içeriği aktarılmaz. Eski işler kayıtlı devam davranışıyla yürür.
 
-Gerçek hedefli worker iki sabit dosyayı ve 12 planlı birimden ilgili birini kullandı. Geçmiş işten 53 doğrulanabilir checkpoint adayı yüklendi. GPU-03 aynı kaynak ve hedef özetleriyle bağımsız doğrulamada `PASS` oldu. İlk uzman isteği bu tekrarda dağılmadan tamamlandı. Sonraki iki dar isteğin biri aynı ilişkiyi taşıdı. Kesik yanıtın dar yola aktarılması regresyonda ayrıca üretildi. Toplam 14 gerçek çağrıda 35.116 giriş, 22.265 çıktı tokenı ve 0,067720705 USD hesaplanan maliyet kaydedildi. Hedefli adayın manifestinde `ANALYSIS_INCOMPLETE` kaldı. Repo dışı kanıt `02c-gpu03-kurtarma.local.json`.
+Gerçek hedefli worker iki sabit dosyayı ve 12 planlı uzman paketinden ilgili olanı kullandı. Geçmiş işten 53 doğrulanabilir checkpoint adayı yüklendi. GPU-03 aynı kaynak ve hedef özetleriyle bağımsız doğrulamada `PASS` oldu. İlk uzman isteğinin çıktısında beklenen ilişki vardı. Sonraki iki dar isteğin biri aynı ilişkiyi taşıdı. Kesik yanıtın dar yola aktarılması regresyonda ayrıca üretildi. Toplam 14 gerçek çağrıda 35.116 giriş, 22.265 çıktı tokenı ve 0,067720705 USD hesaplanan maliyet kaydedildi. Hedefli adayın manifestinde `ANALYSIS_INCOMPLETE` kaldı. Repo dışı kanıt `02c-gpu03-kurtarma.local.json`.
 
 ### Oracle v16 yayın kapsamı
 
 Oracle ayrıştırıcısı `COUNT(*)` için tablo okumasını ve hesaplama kanıtını korur. Nitelemesiz, tırnaksız `ROWNUM` fiziksel kolon bağı üretmez. Açık kolon başvuruları ve gerçek wildcard izdüşümleri mevcut kapsam denetiminden geçer. Eski Oracle ayrıştırma önbelleği geçersizleşir. Ayrıştırıcı, önbellek ve artımlı doğrulama grubu 64/64 geçti. [Oracle COUNT](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COUNT.html) · [Oracle ROWNUM](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ROWNUM-Pseudocolumn.html)
 
 GPU DEV v16 karma adayında mevcut onaylı snapshot yeniden kullanıldı. Açık yapısal kayıt sayısı 12.416'dan 12.360'a indi. Nesne, ilişki ve kanıt kaybı 0. Uygun 63.126 vektörün tamamı v15 adayından geldi. Yeni model isteği 0. Altı zorunlu kaynak yayın engeli kaldı. Repo dışı ölçümler `oracle-vektor-v16.local.json` ve `v16-oracle-yayin-kapsami.local.json`.
+
+GPU ve SKY için önceki dar gerçek kaynak kapsamı, yerel imzalı yayın pilotunda yeniden kullanıldı. Normal yönetim API'si v16 adayını onayladı ve etkinleştirdi. Runtime iki ayrı kökten geçerli paketi okudu. Aynı API ile eski geçerli pakete dönüldü. İki projede de kaynak kapsamı eşleşti. Bu çalışma `local-test` ortamına ait ve kanıtı `v16-imzali-yerel-yayin.local.json` dosyasında.
 
 ### Üç ardışık nihai gerçek hibrit koşumu
 
