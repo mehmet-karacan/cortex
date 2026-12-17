@@ -259,13 +259,13 @@ def _acquire(root, row, profile, project_code, stopped=None, *, checkpoint=None,
 def new_policy(db):
     configuration = job_configuration(db)
     if configuration:
-        field = "embedding_deployment_sha256"
-        name = BUILD_FIELDS[field]
+        fields = {key: BUILD_FIELDS[key] for key in ("embedding_deployment_sha256", "encoding", "analysis_workers")}
         try:
-            deployment_sha256 = settings_values((name,))[name]
+            values = settings_values(fields.values())
         except (ValueError, OSError):
             raise ModelFault("BUILD_MODEL_POLICY_INVALID") from None
-        return BuildPolicy.from_settings(configuration | {"unlimited": True, field: deployment_sha256})
+        return BuildPolicy.from_settings(configuration | {"unlimited": True}
+                                         | {key: values[name] for key, name in fields.items()})
     policy = BuildPolicy.new_environment()
     profiles = specialist_profiles.profiles(db)
     if policy is None or not profiles:
@@ -402,6 +402,7 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
                          analysis_grouping="oracle-schema-v1")
         if daily:
             selection["daily"] = True
+            selection["semantic_only"] = True
         if structural_only:
             selection["structural_only"] = True
         if policy_fingerprint is not None:
@@ -457,7 +458,12 @@ def _acquire_snapshot(queue, root, lease, stopped):
                             (lease.job,)).fetchone()
         selection = parse_json(intake["checkpoint_json"])
         pinned = selection.get("baseline_package")
-        previous_sources = _previous_sources(db, root, state, lease, pinned, daily=bool(selection.get("daily"))) if pinned else {}
+        if pinned:
+            previous_sources = _previous_sources(db, root, state, lease, pinned, daily=bool(selection.get("daily")))
+        elif selection.get("daily"):
+            previous_sources = _previous_sources(db, root, state, lease, None)
+        else:
+            previous_sources = {}
         records, profiles = [], {}
         selected_ids = {source["id"] for source in selection["sources"]}
         inherited = {}
@@ -1060,7 +1066,8 @@ def worker_build(queue, root, lease, cancelled):
             analysis_sources = {source.key for source in sources} if daily else expected
             engine = (AnalysisEngine(models, analysis_sources, sources, group_oracle=group_oracle,
                                      strict_claim_schema=strict_claim_schema,
-                                     recover_truncated_statements=recover_truncated_statements)
+                                     recover_truncated_statements=recover_truncated_statements,
+                                     semantic_only=bool(config_record and saved_selection.get("semantic_only")))
                       if models and not embedding_only else None)
             if engine and baseline_db is not None and full_incremental_analysis:
                 models.load_incremental_outputs(impact_report["previous_job"])

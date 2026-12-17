@@ -6,6 +6,10 @@
 
 Cortex kökündeki kullanıcı tarafından belirtilen yapılandırma, yerel yönetim ve worker süreçlerine bellekte yüklendi. LiteLLM model kataloğu 5 model listeledi. Yönetim ve sorgu profilleri, dağıtım kimliği eşleşen 1.024 boyutlu Embedding-IT yanıtları döndürdü. Varsayılan uzman rolleri korundu. SKY Git DDL snapshot'ı veritabanı kaynağı olarak sınıflandırıldı ve dört kaynaklı günlük tarama normal yönetim API'sinde HTTP 202 ile başlatıldı. Önceki yapısal SQLite, başarılı sonuç doğrulanana kadar MCP dosyası olarak kullanılmaya devam eder.
 
+Önceki 148.118 nesneli yapısal katalog 23.208 uzman grubuna ayrılıyordu. Günlük akış, doğrudan ayrıştırılmış bildirimleri katalogda tutarak aynı girdide 99.377 nesneyi model çağrısı gerektirmeyen yapısal kayıt olarak hesapladı. Karşılaştırılabilir plan 13.261 gruba indi. Açık uzman profilinde seçilmiş nesneler, Oracle rutinleri, ODI dönüşüm ve koşul kanıtları uzman planına alınmaya devam eder. DDL snapshot'ının dışa aktarma açıklamaları metin ve vektör indeksinden çıkarılmaz.
+
+İlk gerçek iş model çağrısı başlamadan iptal edildi. Ağ geçidi 32 sentetik girdiyi Base64 biçiminde 1.024 boyutla döndürdü. Yeni iş altı paralel uzman ve Base64 embedding ayarlarıyla normal API üzerinden başlatıldı. Plan, artımlı iş, model kataloğu ve günlük tarama regresyonlarında 21 test geçti.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.

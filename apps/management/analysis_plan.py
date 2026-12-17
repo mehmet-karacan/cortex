@@ -22,6 +22,12 @@ MIN_CODE_CONTEXT = 4608
 MAX_CODE_LINES = 64
 STRUCTURAL_ONLY = {"technology_manifest"}
 ORACLE_DECLARATIONS = {"index", "sequence", "oracle_supplemental_log_group"}
+ORACLE_METADATA = ORACLE_DECLARATIONS | {"table", "column", "constraint", "database", "schema", "synonym"}
+ODI_METADATA = {
+    "odi_agent", "odi_logical_agent", "odi_agent_binding", "odi_connection", "odi_context", "odi_logical_schema",
+    "odi_physical_schema", "odi_schema_binding", "odi_model", "odi_datastore", "odi_physical_datastore",
+    "odi_column", "odi_physical_column", "odi_step", "odi_task", "odi_procedure_step",
+}
 ORACLE_SCHEMA = re.compile(r'^("(?:[^"]|"")*"|[A-Za-z][A-Za-z0-9_$#]*)\.')
 CONTAINMENT = {"contains", "declares"}
 STRUCTURAL_PROOFS = {"PARSER", "REFERENCE", "MANUAL"}
@@ -191,12 +197,18 @@ def _evidence(database, files, policies, allowed):
     return available, rejected
 
 
-def _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle):
+def _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle, semantic_only):
     definitions = defaultdict(list)
     for entity, evidence in database.execute(
         "SELECT DISTINCT entity_id,evidence_id FROM entity_evidence ORDER BY entity_id,evidence_id"
     ):
         definitions[entity].append(evidence)
+    conditions = set()
+    if semantic_only:
+        conditions = {target for target, evidence in database.execute(
+            "SELECT r.to_entity_id,e.evidence_id FROM relation r JOIN relation_evidence e ON e.relation_id=r.id "
+            "WHERE r.kind='used_in_condition' AND r.verification_status='VERIFIED'"
+        ) if evidence in proofs and proofs[evidence][0]["locator"].get("field") == "ITxtSql"}
     all_entities, planned = {}, {}
     for identifier, file_id, scope, kind, label, name, state in database.execute(
         "SELECT id,source_file_id,visibility_scope,kind,display_name,qualified_name,verification_status "
@@ -213,12 +225,21 @@ def _objects(database, reports, files, policies, allowed, proofs, rejected, spec
         linked = definitions.get(identifier, ())
         valid = [proof for proof in linked if proof in proofs and proofs[proof][0]["source_hash"] == item.checksum
                  and proofs[proof][0]["path"] == item.path and proofs[proof][0]["source"] == item.source]
+        # Parser bildirimleri ve XML başvuruları katalogda kalır. Uzman girdisi çalıştırılabilir mantığa odaklanır.
+        structural = semantic_only and (
+            (item.parser.startswith("oracle-") and kind in ORACLE_METADATA)
+            or (item.parser.startswith("odi-") and (kind in ODI_METADATA or kind == "odi_clause" and identifier not in conditions))
+            or (report["kind"] == "ddl_export" and kind == "document_section"
+                and PurePosixPath(item.path).name.casefold() == "readme.md" and len(item.path.split("/")) > 2)
+        )
         if not item.allowed or not scopes <= allowed:
             reason = "SCOPE_OR_INGEST_EXCLUDED"
         elif kind in STRUCTURAL_ONLY or (
             group_oracle and kind in ORACLE_DECLARATIONS and kind not in specialist_kinds
             and state == "VERIFIED" and item.parser.startswith("oracle-") and item.status == "PARSED" and valid
         ):
+            reason = "STRUCTURAL_ONLY"
+        elif structural and kind not in specialist_kinds and state == "VERIFIED" and valid:
             reason = "STRUCTURAL_ONLY"
         elif state == "UNRESOLVED":
             reason = "BINDING_UNRESOLVED"
@@ -238,7 +259,7 @@ def _objects(database, reports, files, policies, allowed, proofs, rejected, spec
     return all_entities, planned
 
 
-def _relations(database, reports, policies, allowed, proofs, entities, planned):
+def _relations(database, reports, policies, allowed, proofs, entities, planned, semantic_only):
     support = defaultdict(list)
     for relation, evidence in database.execute(
         "SELECT relation_id,evidence_id FROM relation_evidence ORDER BY relation_id,evidence_id"
@@ -277,7 +298,7 @@ def _relations(database, reports, policies, allowed, proofs, entities, planned):
             if len(valid) < len(support[identifier]):
                 report["exclusions"]["RELATION_EVIDENCE_PARTIAL"] += 1
             if first.file == second.file and origin in planned and target in planned:
-                if kind in CONTAINMENT and state == "VERIFIED":
+                if (kind in CONTAINMENT or semantic_only and kind == "uses_condition") and state == "VERIFIED":
                     parents[target].add(origin)
                 elif kind == "routes_to" and first.kind == "endpoint" and state == "VERIFIED":
                     parents[origin].add(target)
@@ -443,7 +464,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, s
 
 
 def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES,
-               specialist_kinds=(), included=None, group_oracle=False):
+               specialist_kinds=(), included=None, group_oracle=False, semantic_only=False):
     """Beklenen kaynaklar küme veya açık eksiklik durumu içeren bir haritadır."""
     project, persisted_snapshot = database.execute(
         "SELECT project_id,snapshot_id FROM package_metadata WHERE singleton=1"
@@ -455,7 +476,8 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     allowed = frozenset(allowed_scopes)
     reports, files, policies = _inventory(database, expected_sources, allowed, sources)
     proofs, rejected = _evidence(database, files, policies, allowed)
-    entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle)
+    entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle,
+                                 semantic_only)
     if included is not None:
         planned = {key: value for key, value in planned.items() if key in included}
         affected_sources = Counter(entity.file.source for entity, _ in planned.values())
@@ -463,7 +485,7 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
             if report["planned_objects"] > 0 and not affected_sources[key]:
                 report.update(status="OUT_OF_SCOPE", reason="INCREMENTAL_UNAFFECTED", model_visible=False)
             report["planned_objects"] = affected_sources[key]
-    edges, parents, deterministic = _relations(database, reports, policies, allowed, proofs, entities, planned)
+    edges, parents, deterministic = _relations(database, reports, policies, allowed, proofs, entities, planned, semantic_only)
     groups = _groups(planned, parents, specialist_kinds)
     evidence_limit = context_limit - min(context_limit // 3, MIN_CODE_CONTEXT)
     labels = {identifier: _label(entity, qualified=True) for identifier, entity in entities.items() if entity.scopes <= allowed}

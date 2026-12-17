@@ -73,6 +73,22 @@ class PlanTests(unittest.TestCase):
                             for batch in grouped["batches"]))
         self.assertNotEqual(legacy["id"], grouped["id"])
 
+    def test_daily_plan_preserves_ddl_and_prioritizes_executable_logic(self):
+        db_source = source("db", "db", {
+            "tables/one/ddl.sql": "CREATE TABLE APP.ONE (ID NUMBER);",
+            "tables/one/README.md": "# APP.ONE\nDDL snapshot.",
+            "logic/fn.sql": "CREATE FUNCTION APP.TAX(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 0.2; END;",
+        }, kind="ddl_export")
+        path = self.compile("daily", [db_source])
+        with closing(sqlite3.connect(path)) as db:
+            options = {"sources": [db_source], "semantic_only": True, "group_oracle": True}
+            plan = build_plan(db, SNAPSHOT, {"db"}, SCOPES, **options)
+            explicit = build_plan(db, SNAPSHOT, {"db"}, SCOPES, specialist_kinds={"table"}, **options)
+            self.assertEqual(db.execute("SELECT count(*) FROM entity WHERE kind='column'").fetchone()[0], 1)
+        self.assertEqual({unit["kind"] for batch in plan["batches"] for unit in batch["units"]}, {"routine"})
+        self.assertEqual(plan["totals"]["deterministic_objects"], 3)
+        self.assertTrue(any(unit["kind"] == "table" for batch in explicit["batches"] for unit in batch["units"]))
+
     def test_selection_accounting_and_cross_source_scope(self):
         path = self.compile("full", [self.web, self.api, self.restricted])
         expected = ["api", "web", "restricted"]

@@ -372,13 +372,14 @@ def structural_plan(database, queue, lease, snapshot, expected_sources, sources,
 
 class AnalysisEngine:
     def __init__(self, models, expected_sources, sources, *, group_oracle=False, strict_claim_schema=False,
-                 recover_truncated_statements=False):
+                 recover_truncated_statements=False, semantic_only=False):
         # ModelTask is defined by the existing worker checkpoint implementation.
         from apps.management.build_models import ModelTask
         self.ModelTask = ModelTask
         self.models, self.expected, self.sources = models, expected_sources, sources
         self.policy, self.snapshot = models.policy, models.snapshot
         self.group_oracle = group_oracle
+        self.semantic_only = semantic_only
         self.strict_claim_schema = strict_claim_schema
         self.recover_truncated_statements = recover_truncated_statements
         self.counts = Counter()
@@ -1059,7 +1060,8 @@ class AnalysisEngine:
         specialist_kinds = {profile["object_kind"] for profile in self.policy.specialist_profiles or ()
                             if profile["object_kind"] is not None}
         plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources,
-                          specialist_kinds=specialist_kinds, included=affected, group_oracle=self.group_oracle)
+                          specialist_kinds=specialist_kinds, included=affected, group_oracle=self.group_oracle,
+                          semantic_only=self.semantic_only)
         if affected is not None and len(plan["batches"]) > 16:
             for stage in ("discovery", "analysis", "synthesis", "verification"):
                 build_progress.transition(self.models.queue, self.models.lease, stage, "SKIPPED")
