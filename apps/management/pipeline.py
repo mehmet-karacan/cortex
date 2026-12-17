@@ -382,7 +382,8 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         settings = policy.as_settings() if policy else None
         policy_fingerprint = identity(settings) if settings else None
         selection = dict(sources=sources, mode=mode, expected=sorted(row["source_key"] for row in active),
-                         source_scope="full" if len(selected) == len(active) else "partial")
+                         source_scope="full" if len(selected) == len(active) else "partial",
+                         analysis_grouping="oracle-schema-v1")
         if structural_only:
             selection["structural_only"] = True
         if policy_fingerprint is not None:
@@ -984,7 +985,8 @@ def worker_build(queue, root, lease, cancelled):
                 origin = parse_json(continuation["checkpoint_json"] or "null") or prior
                 _load_legacy_vectors(models, root, origin, project, snapshot)
             embedding_only = config_record and saved_selection.get("embedding_only")
-            engine = AnalysisEngine(models, expected, sources) if models and not embedding_only else None
+            group_oracle = bool(config_record and saved_selection.get("analysis_grouping") == "oracle-schema-v1")
+            engine = AnalysisEngine(models, expected, sources, group_oracle=group_oracle) if models and not embedding_only else None
             if engine and baseline_db is not None and full_incremental_analysis:
                 models.load_incremental_outputs(impact_report["previous_job"])
             vectors = None
@@ -1005,7 +1007,7 @@ def worker_build(queue, root, lease, cancelled):
                     for phase in ("discovery", "analysis", "synthesis", "verification"):
                         build_progress.transition(queue, lease, phase, "SKIPPED")
                     result = structural_plan(database, queue, lease, snapshot, expected, sources,
-                                             root / "analysis-plans", _save_object)
+                                             root / "analysis-plans", _save_object, group_oracle=group_oracle)
                     if impact is not None and not impact.bounded:
                         result.update(analysis_incomplete=True, embedding_scope_rejected=True)
                     elif incremental_mode and baseline_db is None and settings:

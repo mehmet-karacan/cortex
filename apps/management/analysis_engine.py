@@ -324,20 +324,21 @@ def checkpoint(queue, lease, plan, outcomes, cost, specialist, counts, *, direct
     return report
 
 
-def structural_plan(database, queue, lease, snapshot, expected_sources, sources, directory, save):
-    plan = build_plan(database, snapshot, expected_sources, MODEL_SCOPES, sources=sources)
+def structural_plan(database, queue, lease, snapshot, expected_sources, sources, directory, save, *, group_oracle=False):
+    plan = build_plan(database, snapshot, expected_sources, MODEL_SCOPES, sources=sources, group_oracle=group_oracle)
     checkpoint(queue, lease, plan, default_outcomes(plan, "BLOCKED", "MODEL_POLICY_NOT_CONFIGURED"), {}, None, {},
                directory=directory, save=save, complete=True, mode="structural")
     return {}
 
 
 class AnalysisEngine:
-    def __init__(self, models, expected_sources, sources):
+    def __init__(self, models, expected_sources, sources, *, group_oracle=False):
         # ModelTask is defined by the existing worker checkpoint implementation.
         from apps.management.build_models import ModelTask
         self.ModelTask = ModelTask
         self.models, self.expected, self.sources = models, expected_sources, sources
         self.policy, self.snapshot = models.policy, models.snapshot
+        self.group_oracle = group_oracle
         self.counts = Counter()
         self.rejections = Counter()
         self.deferred = Counter()
@@ -970,7 +971,7 @@ class AnalysisEngine:
         specialist_kinds = {profile["object_kind"] for profile in self.policy.specialist_profiles or ()
                             if profile["object_kind"] is not None}
         plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources,
-                          specialist_kinds=specialist_kinds, included=affected)
+                          specialist_kinds=specialist_kinds, included=affected, group_oracle=self.group_oracle)
         if affected is not None and len(plan["batches"]) > 16:
             for stage in ("discovery", "analysis", "synthesis", "verification"):
                 build_progress.transition(self.models.queue, self.models.lease, stage, "SKIPPED")

@@ -3,6 +3,7 @@ import unittest
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from packages.compiler.build import build_package
 from packages.compiler.model import Analysis, Entity, Proof
@@ -50,6 +51,39 @@ class VectorTests(unittest.TestCase):
             build_package(self.path, "gpu", "snap", (ddl_source("CREATE TABLE APP.T(ID NUMBER);"),),
                           embedding=(self.profile, lambda inputs: ("wrong", [])))
         self.assertFalse(self.path.exists())
+
+    def test_hybrid_scans_past_v14_component_limit(self):
+        profile = replace(self.profile, dimensions=1024)
+        sample_count = 64479
+        dominant = [1.0] + [0.0] * 1023
+        background = [0.0, 1.0] + [0.0] * 1022
+        catalog = Mock()
+        catalog.manifest = {"provenance": {"model_profile": {"embedding": {
+            "enabled": True, "model_revision": profile.fingerprint,
+            "preprocessing_version": profile.preprocessing, "dimensions": profile.dimensions,
+        }}}}
+        catalog.parameters = {}
+        catalog.search_candidates.return_value = []
+        catalog.entity.side_effect = lambda key: key
+
+        class VectorRows:
+            def __init__(self, cap):
+                self.cap = cap
+
+            def __iter__(self):
+                for i in range(min(self.cap, sample_count)):
+                    yield {"id": f"{i:05}", "vector": dominant if i == sample_count - 1 else background}
+
+            def close(self):
+                pass
+
+        catalog.database.execute.side_effect = lambda _sql, args: VectorRows(args["cap"])
+        with patch("packages.knowledge.vectors.unpack_vector", new=lambda vector, _size: vector), (
+            patch("packages.knowledge.vectors.time.monotonic", return_value=0)
+        ):
+            hits, _ = hybrid_search(catalog, profile, lambda _: (profile.fingerprint, dominant),
+                                    "ölçek sorgusu", None, None, 5)
+        self.assertEqual(hits[0], f"{sample_count - 1:05}")
 
     def test_hybrid_paginates_beyond_legacy_4882_limit(self):
         total = 5200

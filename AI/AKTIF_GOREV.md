@@ -106,3 +106,7 @@ Kapsam ve başlangıç kaydı `fa70832` olarak doğrulanan Cortex `origin/main` 
 ### 17.12.2026 · Birleşik Edge regresyonu
 
 `db5fcd0` gönderimi doğrulandı. 13 yönetim senaryosundan sonra Aşama 03 senaryosu, sanallaştırılan kaynak seçicide ilk görünen satırların dışında kalan sabit kaynağı bulamadı. Test, aynı kaynağı seçicinin ad filtresiyle arayacak şekilde düzeltildi. Birleşik Edge koşumu 14/14 geçti. Kapsam, beklenen kaynak ve ekran doğrulamaları korundu.
+
+### 17.12.2026 · Güncel Git indeksi ve ölçek kontrolü
+
+`56db072` gönderimi doğrulandı. GPU ve SKY Git v15 adaylarında uygun parçaların tamamı 1.024 boyutlu ve normalize. Normal yayın onayı zorunlu kaynak kapsamı nedeniyle iki adayı da reddetti. Aynı girdilerle artımlı çalışmada iki projede de yeni paket ve model isteği 0. İlk geniş hibrit denemesi GPU'da kapasite sınırına takıldı. Düzeltilen arama, ilk tam koşumda dondurulmuş 12/4 ve Git/ODI kapsamına uyan 05 vakalarını geçti. Oracle DEV araması ve sonraki tekrarlar ayrı kanıtlanıyor.

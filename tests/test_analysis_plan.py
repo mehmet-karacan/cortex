@@ -50,6 +50,29 @@ class PlanTests(unittest.TestCase):
         build_package(package, "gpu", SNAPSHOT, sources, **options)
         return package / "knowledge.sqlite"
 
+    def test_oracle_schema_grouping_keeps_evidence_and_skips_parsed_declarations(self):
+        db_source = source("db", "db", {
+            "objects/one/ddl.sql": "CREATE TABLE APP.ONE (ID NUMBER);",
+            "objects/two/ddl.sql": "CREATE TABLE APP.TWO (ID NUMBER);",
+            "objects/three/ddl.sql": "CREATE TABLE OTHER.THREE (ID NUMBER);",
+            "objects/four/ddl.sql": "CREATE SEQUENCE APP.NEXT_ID START WITH 1;",
+        }, kind="ddl_export")
+        path = self.compile("oracle", [db_source])
+        with closing(sqlite3.connect(path)) as db:
+            options = {"sources": [db_source]}
+            legacy = build_plan(db, SNAPSHOT, {"db"}, SCOPES, **options)
+            grouped = build_plan(db, SNAPSHOT, {"db"}, SCOPES, group_oracle=True, **options)
+            explicit = build_plan(db, SNAPSHOT, {"db"}, SCOPES, group_oracle=True,
+                                  specialist_kinds={"sequence"}, **options)
+        self.assertEqual((legacy["totals"]["batches"], grouped["totals"]["batches"]), (4, 2))
+        self.assertEqual(grouped["totals"]["deterministic_objects"], 1)
+        self.assertEqual(explicit["totals"]["deterministic_objects"], 0)
+        expected = {"objects/one/ddl.sql", "objects/two/ddl.sql", "objects/three/ddl.sql"}
+        self.assertEqual({proof["path"] for batch in grouped["batches"] for proof in batch["evidence"].values()}, expected)
+        self.assertTrue(all(len({proof["source"] for proof in batch["evidence"].values()}) == 1
+                            for batch in grouped["batches"]))
+        self.assertNotEqual(legacy["id"], grouped["id"])
+
     def test_selection_accounting_and_cross_source_scope(self):
         path = self.compile("full", [self.web, self.api, self.restricted])
         expected = ["api", "web", "restricted"]

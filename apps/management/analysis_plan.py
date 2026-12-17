@@ -20,6 +20,8 @@ MAX_BATCH_UNITS = 6
 MIN_CODE_CONTEXT = 4608
 MAX_CODE_LINES = 64
 STRUCTURAL_ONLY = {"technology_manifest"}
+ORACLE_DECLARATIONS = {"index", "sequence", "oracle_supplemental_log_group"}
+ORACLE_SCHEMA = re.compile(r'^("(?:[^"]|"")*"|[A-Za-z][A-Za-z0-9_$#]*)\.')
 CONTAINMENT = {"contains", "declares"}
 STRUCTURAL_PROOFS = {"PARSER", "REFERENCE", "MANUAL"}
 CODE_SUFFIXES = {".java", ".js", ".jsx", ".ts", ".tsx", ".sql", ".ddl", ".pks", ".pkb", ".py"}
@@ -61,6 +63,8 @@ class _File:
     checksum: str
     scopes: frozenset
     allowed: bool
+    parser: str
+    status: str
 
 
 @dataclass(frozen=True)
@@ -148,7 +152,7 @@ def _inventory(database, expected_sources, allowed, input_sources):
             report["model_files"][status] += 1
             if parser != "none":
                 report["parsers"][parser] += 1
-        files[identifier] = _File(key, path, checksum, policies[scope], permitted and not ingest_status)
+        files[identifier] = _File(key, path, checksum, policies[scope], permitted and not ingest_status, parser, status)
     for key, scope, capability, status, inspected, unresolved, reason in database.execute(
         "SELECT s.source_key,c.visibility_scope,c.capability,c.status,c.inspected_count,c.unresolved_count,c.reason_code "
         "FROM coverage c JOIN source_snapshot_item s ON s.id=c.source_snapshot_item_id "
@@ -190,7 +194,7 @@ def _evidence(database, files, policies, allowed):
     return available, rejected
 
 
-def _objects(database, reports, files, policies, allowed, proofs, rejected):
+def _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle):
     definitions = defaultdict(list)
     for entity, evidence in database.execute(
         "SELECT DISTINCT entity_id,evidence_id FROM entity_evidence ORDER BY entity_id,evidence_id"
@@ -214,7 +218,10 @@ def _objects(database, reports, files, policies, allowed, proofs, rejected):
                  and proofs[proof][0]["path"] == item.path and proofs[proof][0]["source"] == item.source]
         if not item.allowed or not scopes <= allowed:
             reason = "SCOPE_OR_INGEST_EXCLUDED"
-        elif kind in STRUCTURAL_ONLY:
+        elif kind in STRUCTURAL_ONLY or (
+            group_oracle and kind in ORACLE_DECLARATIONS and kind not in specialist_kinds
+            and state == "VERIFIED" and item.parser.startswith("oracle-") and item.status == "PARSED" and valid
+        ):
             reason = "STRUCTURAL_ONLY"
         elif state == "UNRESOLVED":
             reason = "BINDING_UNRESOLVED"
@@ -383,22 +390,33 @@ def _assign_atom(batch, unit, atom, scopes, labels, limit):
                     "estimated_context_bytes": cost}
 
 
-def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, specialist_kinds):
+def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, specialist_kinds, group_oracle):
     def emit(value):
         if _bytes(value) > BATCH_BYTES:
             raise ValueError("ANALYSIS_BATCH_STORAGE_LIMIT")
         reports[value["source"]]["batches"] += 1
         return value | {"id": identity(VERSION, snapshot, value)}
 
+    def location(entity):
+        module = entity.file.path.rpartition("/")[0]
+        expert = entity.kind if entity.kind in specialist_kinds else ""
+        if group_oracle and entity.file.parser.startswith("oracle-"):
+            if schema := ORACLE_SCHEMA.match(entity.qualified_name):
+                return entity.file.source, schema[1], expert, tuple(sorted(entity.scopes))
+        return entity.file.source, module, expert, ()
+
     batch, module = None, None
-    for root in sorted(groups, key=lambda key: (planned[key][0].file.source, planned[key][0].file.path, key)):
+    order = (lambda key: (location(planned[key][0]), planned[key][0].file.path, key)) if group_oracle else (
+        lambda key: (planned[key][0].file.source, planned[key][0].file.path, key)
+    )
+    for root in sorted(groups, key=order):
         entity, _ = planned[root]
         source = entity.file.source
-        location = source, entity.file.path.rpartition("/")[0], entity.kind if entity.kind in specialist_kinds else None
-        if module != location:
+        scope_group = location(entity)
+        if module != scope_group:
             if batch and batch["units"]:
                 yield emit(batch)
-            batch, module = _empty_batch(source, reports[source]["component"], location[1]), location
+            batch, module = _empty_batch(source, reports[source]["component"], scope_group[1]), scope_group
         members = sorted(groups[root], key=lambda key: (
             key != root, min(_evidence_order(proofs[item]) for item in planned[key][1]), key
         ))
@@ -417,7 +435,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, s
                         part += 1
                         reports[source]["units"] += 1
                         unit = unit | {"id": identity(group, part), "part": part, "entities": [], "evidence_ids": []}
-                    batch = _empty_batch(source, reports[source]["component"], location[1])
+                    batch = _empty_batch(source, reports[source]["component"], scope_group[1])
                     candidate = _assign_atom(batch, unit, atom, scopes, labels, limit)
                     if candidate is None:
                         raise ValueError("ANALYSIS_ATOMIC_CONTEXT_LIMIT")
@@ -428,7 +446,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, s
 
 
 def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES,
-               specialist_kinds=(), included=None):
+               specialist_kinds=(), included=None, group_oracle=False):
     """Beklenen kaynaklar küme veya açık eksiklik durumu içeren bir haritadır."""
     project, persisted_snapshot = database.execute(
         "SELECT project_id,snapshot_id FROM package_metadata WHERE singleton=1"
@@ -440,7 +458,7 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     allowed = frozenset(allowed_scopes)
     reports, files, policies = _inventory(database, expected_sources, allowed, sources)
     proofs, rejected = _evidence(database, files, policies, allowed)
-    entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected)
+    entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle)
     if included is not None:
         planned = {key: value for key, value in planned.items() if key in included}
         affected_sources = Counter(entity.file.source for entity, _ in planned.values())
@@ -452,15 +470,18 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     groups = _groups(planned, parents, specialist_kinds)
     evidence_limit = context_limit - min(context_limit // 3, MIN_CODE_CONTEXT)
     labels = {identifier: _label(entity, qualified=True) for identifier, entity in entities.items() if entity.scopes <= allowed}
-    batches = list(_batches(snapshot, reports, planned, groups, edges, proofs, labels, evidence_limit, specialist_kinds))
+    batches = list(_batches(snapshot, reports, planned, groups, edges, proofs, labels, evidence_limit, specialist_kinds, group_oracle))
     summaries = [reports[key] for key in sorted(reports)]
     exclusions, ingest_exclusions = Counter(), Counter()
     for report in summaries:
         exclusions.update(report["exclusions"])
         ingest_exclusions.update(report["ingest_exclusions"])
         if report["selected"] and not report["batches"] and report["reason"] != "INCREMENTAL_UNAFFECTED":
-            report["status"] = "BLOCKED"
-            report["reason"] = "NO_ELIGIBLE_OBJECTS" if report["files"] else "SOURCE_NOT_PROVIDED"
+            if group_oracle and report["objects"] and report["objects"] == report["exclusions"]["STRUCTURAL_ONLY"]:
+                report.update(status="SUPPORTED", reason="STRUCTURAL_ONLY")
+            else:
+                report["status"] = "BLOCKED"
+                report["reason"] = "NO_ELIGIBLE_OBJECTS" if report["files"] else "SOURCE_NOT_PROVIDED"
     totals = {key: sum(report[key] for report in summaries) for key in
               ("objects", "planned_objects", "units", "batches", "relations", "planned_relations")}
     totals.update(sources=len(summaries), selected_sources=sum(source["selected"] for source in summaries),

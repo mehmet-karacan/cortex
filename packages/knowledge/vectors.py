@@ -15,6 +15,8 @@ from packages.knowledge.catalog import ACL, oracle_key
 
 LEGACY_PREPROCESSING = "proof-title-body-utf8-v1"
 CONTEXT_PREPROCESSING = "evidence-context-title-body-utf8-v1"
+MAX_SCAN_VECTORS = 100_000
+MAX_SCAN_COMPONENTS = 100_000_000
 
 
 def check_embedding_deployment(observed, expected_sha256):
@@ -94,7 +96,8 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         vector = normalized(numbers, profile.dimensions)
     except (ValueError, TypeError, OverflowError, OSError, TimeoutError):
         return fallback("HYBRID_QUERY_FAILED")
-    count_limit = min(100000, 65_000_000 // profile.dimensions)
+    # Aday dizinin tamamı eşik içinde taranır. Daha pahalı boyutlar için bileşen sınırı geçerlidir.
+    count_limit = min(MAX_SCAN_VECTORS, MAX_SCAN_COMPONENTS // profile.dimensions)
     deadline = time.monotonic() + 3
     sql = f"""
         SELECT e.id,v.vector

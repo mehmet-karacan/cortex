@@ -33,6 +33,26 @@ Sabit SKY frontend Git revizyonunda bir Next.js yönlendirme kuralı bulundu. Ay
 
 Yönetim regresyonunda 225 koşumdan 218'i başarılı. Runtime bağımlılığına ait 7 atlanan test ayrı ortamda 14/14'ün içinde geçti. TypeScript/Vite ve iki gerçek adayın 320, 1.440 ve 1.920 pikselde açık/koyu tema kontrolleri geçti. Edge 60 görüntüde yatay sayfa taşması görmedi ve tema klavyeyle değiştirildi. Codex iki ayrı etkin yerel pilotta beş aracı çağırdı. OpenCode 2.5.1 her iki bağlantıyı hem sunucu API'sinde hem CLI sonucunda `connected` gösterdi. Yerel TLS 1.3 pilotunda test CA'sı ve yetki retleri doğrulandı. Bu iki istemci ve TLS kanıtı geniş adayların yayın onayı yerine geçmez.
 
+## 17 Aralık · Tam Git indeksi ve model planı
+
+Normal yönetim API ve worker ile v15 Git adayları önceki doğrulanmış tam indeksi yeniden kullandı. SQLite, FTS, kaynak hash'i, görünürlük, manifest ve normalize 1.024 boyutlu vektörler bağımsız denetlendi. Değişikliksiz artımlı iş iki projede de aynı adayla sonuçlandı. Yeni paket ve model çağrısı 0. Geniş iki aday için normal onay `PACKAGE_COVERAGE_BLOCKED` döndürdü.
+
+| v15 Git adayı | Uygun parça / vektör | v14'ten yeniden kullanılan parça | Yeni eşsiz girdi | Ölçülen istek | Girdi tokenı | Hesaplanan USD |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU | 64.479 / 64.479 | 63.970 | 509 | 16 | 48.319 | 0,000483190 |
+| SKY | 52.806 / 52.806 | 50.925 | 1.881 | 59 | 173.883 | 0,001738830 |
+
+GPU v15, 1.024 boyutta önceki 63.476 vektör tarama kapasitesini aştı. Tarama bileşen bütçesi 100 milyonla ve azami satır sınırı 100 binle sınırlı. Üç saniyelik işlem sınırı, kapsam filtresi, exact önceliği ve bağımlılık davranışı korunur. İlk tam GPU/SKY hibrit tekrarı 12/12 olumlu ve 4/4 olumsuz verdi. 05'in GPU/SKY Git ile eşleşen ODI vakalarında exact 8/8, ilk beş 21/21, kaynak kanıtı 21/21 ve olumsuzlar 4/4. Üç DEV vakası bu ilk koşumda çalıştırılmadı. Aynı dağıtım ve sabit girdiyle 35 önceki sorgu vektörü doğrulanarak kullanıldı, iki taze sorgu isteği geçti.
+
+Yeni uzman planı, Oracle nesnelerini dosya klasörü yerine aynı kaynak, şema, görünürlük ve uzman atamasıyla bir araya getirir. Kanıtlı basit indeks, sequence ve ek log grubu tanımları katalogda kalır. Belirli nesne türüne açıkça atanmış uzman, o türü analiz etmeye devam eder. Önceki iş planları kendi kayıtlı politikalarıyla sürer.
+
+| Gerçek v15 kapsamı | Önceki uzman paketi | Yeni uzman paketi | Yalnız yapısal muhasebeye geçen nesne |
+|---|---:|---:|---:|
+| GPU Git | 7.799 | 6.214 | 1.008 |
+| SKY Git | 7.176 | 4.635 | 1.985 |
+
+Bu ölçüm gerçek aday planlarına aittir. Model çağrısı 0. Tam anlamsal sonuç için ayrı gerçek uzman, sentez ve inceleme koşumu gerekir. Yönetim testlerinde 227 koşumdan 220'si geçti, 7 ayrı runtime testi izole ortamda karşılandı. Edge birleşik koşumu 14/14. Gerçek v15 yönetim görünümü GPU 16 ve SKY 59 ölçülen çağrıyı gösterdi. 320 piksel koyu temada yatay sayfa taşması gözlenmedi. Kanıt dosyaları `git-vektor-v15.local.json`, `artimli-degisikliksiz-v15.local.json`, `oracle-model-gruplama.local.json`, `mcp-hibrit-kabul-v15.local.json` ve `edge-vektor-v15/kontrol.local.json`.
+
 ## Aşama 08 · Yayın engellerinin kaynak doğrulaması
 
 14.12.2026 tarihinde `6244423` üzerinden devam edildi. Yönetim API ve worker, aynı sabit GPU Git ve SKY Git snapshot'larından `cortex-structural-v13` adayları oluşturdu. SQLite, FTS, kapsam, manifest ve kaynak hash kontrolleri geçti. Önceki 61.394 GPU ve 46.759 SKY nesnesinin kimlikleri ile önceki ilişki ve kanıt kayıtları korundu. İki adayda da normal onay kapsamı kontrolü `PACKAGE_COVERAGE_BLOCKED` döndürdü.
