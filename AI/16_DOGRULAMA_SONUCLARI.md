@@ -10,11 +10,11 @@ Yapısal tanı koşumu `SUCCEEDED` durumuna geçti. 4 kaynak, 11.107 dosya, 148.
 
 Dosya değişimi aynı MCP oturumunda gözlendi. Önceki üç kaynaklı gerçek SKY kataloğunun uyumluluk kopyası yerine koyulduğunda seçilen ODI eşlemesi bulunamadı. Dört kaynaklı dosya geri koyulduğunda eşleme tekrar sorgulanabildi. Her iki geçiş de süreç yeniden başlatılmadan gerçekleşti. Nihai yerel tanı dosyası `local/daily-sky/mcp/sky.sqlite`.
 
-Kontrollü günlük tarama testleri ilk seçili tarama, çoklu kaynak, değişmeyen kaynağı koruma, silinen kaynağı çıkarma, kesinti sonrası devam, değişikliksiz taramada sıfır yeni çağrı, bağımsız dosya ve geçersiz kaynak reddini sınadı. Yönetim test keşfi 264 test, 253 başarılı ve 11 izole runtime ayrımı. İzole runtime 20 test başarılı.
+Kontrollü günlük tarama testleri ilk seçili tarama, çoklu kaynak, değişmeyen kaynağı koruma, silinen kaynağı çıkarma, kesinti sonrası devam, değişikliksiz taramada sıfır yeni çağrı, bağımsız dosya ve geçersiz kaynak reddini sınadı. Son yönetim koşumunda 265 testin 254'ü geçti. 11 runtime testi yönetim ortamında beklendiği gibi atlandı. Ayrı runtime koşumunda 20 test geçti.
 
 Edge ana koşumunda 14 senaryo geçti. Uzman profili, analiz teşhisi ve isteğe bağlı Oracle metadata senaryoları ayrı kontrollü koşumlarda birer kez geçti. Gerçek yapısal SKY kataloğuyla dört ekran, dört kayıtlı kaynak, mimari ve arama paneli, model bağlantısı engeli, açık/koyu tema ve 320 pikselde sayfa genişliği doğrulandı. 289.287 ilişkinin tamamını kapsayan Genel Bakış özeti, ilişki uçlarının görünür bileşenlerini bir kez hesaplayarak yerel HTTP kontrolünde 2,13 saniyede döndü.
 
-Yönetim ve runtime bağımlılıklarında `pip check` geçti. TypeScript ve Vite derlemesi geçti. Vite büyük giriş parçası uyarısı verdi. `fc7a4c4` için Linux runtime container iş akışı başarılı sonuçlandı.
+Yönetim ve runtime bağımlılıklarında `pip check` geçti. TypeScript ve Vite derlemesi geçti. Vite büyük giriş parçası uyarısı verdi. Son ürün revizyonu `c12fe84` için [Linux runtime container iş akışı](https://github.com/mehmet-karacan/cortex/actions/runs/50172101652) geçti.
 
 ## Aşama 08 · Nihai teknik kabul
 
