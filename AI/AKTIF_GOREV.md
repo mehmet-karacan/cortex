@@ -25,7 +25,7 @@ Repo kökündeki AGENTS.md, AI/00_DOSYA_HARITASI.md, AI/13_GELISTIRME_PLANI.md, 
 
 | Proje | Zorunlu kaynaklar |
 |---|---|
-| GPU | gpu-fusion (backend, frontend ve Partner bileşenleri), gpu-db Git DDL, onaylı GPU DEV Oracle metadata snapshot'ı, mevcut GPU ODI 11g ve 12c Smart Export XML |
+| GPU | gpu-fusion (backend, frontend ve Partner bileşenleri), gpu-db Git DDL, onaylı GPU DEV Oracle metadata snapshot'ı, mevcut GPU ODI 11g Smart Export XML |
 | SKY | sky-microservis, sky-spring-ui, sky-db Git DDL; ODI kapsam dışı |
 
 Partner ayrı proje değildir. GPU Git DDL adayı ve GPU DEV karma adayını farklı, açıkça tanımlı kaynak kapsamlarında değerlendir; aynı Oracle nesnesini iki kez birleştirip çelişkili kaynak üretme. Gerçek bir sürümle eşleştirilmeyen DEV/Git verisini PROD bilgisi sayma. Mevcut kaynakların seçili Git revizyonları, XML hash'leri ve erişim politikalarını temel al; kapsam veya revizyon farkı oluşursa eski/yeni kanıtı karşılaştır ve yalnız gerekli işi tekrar et. Sabit dizin, dil veya teknolojiye bağımlı proje varsayımı ekleme.
@@ -39,7 +39,10 @@ Mevcut v12 GPU Git 61.482/61.482 ve SKY Git 46.833/46.833 vektör kabulü, üç 
 - Aşama 08 v13 raporundaki altı GPU ve üç SKY zorunlu kaynak engelini kayıt türü, kök neden, kanıt ve etkisine göre ayır. GPU DB 12.828 ve SKY DB 27.802 bulgunun her birini bağımsız hata sayma; ortak parser/kural eksiklerini grupla. Aynı nedene tek genel çözüm ve regresyon testi yaz.
 - Oracle DDL/PLSQL söz dizimi, constraint, supplemental log, tablo/kolon, paket/rutin, okuma-yazma, join, filtre, hesaplama ve dönüşüm lineage eksiklerini gerçek kaynaklarla gider. Export yönetim JSON'larını içerik ve işlevine göre doğru sınıflandır; teknik girdi muhasebesini gizleme.
 - Backend, frontend ve Partner güvenlik filtresi işaretlerini incele. Güvenli normalizasyonla gereksiz yanlış pozitifleri gider; gerçek sır ve zararlı içerik karantinasını koru. Dinamik URL, Spring route, proxy/yol öneki, servis ve DB bağı için sürümle eşleşen kaynak kanıtını ara. Kesin ilişkileri doğru yönle üret.
-- GPU ODI 11g/12c için mevcut Smart Export XML'i, native anahtar, alias/dataset, expression, mapping, physical/logical schema ve context bağlarını kullanarak çöz. XML'de gerçekten bulunmayan hedefi uydurma. Yerelde mevcut tamamlayıcı yetkili kaynakları araştır; canlı ODI bağlantısı kurma.
+- GPU pilotunda yerel takip edilen master kaynakları üzerinde dokuz yanlış alarm sözdizimiyle çözüldü. ODI profili yalnız 11g. Paket ve kalan kapsam için [pilot doğrulaması](16_DOGRULAMA_SONUCLARI.md#17-aralık--gpu-master-karantina-ve-odi-11g-pilotu) geçerlidir.
+- Sonraki koşumda yedi dosya, yedi aynı kaynak içi rota ilişkisi, bir JSX ayrıştırma açığı ve bir Oracle tip bildirimi işlendi. Beş zorunlu yayın engeli için [güncel sonuç](16_DOGRULAMA_SONUCLARI.md#17-aralık--gpu-master-beş-yayın-engeli) geçerlidir.
+- GPU bilgi paketi için mevcut gpu-fusion master kodu, gpu-db master DDL girdisi ve ODI 11g Smart Export kullanılır. YAML ve ağ yönlendirme dosyaları kaynak kapsamı dışındadır.
+- GPU ODI 11g için mevcut Smart Export XML'i, native anahtar, alias/dataset, expression, mapping, physical/logical schema ve context bağlarını kullanarak çöz. XML'de gerçekten bulunmayan hedefi uydurma. Yerelde mevcut tamamlayıcı yetkili kaynakları araştır; canlı ODI bağlantısı kurma.
 - Dinamik SQL, belirsiz hedef, eksik XML alanı, kaynak filtresi veya kanıtsız yönlendirme için sınırı açık kaydet. Kanıtsız ilişkiyi VERIFIED yapma. Var olan onaylanmış dışlama ve güvenlik politikasını uygula; salt sayaç düşürmek için zorunlu kaynağı isteğe bağlıya alma, blokeri gizleme, kabul kontrolünü gevşetme veya aday içeriğini elle düzenleme.
 - Aynı gerçek kaynaklar üzerinde önce/sonra envanter, nesne/ilişki/kanıt kimliği ve açık bulgu karşılaştırması yap. Mevcut doğrulanmış kayıtlarda açıklanmamış kayıp, sahte ilişki ve yetki sızıntısı 0. Tüm kapsam içinde çözülebilen teknik engelleri kapat; gerçekten eksik kaynak, kanıt veya harici yetki varsa kalan kayıt ve gerekli girdiyi ayrı göster. Normal onay kapısının sonucunu ölç.
 
@@ -72,7 +75,7 @@ Mevcut v12 GPU Git 61.482/61.482 ve SKY Git 46.833/46.833 vektör kabulü, üç 
 
 | Kapı | Son teknik kabul |
 |---|---|
-| F01 | GPU Git ve GPU DEV karma kaynaklar, GPU ODI 11g/12c ve SKY Git kod/DDL normal gerçek akışta; gerekli gerçek model koşumları ve kapsam/kanıt eşliği tamam. SKY ODI kapsam dışı. |
+| F01 | GPU Git ve GPU DEV karma kaynaklar, GPU ODI 11g ve SKY Git kod/DDL normal gerçek akışta; gerekli gerçek model koşumları ve kapsam/kanıt eşliği tamam. SKY ODI kapsam dışı. |
 | F02 | Son adaylarda tam uygun embedding kapsamı; doğrulanmış uzman/sentez/bağımsız inceleme kapsamı, eksik analizlerin doğru muhasebesi; kayıp kanıt, izinsiz içerik ve sahte VERIFIED bağ yok. |
 | F03 | Nihai gerçek hibrit MCP, gerçek istemci, beş araç, aşağıdaki sabit eşikler ve üç ardışık başarı. Üç Oracle DEV vakası dahil. Üretken yanıt kalitesi ayrıca kanıtlanır. |
 | F04 | Geniş son paketler normal yayın kapsamı ve bütünlük kapısından geçer, ayrı yerel test imzasıyla normal etkinleştirme/geri dönüş doğrulanır. Güvenilir kurumsal non-PROD makbuz ve güvenlik kararı ayrıca gerçek kanıtla değerlendirilir. |

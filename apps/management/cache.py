@@ -64,12 +64,18 @@ class ParserCache:
             compiler = f"{compiler}/{JAVA_IMPORT_CACHE_REVISION}"
         dependency = identity(compiler, POLICY, REDACTION, self.dependencies_fingerprint,
                               source.kind, source.component, source.key, sorted(source.scopes))
+        if suffix in WEB_SUFFIXES:
+            dependency = identity(dependency, "web-static-query-path-v2", "next-app-route-handler-v2")
+        if suffix in {".jsx", ".tsx"}:
+            dependency = identity(dependency, "jsx-text-ampersand-v1")
+        if Path(file.path).name == "dependencies.json":
+            dependency = identity(dependency, "oracle-type-dependency-v1")
         if source_dependency is not None:
             dependency = identity(dependency, source_dependency)
         if suffix in {".sql", ".ddl", ".pks", ".pkb"}:
             dependency = identity(dependency, ORACLE_TRIGGER_CACHE_REVISION)
         if source.kind == "odi_export":
-            dependency = identity(dependency, "odi-structural-lineage-v4")
+            dependency = identity(dependency, "odi-11g-structural-lineage-v6")
         if source.oracle_metadata:
             dependency = identity(dependency, source.oracle_metadata["adapter"], ORACLE_LIVE_CACHE_REVISION, file.status)
         key = identity(self.project_id, dependency, file.path, file.sha256, digest(file.text.encode()))

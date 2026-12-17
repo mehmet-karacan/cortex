@@ -4,7 +4,7 @@
 
 13.12.2026 tarihli TLCSKY-11585 talimatı 08'i açtı. Doğrulanan Cortex değişiklikleri yalnız mevcut `origin/main` ucuna normal push ile gönderilir. Kullanıcının çalışma ağacı ayrı tutulur. 07 yol haritası dışında, 02C `PAUSED_BY_USER` durumundadır. ODI girişi Smart Export XML ile sınırlıdır. Kurumsal güvenlik ve dağıtım kararları kendi kurum kanıtlarını gerektirir.
 
-17.12.2026 kullanıcı kararıyla SKY ODI ilk teslimde `OUT_OF_SCOPE` durumundadır. GPU ODI 11g ve 12c zorunludur. Sabit F01–F05 kriterleri ve dondurulmuş vaka setleri korunur. 02C açık uçlu kalibrasyon `PAUSED_BY_USER` durumundadır. Nihai kabulü etkileyen dondurulmuş vakalar Aşama 08 içinde hedefli incelenir.
+17.12.2026 kullanıcı kararıyla SKY ODI ilk teslimde `OUT_OF_SCOPE` durumundadır. Cortex ODI kapsamı yalnız 11g. GPU için ODI 11g zorunlu. ODI 12c kapsam dışı. Sabit F01–F05 kriterleri ve dondurulmuş vaka setleri korunur. 02C açık uçlu kalibrasyon `PAUSED_BY_USER` durumundadır. Nihai kabulü etkileyen dondurulmuş vakalar Aşama 08 içinde hedefli incelenir.
 
 Git DDL ve DEV karma paketleri ayrı kanıt kapsamlarıyla değerlendirilir. Dondurulmuş 05 Oracle DEV vakaları yalnız DEV metadata ortamı, kaynak hash'i ve kanıt konumu eşleşen karma adayla ölçülür. Karantina ve zorunlu kaynak kapsamı normal yayın kapısında korunur. Runtime embedding isteği e-posta, telefon ve uzun kişisel tanımlayıcı biçimleri saptandığında yerelde kalır. [Nihai teknik kabul](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 

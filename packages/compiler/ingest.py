@@ -35,11 +35,12 @@ class SourceFile:
     status: str
 
 
-SIGNATURE = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|"
-    r"(?im:(?:password|passwd|secret|api[_-]?key|token|jdbc[_-]?url)\s*[=:]\s*['\"]?\S+)"
-    r"|(?i:jdbc:[a-z]+:|https://[^/\s@]+:[^/\s@]+@)"
+CREDENTIAL_NAME = r"(?:password|passwd|secret|api[_-]?key|token|jdbc[_-]?url)"
+KEY_OR_CONNECTION = (
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:jdbc:[a-z]+:|https://[^/\s@]+:[^/\s@]+@)"
 )
+SIGNATURE = re.compile(rf"{KEY_OR_CONNECTION}|(?im:{CREDENTIAL_NAME}\s*[=:]\s*['\"]?\S+)")
+CREDENTIAL_ASSIGNMENT = re.compile(CREDENTIAL_NAME + r"\s*([=:])\s*(?=\S)", re.I)
 SENSITIVE_XML = re.compile(r"PASS(WOR)?D|PASSWD|SECRET|TOKEN|CREDENTIAL|JDBC|DBURL|USERNAME|USER_NAME", re.I)
 EXCLUDED_DIRS = {
     ".git", "node_modules", "build", "dist", "target", "_next", ".next", "__pycache__",
@@ -124,7 +125,7 @@ def inspect(path, data, limits, *, kind=None):
     suffix = Path(path).suffix.casefold()
     if kind == "odi_export" and suffix == ".xml":
         from packages.compiler.odi import sanitize_odi
-        text = sanitize_odi(data)
+        text = sanitize_odi(data, only_11g=True)
     elif suffix == ".docx":
         text = _docx_text(data, limits)
         if text is None:
@@ -141,7 +142,11 @@ def inspect(path, data, limits, *, kind=None):
         except UnicodeDecodeError:
             return SourceFile(path, original_digest, None, "ENCODING_UNSUPPORTED")
     if SIGNATURE.search(text):
-        return SourceFile(path, original_digest, None, "SECRET_EXCLUDED")
+        if suffix not in {".java", ".ts", ".tsx", ".js", ".jsx"} or re.search(KEY_OR_CONNECTION, text):
+            return SourceFile(path, original_digest, None, "SECRET_EXCLUDED")
+        from packages.compiler.credential_references import runtime_references_only
+        if not runtime_references_only(text, suffix[1:], CREDENTIAL_ASSIGNMENT):
+            return SourceFile(path, original_digest, None, "SECRET_EXCLUDED")
     if "\x00" in text:
         return SourceFile(path, original_digest, None, "ENCODING_UNSUPPORTED")
     return SourceFile(path, original_digest, text, "ACCEPTED")

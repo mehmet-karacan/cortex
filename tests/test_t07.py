@@ -17,6 +17,84 @@ from packages.knowledge.catalog import Catalog
 
 
 class CodeTests(unittest.TestCase):
+    def test_web_query_builder_uses_its_immutable_current_file_path(self):
+        body = """export const base = '/api/history';
+function makeQuery(query) { return `${base}?${query}`; }
+fetch(makeQuery(criteria));"""
+        result = analyze_source(body, "History.ts")
+        self.assertFalse(result.gaps)
+        self.assertEqual(result.relations[0].target, ("http_endpoint", "GET /api/history"))
+        self.assertEqual([p.locator["line_start"] for p in result.entities[0].context_proofs], [1, 2])
+        for changed in (
+            body.replace("const base", "let base"),
+            body.replace("function makeQuery", "async function makeQuery"),
+            body.replace("return ", "if (query) return someOtherPath(); return "),
+            body.replace("fetch(makeQuery(criteria));", "function read(base) { fetch(makeQuery(criteria)); }"),
+            body.replace("}?${query}", "}/${query}"),
+        ):
+            with self.subTest(changed=changed):
+                result = analyze_source(changed, "History.ts")
+                self.assertEqual(result.gaps, ["WEB_DYNAMIC_HTTP_UNRESOLVED"])
+                self.assertFalse(result.relations)
+
+    def test_jsx_text_ampersand_preserves_component_and_rejects_other_syntax_errors(self):
+        valid = "export function Login() { return <p>Sign in & help</p>; }"
+        accepted = analyze_source(valid, "Login.tsx")
+        self.assertEqual(accepted.gaps, [])
+        self.assertEqual([entity.display for entity in accepted.entities], ["Login"])
+        rejected = analyze_source(valid.replace("return", "const invalid = ; return"), "Login.tsx")
+        self.assertEqual(rejected.gaps, ["CODE_SYNTAX_UNRESOLVED"])
+        self.assertFalse(rejected.entities)
+
+    def test_next_app_route_links_to_its_own_source(self):
+        def source(key, paths):
+            files = tuple(inspect(path, body.encode(), Limits(), kind="git") for path, body in paths.items())
+            return Source(key, "git", key, "ref", files, ("catalog:read",))
+
+        route = "src/app/api/report/route.ts"
+        handler = "export async function GET() { return Response.json({}); }"
+        call = "fetch('/api/report'); fetch('/api/hidden');"
+        hidden = "async function GET() { return Response.json({}); }"
+        frontend = source("frontend", {"home.tsx": call, route: handler, "src/app/api/hidden/route.ts": hidden})
+        partner = source("partner-ui", {route: handler})
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "package"
+            build_package(path, "gpu", "routes", (frontend, partner))
+            _, db = open_package(path, "gpu")
+            with closing(db):
+                rows = db.execute("""SELECT s.source_key,r.verification_status FROM relation r
+                    JOIN entity e ON e.id=r.to_entity_id JOIN source_file f ON f.id=e.source_file_id
+                    JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id
+                    WHERE r.kind='consumes_api'""").fetchall()
+                self.assertEqual(rows, [("frontend", "CANDIDATE")])
+
+    def test_next_app_matches_one_encoded_segment_by_method_and_source(self):
+        route = "src/app/api/report/[id]/route.ts"
+        handler = "export async function GET() { return Response.json({}); }"
+        bodies = {
+            route: handler,
+            "ok.ts": "fetch(`/api/report/${encodeURIComponent(job.id)}`);",
+            "wrong-method.ts": "fetch(`/api/report/${encodeURIComponent(id)}`, {method: 'POST'});",
+            "shadowed.ts": "function encodeURIComponent(id) {return id;} fetch(`/api/report/${encodeURIComponent(id)}`);",
+            "literal.ts": "fetch('/api/report/{segment}');",
+        }
+        files = tuple(inspect(path, body.encode(), Limits(), kind="git") for path, body in bodies.items())
+        other = inspect("other.ts", bodies["ok.ts"].encode(), Limits(), kind="git")
+        with TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+            manifest = build_package(package, "gpu", "paths", (
+                Source("frontend", "git", "frontend", "ref", files, ("catalog:read",)),
+                Source("partner-ui", "git", "partner-ui", "ref", (other,), ("catalog:read",)),
+            ))
+            _, db = open_package(package, "gpu")
+            with closing(db):
+                rows = db.execute("""SELECT fa.relative_path,fb.relative_path,r.verification_status FROM relation r
+                    JOIN entity a ON a.id=r.from_entity_id JOIN source_file fa ON fa.id=a.source_file_id
+                    JOIN entity b ON b.id=r.to_entity_id JOIN source_file fb ON fb.id=b.source_file_id
+                    WHERE r.kind='consumes_api'""").fetchall()
+                self.assertEqual(rows, [("ok.ts", route, "CANDIDATE")])
+            self.assertEqual(manifest["coverage"]["unresolved_count"], 4)
+
     def test_java_numeric_branch_proofs_keep_safe_operand_and_outcome(self):
         body = """package demo;
 class Rule {
@@ -230,6 +308,20 @@ class Demo {
         self.assertEqual(endpoint.properties, {"http_method": "GET", "route": "/api/items"})
         self.assertIn("items(int)", endpoint.name)
         self.assertEqual([link.kind for link in result.relations].count("routes_to"), 1)
+
+    def test_web_template_keeps_static_path_when_only_query_is_dynamic(self):
+        code = "axios.get(`/report/download?key=${reportId}&format=${format}`);"
+        result = analyze_source(code, "src/report.ts")
+        self.assertEqual(result.gaps, [])
+        self.assertEqual([e.target for e in result.relations], [("http_endpoint", "GET /report/download")])
+        self.assertEqual(result.entities[0].state, "CANDIDATE")
+        for code in ("fetch(`/report/${reportId}?download=1`);",
+                     "fetch(`//example.invalid/report?id=${reportId}`);",
+                     "fetch(`/report#anchor?key=${reportId}`);"):
+            with self.subTest(code=code):
+                result = analyze_source(code, "src/report.ts")
+                self.assertEqual(result.gaps, ["WEB_DYNAMIC_HTTP_UNRESOLVED"])
+                self.assertFalse(result.relations)
 
     def test_web_cross_route_remains_candidate_and_dynamic_unresolved(self):
         output = analyze_source(

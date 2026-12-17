@@ -3,7 +3,7 @@ import stat
 import unittest
 import zipfile
 
-from packages.compiler.ingest import Limits, import_archive, import_file, inventory_hash
+from packages.compiler.ingest import Limits, import_archive, import_file, inspect, inventory_hash
 
 
 def pack(*members):
@@ -49,3 +49,59 @@ class IngestionTests(unittest.TestCase):
         self.assertNotIn("omit", files[2].text)
         self.assertIn("keep", files[2].text)
         self.assertEqual(inventory_hash(files), inventory_hash(reversed(files)))
+
+    def test_runtime_credential_references_preserve_source_text(self):
+        examples = (
+            ("Login.java", "class Login { String password; void set(String password) { this.password = password; } }"),
+            ("Login.java", "class Login { void run(String input) { Encoder encoder = new Encoder(); "
+                           "String password = encoder.encode(input); } }"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;"),
+            ("login.ts", "// çeviri\nconst password = process.env.LOGIN_PASSWORD;"),
+            ("login.ts", "function update(state: State, event: Event) { state.token = event.payload; }"),
+            ("login.tsx", "import { useSelector } from 'app';\n"
+                          "const token = useSelector((state: State) => state.auth.value);"),
+            ("login.ts", "import { getToken as read } from 'next-auth/jwt'; "
+                         "async function load(req: Request) { const token = await read({req}); }"),
+            ("login.ts", "import { getCsrfToken } from 'next-auth/react'; "
+                         "async function load() { const token = await getCsrfToken(); }"),
+            ("login.ts", "export function view(token: string | undefined) { return {token: token}; }"),
+            ("Login.java", "import jakarta.servlet.http.HttpServletRequest; class Login { void load(HttpServletRequest r) { "
+                           "String token = r.getHeader(Headers.AUTH); if (token == null) return; } }"),
+        )
+        for name, source in examples:
+            with self.subTest(name=name, source=source):
+                result = inspect(name, source.encode(), Limits(), kind="git")
+                self.assertEqual((result.status, result.text), ("ACCEPTED", source))
+
+    def test_runtime_reference_does_not_admit_credential_values(self):
+        examples = (
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const token='synthetic-value';"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const apiKey=123456;"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const token\u00a0=\u00a0'synthetic-value';"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const token=`synthetic-value`;"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const connection='jdbc:oracle:mock';"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const url='https://user:sample@example.test';"),
+            ("login.ts", "const password=process.env.LOGIN_PASSWORD;const key='-----BEGIN PRIVATE KEY-----';"),
+            ("login.ts", "const alias='synthetic-value';const token=alias;"),
+            ("login.ts", "const process={env:{LOGIN_PASSWORD:'synthetic-value'}};const password=process.env.LOGIN_PASSWORD;"),
+            ("login.ts", "process.env.LOGIN_PASSWORD='synthetic-value';const password=process.env.LOGIN_PASSWORD;"),
+            ("login.ts", "function read(input={payload:'synthetic-value'}) { const token=input.payload; }"),
+            ("login.ts", "function read(){return {payload:'synthetic-value'}} const token=read().payload;"),
+            ("login.ts", "import { getToken } from 'next-auth/jwt'; async function read(req: Request) { "
+                         "const token = await getToken({req, secret:'synthetic-value'}); }"),
+            ("login.ts", "function getToken() { return 'synthetic-value'; } const token = getToken();"),
+            ("login.ts", "import { getCsrfToken } from 'next-auth/react'; "
+                         "function read(getCsrfToken = () => 'synthetic-value') { const token = getCsrfToken(); }"),
+            ("login.ts", "interface Login { token: 'synthetic-value'; }"),
+            ("login.ts", "const token=process.env.TOKEN; const invalid = ;"),
+            ("login.tsx", "function Login() { const token = 'synthetic-value'; return <p>A & test</p>; }"),
+            ("login.ts", "// password=synthetic-value\nconst password = process.env.LOGIN_PASSWORD;"),
+            ("Login.java", 'class Login { void run(String input) { input = "synthetic-value"; '
+                           'Encoder encoder = new Encoder(); String password = encoder.encode(input); } }'),
+            ("app.txt", "const token=process.env.TOKEN;"),
+            (".env", "const token=process.env.TOKEN;"),
+        )
+        for name, source in examples:
+            with self.subTest(name=name, source=source):
+                result = inspect(name, source.encode(), Limits(), kind="git")
+                self.assertEqual((result.status, result.text), ("SECRET_EXCLUDED", None))

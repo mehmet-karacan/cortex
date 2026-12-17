@@ -4,7 +4,7 @@
 
 **TLCSKY-11585 · 17.12.2026 · AÇIK**
 
-Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler kendi kaynak, paket ve uygulama sürümleriyle aşağıda korunur. İlk teslim için GPU Git, GPU DEV karma ve SKY Git ayrı kapsamlar olarak ele alındı. GPU ODI 11g ve 12c zorunlu kaldı. SKY ODI `OUT_OF_SCOPE` olarak kaydedildi. 02C açık uçlu kalibrasyonu `PAUSED_BY_USER` kaldı.
+Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler kendi kaynak, paket ve uygulama sürümleriyle aşağıda korunur. İlk teslim için GPU Git, GPU DEV karma ve SKY Git ayrı kapsamlar olarak ele alındı. Güncel GPU ODI kapsamında yalnız 11g zorunlu. ODI 12c kapsam dışı. Önceki 12c koşumları tarihsel kanıttır. SKY ODI `OUT_OF_SCOPE` olarak kaydedildi. 02C açık uçlu kalibrasyonu `PAUSED_BY_USER` kaldı.
 
 | Kapı | Sonuç | Kanıt ve açık koşul |
 |---|---|---|
@@ -18,7 +18,7 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 
 - **F01** · Karantinadaki GPU, Partner ve SKY dosyalarının sabit revizyona bağlı temiz karşılıkları veya dosya düzeyinde onaylı dışlama kayıtları.
 - **F01** · GPU Git, GPU DEV ve SKY Git için çözülemeyen DB nesnesi, kolon, dinamik SQL, paket gövdesi ve çapraz şema bağlarının kaynak sürümüne bağlı dayanağı.
-- **F01** · GPU ODI 11g’deki 35 ve 12c’deki sekiz açık referansı kapsayan, sabit revizyonlarla eşleşen tamamlayıcı Smart Export kanıtı.
+- **F01** · GPU ODI 11g’deki 35 açık referansı kapsayan, sabit revizyonlarla eşleşen tamamlayıcı Smart Export kanıtı.
 - **F01** · Açık GPU, Partner ve SKY frontend yollarını sabit uygulama revizyonlarının gerçek proxy ve servis hedeflerine bağlayan sürümlü eşleme.
 - **F02** · Üç geniş adayda tam uzman, sentez ve bağımsız incelemenin kaynak ve aday özetleriyle bağlı koşum kanıtı.
 - **F02** · GPU ODI odak koşumunda yalnız tanımı görülen değişkenin kullanım noktasını veya hedef bağını gösteren aynı revizyona ait kaynak kanıtı.
@@ -900,3 +900,49 @@ Geniş tablolar, dinamik formlar ve canlı tarama/model durumları daha kapsaml�
 - Normal Yönetim API → worker → model → aday paket koşumunda sentetik bir DDL girdisiyle gerçek LiteLLM geçidinde beş çağrı tamamlandı. DeepSeek ve Qwen uzman, sentez ve bağımsız doğrulama, Embedding-IT vektör işleri yaptı. Sağlayıcı 1.480 girdi ve 1.325 çıktı tokenı bildirdi. Tanımlı fiyatla hesaplanan toplam 0,003766855 USD. Ayrı bir Edge koşumu aynı akışta beş çağrıyı, token grafiğini ve aday paketten Bilgi Keşfine geçişi doğruladı. 62 vektör ve 17 çağrılık daha büyük kontrol mock geçitte geçti. Bu koşumlar gerçek GPU/SKY embedding ölçeğini temsil etmiyor.
 - Yerel GPU 11g ve 12c export’ları ayrı aday paketler üretti. 11g’de 153 mapping, 352 procedure ve 69 ifade kaydı çıktı. 12c’de 26 mapping, 45 connector, 109 procedure ve 579 ifade kaydı çıktı. Seçilen ifadelerin sabit değerleri maskelendi. Kapsam açıkları pakette tutuldu. [A01–A12 sonuçları](18_ISLETIM_VE_KABUL.md#bütünleşik-revizyon--12122026)
 - Tam GPU ve SKY model koşumları ayrı sırasıyla 52.362 ve 45.520 vektör oluşturdu. Bağımsız Query profili otomatik etiketli hibrit aramada 24/24 ve 23/24 ilk 10 eşleşmesi verdi. İzole Yönetim 66, runtime 12 ve Edge 7 test geçti. İlk ODI ayrıştırıcı denemesinde kütüphane uyarıları yapısal SQL parçalarını çıktı olarak yazdı. Uyarılar kaynak ayrıştırıcısında kapatıldı ve gerçek export kontrolleri yalnız toplu çıktıyla tekrarlandı. [Tam koşum kanıtı](../dogrulama/urun/revizyon-model-2026-12-12.json)
+
+## 17 Aralık · GPU master karantina ve ODI 11g pilotu
+
+Cortex v19 kaynak alımında Java ve JavaScript/TypeScript atamalarını sözdizimi ağacıyla denetler. Yalnız doğrulanabilen çalışma zamanı referansları kabul edildi. Sentetik sabit parola, token, API anahtarı, dolaylı sabit değer, özel anahtar, JDBC ve kimlik bilgili URL örnekleri karantinada kaldı. Eksik sözdizimi ve gizli dosya adları da reddedildi.
+
+Yerel takip edilen `origin/master` revizyonları `gpu-fusion 5aafc0f7` ve `gpu-db eb4397fc` baştan tarandı. Önceki adayla Git dosya hash'leri eşleşti. Dokuz dosya yeniden kabul edildi. Backend'de dört dosyadan 133 katalog varlığı üretildi. Frontend'de üç, Partner UI'da iki dosya ayrıştırıldı ve bu beş dosya bağımsız katalog varlığı üretmedi. Karantinada backend 31, frontend 16 ve Partner UI 20 olmak üzere 67 dosya kaldı. Uzak `master` güncelliği kimlik doğrulaması sağlanamadığı için doğrulanamadı.
+
+GPU adayı `8f364a92-f17b-47c4-8fab-8b8e5ca9010f` için manifest ve SQLite/FTS kontrolleri geçti. ODI 11g içeriği hash ile önceki adayla eşleşti. Paketin tek ODI ayrıştırıcısı `odi-11g-v4` olarak doğrulandı. ODI 12c yükleme, derleme ve yayın kapısında reddedildi. Yerel MCP, karantinadan çıkan backend dosyası, DB ve 11g mapping için kaynak kanıtı döndürdü. SKY yetkisi HTTP 403 aldı. Yönetim paketinde 235 test geçti ve 10 test atlandı. Ayrı runtime ortamında 17 test geçti.
+
+Beş zorunlu kaynak kısmi ve 13.883 açık kayıt var. Yayın denetimi `PACKAGE_COVERAGE_BLOCKED` döndürdü. Adayda vektör indeksi kapalı, model çağrısı sıfır ve Kovan etkinleştirmesi `NOT_RUN`. Dosya ve kontrol sonuçları adayın yanındaki `master-karantina-sonucu.json` içinde.
+
+## 17 Aralık · GPU master beş yayın engeli
+
+Cortex v20, master'da yedi Java ve TypeScript dosyasını çalışma zamanı referansı olarak doğruladı. Karantinada 60 dosya kaldı. Frontend ve Partner UI'da aynı kaynak içindeki Next.js çağrıları rota bildirimiyle aday ilişki olarak kaydedildi. Geçerli JSX metnindeki ayrıştırıcı hatası ve Oracle export'undaki aynı tipin mevcut niteliğini değiştiren bildirim giderildi.
+
+GPU adayı `8fcfb741-457e-4ba8-ad45-5c5e096260c8` için manifest, SQLite/FTS ve yerel MCP kontrolleri geçti. Sabit ODI 11g export'u kullanıldı. Açık kayıt 13.883’ten 13.867’ye düştü. Backend 29, frontend 22, Partner UI 19, DB 13.793 ve ODI 11g 4 açık paket nedeni ile kısmi kaldı. Normal yayın denetimi `PACKAGE_COVERAGE_BLOCKED` sonucunu verdi. Uzak master güncelliği doğrulanamadı.
+
+Yönetimde 238 test geçti, 10 test atlandı. Ayrı runtime ortamında 17 test geçti. GPU-Kovan-Yayin-Kapsami.md dosyası kaynak bazlı sonuç, karar ve kanıt gereksinimlerini listeler.
+
+## 17 Aralık · GPU tam yayın kararı ve ek kaynak kontrolü
+
+Tam yayın için altı kaynak zorunlu kaldı. Güncel master ve onaylı DEV snapshot envanterinde aynı tür ve tam ada sahip 3.908 Oracle nesne kimliği bulundu. DEV verisi ayrı ortam kanıtı olarak kullanıldı. Üç tarihsel ODI 11g anlık görüntüsü aynı ham export'a dayanıyor. Yeniden ayrıştırma, güncel 11g adayındaki eksik referansları tamamlamadı.
+
+Cortex v21, frontend çağrısındaki kodlanmış tek yol parametresini aynı kaynak ve HTTP yöntemiyle eşleşen Next.js rota bildirimiyle aday ilişkiye bağladı. GPU adayı 8544270c-56d6-4bcb-96af-568fe4ff8673 içindeki dinamik frontend açığı bir azaldı. Paket 13.866 açık kayıt ve beş zorunlu kapsam engeli taşıyor. Uzak master erişimi doğrulanamadı. Yayın kapısı PACKAGE_COVERAGE_BLOCKED.
+
+## 17 Aralık · GPU tam yayın kaynak teslimi
+
+Cortex v22, test otomasyonu geçmiş sorgusunun değişmez yerel yolunu ve aynı dosyadaki sorgu oluşturucuyu kaynak kanıtıyla ayrıştırdı. Çağrı aynı bileşendeki GET rota bildirimiyle aday ilişki olarak bağlandı. GPU adayı e2640a33-43f4-47af-8987-3b332606363f için 13.865 açık kayıt ve beş zorunlu yayın engeli kaldı. Yalnız ODI 11g girdisi kullanıldı. Paket ve yerel MCP doğrulaması geçti. Yönetimde 240 test geçti, 10 test atlandı ve ayrı runtime ortamında 17 test geçti.
+
+Kaynak teslim listesi Oracle DDL, ODI 11g Smart Export, etkili GPU/Partner yönlendirme kuralları, karantinadaki kaynak revizyonları ve gerçek dağıtım kaydını tanımlar. Yerel kanıt eklerinde 1.934 DB kimlik ve ilişki ucu, 35 ODI 11g join başvurusu ve 60 karantinadaki master dosyası listelendi. Kovan yayın kapısı kapalı kaldı. Uzak master güncelliği doğrulanamadı.
+
+Son kullanıcı kararıyla teslim listesi uygulama kodu, Oracle DDL ve mevcut ODI 11g XML ile sınırlandı. YAML ve dağıtım ağ yapılandırması bilgi paketi kaynağı kapsamından çıkarıldı. Adayın altı kaynak girdisi bu kararla eşleşiyor.
+
+## 17 Aralık · GPU Oracle ve ODI 11g yeniden doğrulama
+
+Cortex v23, Oracle export içindeki isimsiz anahtar kısıtlarının durumunu aynı kısıt türü ve sıralı kolonlarla eşleştirdi. İşaretli sayısal indeks parametreleri ve NVL/COALESCE ifadelerindeki açık kolon bağları işlendi. Oracle kısıt durumunda 100 → 21, kısıt konumunda 15 → 8 ve indeks ifadesinde 40 → 2 ölçüldü. Ayrıştırılabilen yeni kanıtlarda 30 ilave eksik hedef referansı kayda girdi. DB açık kayıt toplamı 13.793 → 13.699 oldu.
+
+Sabit ODI 11g XML'deki açık ifade sayısı 227 → 225 oldu. COUNT(*) satır sayımı olarak ayrıştırıldı ve kolon ilişkisi üretilmedi. Hedefi eksik 35 referans, 12 fiziksel eşleme ve 13 dosya kaynağı alt kaydı açık kaldı.
+
+GPU adayı 8d98eb8a-b410-43ab-b57b-8eadf07a76b3, aynı altı kaynak girdisiyle 13.771 açık kayıt taşıyor. Paket ve yerel MCP doğrulaması geçti. Yayın kapısı PACKAGE_COVERAGE_BLOCKED sonucunu verdi ve beş zorunlu kaynak kısmi kaldı. Yönetimde 243 test geçti, 10 test atlandı. Ayrı runtime ortamında 17 test geçti. Uzak master güncelliği doğrulanamadı.
+
+## 17 Aralık · 30 Oracle indeks referansının master karşılaştırması
+
+Önceki derlemeyle fark karşılaştırmasında 30 yeni açık indeks referansı belirlendi. Hedeflerin tamamı aynı master revizyonundaki 24 bölümlemeli tablo DDL'inde tam şema, tablo ve kolon adıyla bulundu. Cortex v24, tanınan fiziksel eklerden ayrılan tablo tanımını mevcut yapısal ayrıştırıcıyla yeniden işler. DDL kaynak konumu korunur ve fiziksel düzen açığı ayrıca kaydedilir. Çözülen indeks başvuruları katalogda aday ilişki durumundadır.
+
+GPU adayı 7e8bb4b7-617e-4c7d-9cff-ab616622665e aynı altı girdiyi ve aynı ODI 11g Smart Export'u kullanır. Oracle'da açık referans sayısı 10.801'den 4.557'ye, toplam açık kayıt sayısı 13.771'den 7.514'e düştü. Fiziksel bölümleme ayrıntıları için 36 kaynak açığı kaydedildi. Beş zorunlu kaynak kısmi kaldı ve Kovan yayın denetimi PACKAGE_COVERAGE_BLOCKED sonucunu verdi. Uzak master güncelliği doğrulanamadı. İndeks ve hedef kolon satırları adayın yanındaki oracle-30-referans.csv dosyasında listelenir.

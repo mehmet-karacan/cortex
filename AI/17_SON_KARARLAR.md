@@ -44,8 +44,18 @@ Yeni Cortex alanları merkezi haritaya eklenir, ortak anlam yeniden tanımlanmaz
 
 Tüm uygulanabilir yerel işleri tamamla, engelli dış koşulu ilgili testle sınırla. Gerçek model/Bitbucket/PROD testleri koşulmadan PASS yazma. Doğrulama betikleri ürün kodu değildir. Önceki PoC ile yeni ürün testleri ayrıdır.
 
-ODI kabul örneği GPU 11g export'udur. GPU ve SKY aynı ODI kaynak, kapsam ve kanıt standardını kullanır. SKY export'u daha fazla proje bilgisi içerebilir. GPU örneğiyle ODI kabulü ilerler. SKY'ya özgü içerik doğrulaması için SKY export'u gerekir. Kullanıcı, sonraki kapsam çalışmalarından önce gerçek GPU akışını ve embedding'in hangi aşamada devreye girdiğini ekranda görmek istedi.
+Cortex ODI ürün ve yayın kapsamı yalnız 11g. ODI 12c kapsam dışı. GPU ODI kabul girdisi 11g Smart Export dosyasıdır. GPU ve SKY aynı ODI kaynak, kapsam ve kanıt standardını kullanır. SKY export'u daha fazla proje bilgisi içerebilir. GPU örneğiyle ODI kabulü ilerler. SKY'ya özgü içerik doğrulaması için SKY export'u gerekir. Kullanıcı, sonraki kapsam çalışmalarından önce gerçek GPU akışını ve embedding'in hangi aşamada devreye girdiğini ekranda görmek istedi.
 
 Kullanıcı tarama başlatıldığı anda derleme adımlarını aynı ekrandan izlemek istiyor. Yönetim kayıtlarında şimdilik tablo görünümü kullanılır. Model Kullanımı, seçili işin kaydedilmiş model denemelerini ve boş kaydın nedenini gösterir.
 
 Proje seçimi yalnız üst çubukta yapılır. Kaynaklar ve derleme işleri seçili projeye bağlıdır. Kaynak eklerken kullanıcı türü ve dosyayı veya Bitbucket bağlantısı ile depoyu seçer. Cortex kaynak anahtarını ve bileşeni oluşturur. Kayıtlar dosya ve depo adlarıyla gösterilir.
+
+## Git Kaynak Dalları
+
+Cortex kaynak derlemelerinde referans dal depo bazında master’dır. GPU backend, frontend, Partner ve DB kaynakları ilgili depolardan alınır. Ayrı dosya girdisi olarak ODI 11g Smart Export XML içerik özetiyle sabitlenir. Derleme ve karantina karşılaştırmaları, doğrulanmış origin/master commit’ine sabitlenir. Uzak erişim yoksa yerel origin/master kaydı, tazeliği doğrulanmamış yerel kanıt olarak kullanılır. Karantinada kalan dosyanın master karşılığı aynı güvenlik filtresinden geçer. Master’da bulunmayan dosya, temizlenmiş dosya olarak sayılmaz. Uygulamanın etkin sürümüyle eşleşen yayın makbuzu ayrıca doğrulanır.
+
+## GPU Kovan Tam Yayın Kapsamı
+
+Kullanıcı tam yayın kapsamıyla ilerlemeyi seçti. Backend, frontend, Partner backend, Partner UI, DB ve ODI 11g zorunludur. Git DDL için master referansı ve DEV metadata için ayrı ortam kanıtı geçerlidir. Yayıma hazır olma durumu zorunlu kaynak kapsamı, karantina, dağıtım ve yayın doğrulamasından gelen sonuçlara dayanır.
+
+GPU bilgi paketi için kullanıcı mevcut uygulama kodunun, Oracle DDL girdisinin ve ODI 11g Smart Export'unun kullanılmasını istedi. Kaynaklar gpu-fusion master, gpu-db master ve sabitlenen 11g XML'dir. YAML, proxy ve ingress yapılandırmaları kaynak kapsamı dışındadır. Önceki teslim listesi ek dosya talebi olarak kullanılmaz. Koddan çözülemeyen bağlar kapsam bulgusu olarak kaydedilir.

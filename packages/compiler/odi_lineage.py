@@ -151,7 +151,13 @@ def _columns(expression):
         return None
     try:
         tree = parse_expression(expression)
-        if tree is None or any(isinstance(node, (exp.Query, exp.DML, exp.DDL, exp.Star, exp.Dot)) for node in tree.walk()):
+        if tree is None or any(
+            isinstance(node, (exp.Query, exp.DML, exp.DDL, exp.Dot))
+            or isinstance(node, exp.Star) and (
+                not isinstance(node.parent, exp.Count) or node.parent.this is not node or any(node.args.values())
+            )
+            for node in tree.walk()
+        ):
             return None
         parts = []
         for column in tree.find_all(exp.Column):

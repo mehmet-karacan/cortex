@@ -127,7 +127,7 @@ def _safe_expression(text):
         return None
 
 
-def _collect(source):
+def _collect(source, *, only_11g=False):
     rows, duplicate, stack = {}, set(), []
     count = 0
     profile, specs = "11g", SPECS
@@ -140,7 +140,7 @@ def _collect(source):
                 raise ValueError("ODI_RESOURCE_LIMIT")
             if node.tag == "Admin" and len(stack) == 1:
                 declared, cfg = _profile(node)
-                if rows and declared != profile:
+                if (only_11g and declared != "11g") or (rows and declared != profile):
                     raise UnsupportedOdiVersion()
                 profile, specs = declared, cfg
             stack.append(node)
@@ -149,6 +149,8 @@ def _collect(source):
         if node.tag != "Object":
             continue
         kind = node.get("class", "").rsplit(".", 1)[-1]
+        if only_11g and kind in SPECS_12 and kind not in SPECS:
+            raise UnsupportedOdiVersion()
         if profile == "12c" and kind in LEGACY_ONLY:
             raise UnsupportedOdiVersion()
         if kind in specs:
@@ -193,12 +195,14 @@ def _collect(source):
     return profile, rows, len(duplicate)
 
 
-def analyze_stream(source):
+def analyze_stream(source, *, only_11g=False):
     result = Analysis("odi-11g-v1")
     counters = Counter()
     try:
-        profile, records, duplicates = _collect(source)
+        profile, records, duplicates = _collect(source, only_11g=only_11g)
     except UnsupportedOdiVersion as exc:
+        if only_11g:
+            raise
         result.gaps.append(str(exc))
         return result, counters
     except (ElementTree.ParseError, DefusedXmlException, LookupError, ValueError):
@@ -324,14 +328,14 @@ def analyze_stream(source):
     return result, counters
 
 
-def analyze_odi(text):
-    return analyze_stream(io.BytesIO(text.encode()))[0]
+def analyze_odi(text, *, only_11g=False):
+    return analyze_stream(io.BytesIO(text.encode()), only_11g=only_11g)[0]
 
 
-def sanitize_odi(data):
+def sanitize_odi(data, *, only_11g=False):
     """Ham export'tan yalnız kayıtlı yapısal alanları saklar."""
     try:
-        profile, rows, duplicates = _collect(io.BytesIO(data))
+        profile, rows, duplicates = _collect(io.BytesIO(data), only_11g=only_11g)
         if not rows or duplicates:
             raise ValueError
     except UnsupportedOdiVersion:

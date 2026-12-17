@@ -22,7 +22,7 @@ from packages.knowledge import file_digest
 from packages.knowledge.vectors import CONTEXT_PREPROCESSING
 
 
-COMPILER = "cortex-structural-v16"
+COMPILER = "cortex-structural-v24"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -86,7 +86,7 @@ def analyze(file, kind, *, java_condition_evidence=True, java_import_evidence=Tr
     if filename in {"openapi.json", "swagger.json"}:
         return adapters.openapi(file.text)
     if suffix == ".xml" and kind == "odi_export":
-        return odi.analyze_odi(file.text)
+        return odi.analyze_odi(file.text, only_11g=True)
     return Analysis("none", gaps=["ADAPTER_UNAVAILABLE"])
 
 
@@ -219,7 +219,9 @@ def _compile_source(database, project, source, analyze_file, cache):
             if record.kind == "endpoint" and result.parser != "openapi-json-v1":
                 verb, route = (record.properties.get(key) for key in ("http_method", "route"))
                 if verb and route:
-                    index[("http_endpoint", f"{verb} {route}")].append(record_id)
+                    scope_key = "local_http_endpoint" if record.properties.get("route_origin") == "next_app" else "http_endpoint"
+                    pattern = record.properties.get("route_match", route) if scope_key == "local_http_endpoint" else route
+                    index[(scope_key, f"{verb} {pattern}")].append(record_id)
             database.execute(
                 "INSERT INTO entity VALUES (?,?,?,?,?,?,?,?,?)",
                 (record_id, file_id, scope, record.kind, record.name, record.name, record.display,
@@ -303,7 +305,11 @@ def _resolve_source(database, analysis, symbols, endpoints, java_classes):
                 # Third-party types and duplicate in-project declarations do not establish a project edge.
                 continue
         elif link.kind == "consumes_api":
-            targets = endpoints.get(link.target, ())
+            local = analysis.entities.get(("local_http_endpoint", link.target[1]), ())
+            if local or link.target[1].endswith(source_code.ENCODED_SEGMENT):
+                targets = [(record, source) for record in local]
+            else:
+                targets = endpoints.get(link.target, ())
         elif oracle_reference and source.namespace:
             targets = symbols.get((source.namespace, link.target), ())
             if link.origin[0] == "oracle_column":
@@ -458,7 +464,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v16",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v24",
                        "prompt_version": enrichment.get("prompt_version", "none"),
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": vectors or {"enabled": False, "provider": None, "model_id": None, "model_revision": None,

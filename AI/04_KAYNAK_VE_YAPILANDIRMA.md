@@ -47,7 +47,7 @@ Ortak `gpu-ai-skills`, `gpu-ai-db-change-analyzer`, `gpu-ai-unit-test-engineerin
 
 Yerel incelemedeki arşiv adları, hash'leri ve adlarından gelen doğrulanmamış commit ipuçları `dogrulama/girdi-kimlikleri.json` içindedir. Bunlar güncel uzaktaki branch HEAD'i veya gerçekten PROD'a çıkan commit olarak doğrulanmış değildir. `14_KAYNAK_INCELEMESI.md` ve `dogrulama/kaynak_envanteri.json` içindeki toplu içerik hash'leri ise incelenen açılmış kopyayı tanımlar.
 
-Bir repo birden çok component içeriyorsa yönetimde repo+alt dizin başına source_key açılır. Örneğin GPU fusion'ın backend/UI ve Partner backend/UI girdileri aynı commit'e sabitlenebilir. Git checkout cache'i repo+commit ile ortak kullanılır; aynı kaynak dosya iki kez indekslenmez. Bu ayırım Partner'i yeni proje yapmaz.
+Bir repo birden çok component içeriyorsa yönetimde repo+alt dizin başına source_key açılır. Örneğin GPU fusion'ın backend/UI ve Partner backend/UI girdileri aynı commit'e sabitlenebilir. Git checkout cache'i repo+commit ile ortak kullanılır; aynı kaynak dosya iki kez indekslenmez. Bu ayırım Partner'i yeni proje yapmaz. Başlangıç revizyonu [Git kaynak dalı kararına](17_SON_KARARLAR.md#git-kaynak-dalları) göre sabitlenir.
 
 ## Repo Konumunu Bulma
 

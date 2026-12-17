@@ -14,7 +14,8 @@ from packages.compiler.model import Analysis, Entity, Proof, Reference, identity
 from packages.contracts import parse_json
 
 
-KINDS = {"TABLE": "table", "VIEW": "view", "SEQUENCE": "sequence", "INDEX": "index", "SYNONYM": "synonym"}
+KINDS = {"TABLE": "table", "VIEW": "view", "SEQUENCE": "sequence", "INDEX": "index",
+         "SYNONYM": "synonym", "TYPE": "oracle_type"}
 PLSQL_EXPORT_KINDS = {"PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER"}
 STATIC_SQL = (exp.Select, exp.Union, exp.Insert, exp.Update, exp.Delete, exp.Merge)
 SAFE_IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_$#]*")
@@ -1233,6 +1234,145 @@ def definition_excerpt(lines, proof):
     return Proof({"line_start": start, "line_end": start + excerpt.count("\n"), "ddl_excerpt": True}, excerpt) if excerpt else None
 
 
+_CREATE_TYPE = re.compile(r"(?is)\A\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?TYPE\b")
+_CREATE_INDEX = re.compile(r"(?is)\A\s*CREATE\s+(?:(?:UNIQUE|BITMAP)\s+)?INDEX\b")
+_INDEX_FUNCTION_ARITY = {
+    "UPPER": (1,), "LOWER": (1,), "TRIM": (1,), "SUBSTR": (2, 3), "TRUNC": (1, 2),
+    "TO_CHAR": (1, 2, 3), "TO_NUMBER": (1, 2, 3), "TO_DATE": (1, 2, 3),
+}
+_INDEX_FALLBACK_ARITY = {"NVL": (2,), "COALESCE": range(2, 9)}
+
+
+def _comma_groups(tokens):
+    groups, first, depth = [], 0, 0
+    for position, token in enumerate(tokens):
+        if token.token_type == TokenType.COMMA and depth == 0:
+            groups.append(tokens[first:position])
+            first = position + 1
+        depth += int(token.token_type == TokenType.L_PAREN) - int(token.token_type == TokenType.R_PAREN)
+    groups.append(tokens[first:])
+    return groups
+
+
+def _type_datatype(tokens, start):
+    name, end = _native_name(tokens, start)
+    if not name or end - start not in {1, 3}:
+        return False
+    if end == len(tokens):
+        return True
+    if _parenthesized_end(tokens, end) != len(tokens):
+        return False
+    precision = tokens[end + 1:-1]
+    if _word(precision[-1]) in {"BYTE", "CHAR"}:
+        precision = precision[:-1]
+    return len(precision) in {1, 3} and all(
+        value.token_type == TokenType.NUMBER and value.text.isascii() and value.text.isdecimal()
+        for value in precision[::2]
+    ) and all(value.token_type == TokenType.COMMA for value in precision[1::2])
+
+
+def _exported_type(text, parser):
+    tokens = Dialect.get_or_raise("oracle").tokenize(text)
+    result = Analysis(parser, gaps=["ORACLE_TYPE_DEFINITION_UNRESOLVED"])
+    start = next((index for index, token in enumerate(tokens[:5]) if _word(token) == "TYPE"), None)
+    if start is None or _words_at(tokens, start + 1, "BODY"):
+        return result
+    name, end = _native_name(tokens, start + 1)
+    if not name or end - start not in {2, 4} or end >= len(tokens) or _word(tokens[end]) not in {"AS", "IS"}:
+        return result
+    definition = tokens[end + 1:]
+    if definition and definition[-1].text == "/":
+        definition = definition[:-1]
+    if definition and definition[-1].token_type == TokenType.SEMICOLON:
+        definition = definition[:-1]
+    if not definition:
+        return result
+    shape = _word(definition[0])
+    properties = {"type_form": shape.lower()}
+    if shape == "OBJECT":
+        closing = _parenthesized_end(definition, 1)
+        if closing is None:
+            return result
+        items = _comma_groups(definition[2:closing - 1])
+        if not all(item and _plsql_identifier(item[0]) and _type_datatype(item, 1) for item in items):
+            return result
+        tail = definition[closing:]
+        modifiers = {(), ("FINAL",), ("NOT", "FINAL")}
+        if tuple(_word(t) for t in tail) not in modifiers:
+            if _words_at(tail, 0, "NOT", "FINAL"):
+                tail = tail[2:]
+            elif _words_at(tail, 0, "FINAL"):
+                tail = tail[1:]
+            if tail and tail[0].token_type == TokenType.SEMICOLON:
+                tail = tail[1:]
+            if not _object_type_amendment(tail, name, items):
+                return result
+            properties["attribute_amendment"] = "modify_cascade"
+    elif _words_at(definition, 0, "TABLE", "OF"):
+        if not _type_datatype(definition, 2):
+            return result
+    elif shape == "VARRAY":
+        if (_parenthesized_end(definition, 1) != 4 or definition[2].token_type != TokenType.NUMBER
+                or not definition[2].text.isascii() or not definition[2].text.isdecimal()
+                or not _words_at(definition, 4, "OF") or not _type_datatype(definition, 5)):
+            return result
+    else:
+        return result
+    proof = _token_proof(tokens[end - 1], f"TYPE {name} {shape}")
+    return Analysis(parser, entities=[Entity("oracle_type", name, tokens[end - 1].text, proof,
+                                             properties)])
+
+
+def _object_type_amendment(tokens, original, attributes):
+    if not _words_at(tokens, 0, "ALTER", "TYPE"):
+        return False
+    name, end = _native_name(tokens, 2)
+    if name != original or not _words_at(tokens, end, "MODIFY", "ATTRIBUTE"):
+        return False
+    closing = _parenthesized_end(tokens, end + 2)
+    if closing is None or tuple(_word(t) for t in tokens[closing:]) != ("CASCADE",):
+        return False
+    names = {normalized(item[0].text, item[0].token_type == TokenType.IDENTIFIER) for item in attributes}
+    modified = _comma_groups(tokens[end + 3:closing - 1])
+    return bool(modified) and all(
+        item and _plsql_identifier(item[0]) and _type_datatype(item, 1)
+        and normalized(item[0].text, item[0].token_type == TokenType.IDENTIFIER) in names for item in modified
+    )
+
+
+def _index_literal(tokens):
+    return (len(tokens) == 1 and tokens[0].token_type in {TokenType.NUMBER, TokenType.STRING, TokenType.NULL}
+            or len(tokens) == 2 and tokens[0].token_type in {TokenType.PLUS, TokenType.DASH}
+            and tokens[1].token_type == TokenType.NUMBER)
+
+
+def _index_columns(tokens, depth=0):
+    if not tokens or depth > 8:
+        return None
+    if _index_literal(tokens):
+        return ()
+    if len(tokens) == 1:
+        token = tokens[0]
+        if token.token_type in ORACLE_IDENTIFIERS and _word(token) not in {"ROWNUM", "SYSDATE", "USER"}:
+            return (token,)
+        return None
+    if tokens[0].token_type in {TokenType.IDENTIFIER, TokenType.STRING}:
+        return None
+    name = _word(tokens[0])
+    arity = _INDEX_FUNCTION_ARITY.get(name) or _INDEX_FALLBACK_ARITY.get(name)
+    if arity is None or _parenthesized_end(tokens, 1) != len(tokens):
+        return None
+    arguments = _comma_groups(tokens[2:-1])
+    if len(arguments) not in arity:
+        return None
+    if name in _INDEX_FALLBACK_ARITY:
+        children = [_index_columns(arg, depth + 1) for arg in arguments]
+        return tuple(column for child in children for column in child) if all(child is not None for child in children) else None
+    if not all(_index_literal(arg) for arg in arguments[1:]):
+        return None
+    return _index_columns(arguments[0], depth + 1)
+
+
 def _named_oracle_object(text, *, export_columns=False):
     tokens = Dialect.get_or_raise("oracle").tokenize(text)
     if not tokens or tokens[0].token_type != TokenType.CREATE:
@@ -1270,17 +1410,27 @@ def _named_oracle_object(text, *, export_columns=False):
             target = f"{normalized(tokens[start + 1].text, tokens[start + 1].token_type == TokenType.IDENTIFIER)}.{target}"
         result.relations.append(Reference(entity.key, ("table", target), "depends_on", proof, "REFERENCE"))
         if export_columns:
-            end_columns = _column_names_end(tokens, stop)
-            if end_columns is None:
-                result.gaps.append("ORACLE_INDEX_EXPRESSION_UNRESOLVED")
-            else:
-                for column in tokens[stop + 1:end_columns - 1:2]:
+            closing = _parenthesized_end(tokens, stop)
+            expressions = _comma_groups(tokens[stop + 1:closing - 1]) if closing is not None else [()]
+            indexed = False
+            for expression in expressions:
+                if expression and _word(expression[-1]) in {"ASC", "DESC"}:
+                    expression = expression[:-1]
+                columns = _index_columns(expression)
+                if columns is None:
+                    if "ORACLE_INDEX_EXPRESSION_UNRESOLVED" not in result.gaps:
+                        result.gaps.append("ORACLE_INDEX_EXPRESSION_UNRESOLVED")
+                    continue
+                for column in columns:
                     label = normalized(column.text, column.token_type == TokenType.IDENTIFIER)
                     qualified = f"{target}.{label}"
+                    indexed = True
                     result.relations.append(Reference(
                         entity.key, ("oracle_column", qualified), "indexes_column",
                         _token_proof(column, f"{name} {qualified}"), "REFERENCE",
                     ))
+            if not indexed and not result.gaps:
+                result.gaps.append("ORACLE_INDEX_EXPRESSION_UNRESOLVED")
     # Sinonimin hedef türü sözdiziminde yer almadığından ilişki sözlük kanıtıyla çözülür.
     return result
 
@@ -1304,7 +1454,9 @@ def _table_constraints(result, table, key, elements):
                 reference = None
             else:
                 continue
-            columns = inline or tuple(node for node in entry.expressions if isinstance(node, exp.Identifier))
+            members = (entry.this.expressions if isinstance(entry, exp.UniqueColumnConstraint)
+                       and isinstance(entry.this, exp.Schema) else entry.expressions)
+            columns = inline or tuple(node for node in members if isinstance(node, exp.Identifier))
             anchor = locator or next(iter(columns), None)
             if anchor is None:
                 result.gaps.append("ORACLE_CONSTRAINT_LOCATOR_UNSUPPORTED")
@@ -1344,6 +1496,38 @@ def _without_oracle_view_modifiers(text):
 MAX_STRUCTURAL_DDL = 8 * 1024**2
 
 
+def _oracle_units(text):
+    try:
+        return parse(text, read="oracle"), []
+    except ParseError as error:
+        if not any(item.get("highlight", "").upper() in {"DISABLE", "ENABLE", "GROUP", "VALIDATE", "NOVALIDATE"}
+                   for item in error.errors):
+            raise
+        normalized_ddl, uncovered = _structural_oracle_ddl(text)
+        if not uncovered:
+            raise
+        return parse(normalized_ddl, read="oracle"), uncovered
+
+
+def _exported_table_structure(text):
+    gaps = []
+    normalized = _table_without_storage_attributes(text, gaps=gaps)
+    if "ORACLE_PHYSICAL_LAYOUT_UNRESOLVED" not in gaps or "ORACLE_AUXILIARY_DDL_UNRESOLVED" in gaps:
+        return None
+    try:
+        units, uncovered = _oracle_units(normalized)
+    except (SqlglotError, RecursionError, ValueError):
+        return None
+    units = [unit for unit in units if unit is not None]
+    if len(units) != 1:
+        return None
+    unit = units[0]
+    if (not isinstance(unit, exp.Create) or unit.args.get("kind") != "TABLE" or not isinstance(unit.this, exp.Schema)
+            or not any(isinstance(element, exp.ColumnDef) for element in unit.this.expressions)):
+        return None
+    return units, [*gaps, *uncovered]
+
+
 def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_ddl=False):
     result = Analysis("oracle-ddl-v2" if structural_metadata else "oracle-ddl-v1")
     limit = MAX_STRUCTURAL_DDL if structural_metadata else 2_000_000
@@ -1353,6 +1537,13 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_
     if detect_plsql and (plsql := _plsql(text)):
         return plsql
     try:
+        if (exported_ddl or structural_metadata) and _CREATE_TYPE.match(text):
+            return _exported_type(text, result.parser)
+        if exported_ddl and _CREATE_INDEX.match(text):
+            named = _named_oracle_object(text, export_columns=True)
+            if named is not None:
+                named.parser = result.parser
+                return named
         if structural_metadata and re.match(r"(?is)\s*CREATE\b[^;]{0,180}\b(?:INDEX|SYNONYM)\b", text):
             named = _named_oracle_object(text)
             if named is not None:
@@ -1362,16 +1553,17 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_
         if structural_metadata:
             text = _table_without_storage_attributes(_without_oracle_view_modifiers(text), gaps=result.gaps)
         try:
-            units = parse(text, read="oracle")
-        except ParseError as error:
-            if not any(item.get("highlight", "").upper() in {"DISABLE", "ENABLE", "GROUP", "VALIDATE", "NOVALIDATE"}
-                       for item in error.errors):
+            units, uncovered = _oracle_units(text)
+        except ParseError:
+            structure = _exported_table_structure(text) if exported_ddl and not structural_metadata else None
+            if structure is None:
                 raise
-            normalized_ddl, uncovered = _structural_oracle_ddl(text)
-            if not uncovered:
-                raise
-            units = parse(normalized_ddl, read="oracle")
-            result.gaps.extend(uncovered)
+            units, uncovered = structure
+        else:
+            if exported_ddl and not structural_metadata and len(units) == 1 and isinstance(units[0], exp.Command):
+                if structure := _exported_table_structure(text):
+                    units, uncovered = structure
+        result.gaps.extend(uncovered)
     except (SqlglotError, RecursionError, ValueError):
         result.gaps.append("ORACLE_SYNTAX_UNSUPPORTED")
         return result
@@ -1425,7 +1617,7 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_
 def _exported_table_metadata(result, table, schema, text):
     tokens = Dialect.get_or_raise("oracle").tokenize(text)
     columns = {identifier(item.this) for item in schema.expressions if isinstance(item, exp.ColumnDef)}
-    constraints = {item.display for item in result.entities if item.kind == "constraint"}
+    constraints = [item for item in result.entities if item.kind == "constraint"]
     proofs, names = [], set()
     states, supported_states, logs, supported_logs = 0, 0, 0, 0
     for first, end in _table_elements(tokens):
@@ -1471,13 +1663,27 @@ def _export_constraint_label(tokens, columns, constraints):
         if token.token_type == TokenType.CONSTRAINT and tokens[index + 1].token_type in ORACLE_IDENTIFIERS:
             label = tokens[index + 1]
             name = normalized(label.text, label.token_type == TokenType.IDENTIFIER)
-            if name in constraints:
+            if any(item.display == name for item in constraints):
                 return name
     if tuple(token.token_type for token in tokens[-2:]) == (TokenType.NOT, TokenType.NULL):
         label = tokens[0]
         name = normalized(label.text, label.token_type == TokenType.IDENTIFIER)
         if label.token_type in ORACLE_IDENTIFIERS and name in columns:
             return f"{name} NOT NULL"
+    kind = _word(tokens[0])
+    if kind in {"PRIMARY KEY", "UNIQUE", "FOREIGN KEY"}:
+        closing = _parenthesized_end(tokens, 1)
+        if closing is None:
+            return None
+        members = _comma_groups(tokens[2:closing - 1])
+        if not all(len(member) == 1 and member[0].token_type in ORACLE_IDENTIFIERS for member in members):
+            return None
+        names = [normalized(member[0].text, member[0].token_type == TokenType.IDENTIFIER) for member in members]
+        identities = [item for item in constraints if item.properties["constraint_type"] == kind
+                      and item.properties["columns"] == names and item.display == kind.replace(" ", "_")
+                      and tokens[0].line <= item.proof.locator["line_start"] <= tokens[closing - 1].line]
+        if len(identities) == 1 and set(names) <= columns:
+            return f"{kind} ({', '.join(names)})"
     return None
 
 

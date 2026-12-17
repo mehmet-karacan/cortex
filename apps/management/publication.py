@@ -64,7 +64,7 @@ def _verify_vectors(db, manifest):
         unpack_vector(blob, dimensions)
 
 
-def validate_candidate(candidate: Path, project, expected_hash, *, verify_index=True):
+def validate_candidate(candidate: Path, project, expected_hash, *, verify_index=True, for_publication=False):
     manifest_file = candidate / "manifest.json"
     if candidate.is_symlink() or candidate.is_junction() or manifest_file.is_symlink():
         raise ValueError("RELEASE_PATH_INVALID")
@@ -86,6 +86,10 @@ def validate_candidate(candidate: Path, project, expected_hash, *, verify_index=
             required = [row for row in required if row[2] != "chunk_context"]
         if current != required:
             raise ValueError("RELEASE_SCHEMA_REJECTED")
+        if for_publication and db.execute(
+            "SELECT 1 FROM source_file WHERE parser_id GLOB 'odi-12c-*' LIMIT 1"
+        ).fetchone():
+            raise ValueError("ODI_VERSION_UNSUPPORTED")
         validate_content(db)
         if context:
             validate_context(db)
@@ -111,7 +115,7 @@ def approve(db_path, candidate_root, package, subject, project_scopes, permissio
         project = verify_project(db, record["project_id"], project_scopes)["code"]
     if not IDENTIFIER.fullmatch(package) or record["status"] != "VALIDATED" or record["job_status"] != "SUCCEEDED":
         raise ValueError("PACKAGE_NOT_APPROVABLE")
-    manifest = validate_candidate(candidate_root / package, project, record["manifest_sha256"])
+    manifest = validate_candidate(candidate_root / package, project, record["manifest_sha256"], for_publication=True)
     require_publishable_coverage(manifest)
     timestamp = now()
     with transaction(db_path) as db:
@@ -152,7 +156,7 @@ def activate(root, candidate, *, project, environment, release_id, expected_prev
     if not all(IDENTIFIER.fullmatch(value) for value in (candidate.name, release_id, environment)):
         raise ValueError("RELEASE_ID_INVALID")
     receipt = signed_json(receipt_bytes, key)
-    manifest = validate_candidate(candidate, project, expected_hash)
+    manifest = validate_candidate(candidate, project, expected_hash, for_publication=True)
     require_publishable_coverage(manifest)
     if candidate.name != manifest["package_id"] or candidate_digest(manifest) != expected_hash:
         raise ValueError("RECEIPT_MANIFEST_MISMATCH")

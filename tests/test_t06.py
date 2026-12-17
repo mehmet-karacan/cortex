@@ -1,4 +1,12 @@
 import unittest
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from apps.management.publication import validate_candidate
+from packages.compiler.build import Source, build_package
+from packages.compiler.ingest import SourceFile, digest, import_file
+from packages.knowledge import file_digest
 
 from packages.compiler.odi import analyze_odi, sanitize_odi
 
@@ -60,6 +68,42 @@ class OdiTests(unittest.TestCase):
                f'OdiVersion="11.1.1.9.0 - 27/04/2015"/>{row}</SunopsisExport>')
         result = analyze_odi(sanitize_odi(xml.encode()))
         self.assertEqual([entity.name for entity in result.entities], ["SnpTable.1"])
+
+    def test_product_import_rejects_12c_even_with_a_legacy_header(self):
+        modern = object_xml("SnpMapping", IMapping=10, Name="ModernMapping")
+        legacy = object_xml("SnpTable", ITable=1, TableName="LegacyTable")
+        for header in ('OdiVersion="12.2.1" RepositoryVersion="05.02.02.09"',
+                       'OdiVersion="11.1.1.9.0" RepositoryVersion="04.03.04.02"'):
+            with self.subTest(header=header):
+                data = f"<SunopsisExport><Admin {header}/>{legacy}{modern}</SunopsisExport>".encode()
+                with self.assertRaisesRegex(ValueError, "^ODI_VERSION_UNSUPPORTED$"):
+                    import_file(BytesIO(data), "export.xml", kind="odi_export")
+
+    def test_legacy_12c_snapshot_cannot_build_a_new_candidate(self):
+        data = ('<SunopsisExport><Admin OdiVersion="12.2.1" RepositoryVersion="05.02.02.09"/>'
+                + object_xml("SnpMapping", IMapping=10, Name="ModernMapping") + "</SunopsisExport>").encode()
+        historical = SourceFile("export.xml", digest(data), sanitize_odi(data), "ACCEPTED")
+        with TemporaryDirectory() as directory:
+            package = Path(directory) / "candidate"
+            with self.assertRaisesRegex(ValueError, "^ODI_VERSION_UNSUPPORTED$"):
+                build_package(package, "gpu", "snapshot", [
+                    Source("odi", "odi_export", "odi", "revision", (historical,), ("catalog:read",)),
+                ])
+            self.assertFalse(package.exists())
+
+    def test_historical_12c_package_is_rejected_at_the_publication_gate(self):
+        data = ('<SunopsisExport><Admin OdiVersion="12.2.1" RepositoryVersion="05.02.02.09"/>'
+                + object_xml("SnpMapping", IMapping=10, Name="ModernMapping") + "</SunopsisExport>").encode()
+        historical = SourceFile("export.xml", digest(data), sanitize_odi(data), "ACCEPTED")
+        with TemporaryDirectory() as directory:
+            package = Path(directory) / "candidate"
+            manifest = build_package(package, "gpu", "snapshot", [
+                Source("renamed-source", "odi_export", "workflow", "revision", (historical,), ("catalog:read",)),
+            ], analyze_file=lambda entry, _kind: analyze_odi(entry.text))
+            fingerprint = file_digest(package / "manifest.json")
+            self.assertEqual(validate_candidate(package, "gpu", fingerprint), manifest)
+            with self.assertRaisesRegex(ValueError, "^ODI_VERSION_UNSUPPORTED$"):
+                validate_candidate(package, "gpu", fingerprint, for_publication=True)
 
     def test_12c_connectors_require_common_owner_and_strip_literals(self):
         rows = [
@@ -200,6 +244,14 @@ class OdiTests(unittest.TestCase):
         self.assertEqual(_columns(expression), [(None, "SRC", "ID")])
         self.assertIsNone(_safe_expression("DISTINCT(SRC.ID, SRC.VALUE)"))
         self.assertIsNone(_safe_expression("DISTINCT(SELECT SRC.ID FROM SRC)"))
+
+    def test_odi_count_star_has_no_column_dependency(self):
+        from packages.compiler.odi_lineage import _columns
+
+        self.assertEqual(_columns("COUNT(*)"), [])
+        self.assertEqual(_columns("NVL(COUNT(*), SRC.ID)"), [(None, "SRC", "ID")])
+        self.assertIsNone(_columns("COUNT(SRC.*)"))
+        self.assertIsNone(_columns("(SELECT COUNT(*) FROM SRC)"))
 
     def test_12c_expression_checks_datastore_owner_and_deployment(self):
         rows = ['<Admin RepositoryVersion="05.02.02.09" OdiVersion="12.2.1"/>']

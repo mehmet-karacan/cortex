@@ -82,8 +82,9 @@ class OracleTests(unittest.TestCase):
         self.assertEqual(index.relations[0].target, ("table", "APP.T"))
         self.assertEqual(index.relations[1].target, ("oracle_column", "APP.T.ID"))
         expression = analyze_ddl("CREATE INDEX APP.F ON APP.T(UPPER(ID)) TABLESPACE TS;", exported_ddl=True)
-        self.assertIn("ORACLE_INDEX_EXPRESSION_UNRESOLVED", expression.gaps)
-        self.assertFalse(any(link.kind == "indexes_column" for link in expression.relations))
+        self.assertEqual(expression.gaps, [])
+        self.assertEqual([link.target for link in expression.relations if link.kind == "indexes_column"],
+                         [("oracle_column", "APP.T.ID")])
         for statement in ("COMMENT ON COLUMN APP.T.ID IS 'A note';", "GRANT SELECT ON APP.T TO READER;"):
             result = analyze_ddl(statement, exported_ddl=True)
             self.assertTrue(result.technical_metadata)
@@ -306,6 +307,139 @@ END;
         self.assertEqual(output.entities[0].name, "STAGING.V_REPORT")
         self.assertIn("ORACLE_BODY_LINEAGE_UNRESOLVED", output.gaps)
         self.assertFalse(output.relations)
+
+    def test_exported_type_dependencies_resolve_to_declared_type(self):
+        sources = {
+            "item.sql": 'CREATE OR REPLACE EDITIONABLE TYPE "APP"."ITEM" AS OBJECT (ID NUMBER(9));\n/',
+            "items.sql": "CREATE TYPE APP.ITEMS AS TABLE OF APP.ITEM;\n/",
+            "labels.sql": "CREATE TYPE APP.LABELS AS VARRAY(10) OF VARCHAR2(32);\n/",
+            "dependencies.json": json.dumps({"schema": "APP", "object": {"name": "ITEMS", "type": "TYPE"},
+                                              "depends_on": [{"owner": "APP", "name": "ITEM", "type": "TYPE"}]}),
+        }
+        files = tuple(import_file(BytesIO(value.encode()), name, kind="ddl_export")
+                      for name, value in sources.items())
+        with TemporaryDirectory() as temporary:
+            package = Path(temporary) / "package"
+            manifest = build_package(package, "gpu", "type-specs", [
+                Source("db", "ddl_export", "db", "rev", files, ("catalog:read",)),
+            ])
+            self.assertEqual(manifest["coverage"]["blocking_issue_count"], 0)
+            _, database = open_package(package, "gpu")
+            with closing(database):
+                self.assertEqual(database.execute(
+                    "SELECT qualified_name FROM entity WHERE kind='oracle_type' ORDER BY qualified_name"
+                ).fetchall(), [("APP.ITEM",), ("APP.ITEMS",), ("APP.LABELS",)])
+                self.assertEqual(database.execute(
+                    "SELECT a.qualified_name,b.qualified_name FROM relation r "
+                    "JOIN entity a ON a.id=r.from_entity_id JOIN entity b ON b.id=r.to_entity_id "
+                    "WHERE r.kind='depends_on' AND r.verification_status='VERIFIED'"
+                ).fetchall(), [("APP.ITEMS", "APP.ITEM")])
+
+    def test_type_body_and_malformed_type_are_not_type_specs(self):
+        for ddl in ("CREATE TYPE BODY APP.ITEM AS END;",
+                    "CREATE TYPE APP.ITEM AS OBJECT (ID NUMBER",
+                    "CREATE TYPE APP.ITEM AS VARRAY(10) OF ;",
+                    "CREATE TYPE APP.ITEM AS OBJECT (ID NUMBER); DROP TABLE APP.T;"):
+            with self.subTest(ddl=ddl):
+                result = analyze_ddl(ddl, exported_ddl=True)
+                self.assertTrue(result.gaps)
+                self.assertFalse(any(e.kind == "oracle_type" for e in result.entities))
+
+    def test_exported_type_accepts_only_its_declared_attribute_amendment(self):
+        ddl = ("CREATE TYPE APP.ITEM AS OBJECT (LABEL VARCHAR2(10), ID NUMBER)\n"
+               "ALTER TYPE APP.ITEM MODIFY ATTRIBUTE (LABEL VARCHAR2(64)) CASCADE\n/")
+        result = analyze_ddl(ddl, exported_ddl=True)
+        self.assertFalse(result.gaps)
+        self.assertEqual(result.entities[0].properties["attribute_amendment"], "modify_cascade")
+        for invalid in (ddl.replace("ALTER TYPE APP.ITEM", "ALTER TYPE APP.OTHER"),
+                        ddl.replace("MODIFY ATTRIBUTE (LABEL", "MODIFY ATTRIBUTE (UNKNOWN"),
+                        ddl.replace("MODIFY ATTRIBUTE", "DROP ATTRIBUTE")):
+            with self.subTest(invalid=invalid):
+                self.assertIn("ORACLE_TYPE_DEFINITION_UNRESOLVED", analyze_ddl(invalid, exported_ddl=True).gaps)
+
+    def test_function_index_binds_only_proven_columns(self):
+        result = analyze_ddl(
+            "CREATE INDEX APP.I ON APP.T (SUBSTR(CODE,1,8), UPPER(\"Title\") DESC, ID);",
+            exported_ddl=True,
+        )
+        self.assertEqual(result.gaps, [])
+        self.assertEqual({link.target for link in result.relations if link.kind == "indexes_column"},
+                         {("oracle_column", "APP.T.CODE"), ("oracle_column", 'APP.T."Title"'),
+                          ("oracle_column", "APP.T.ID")})
+        mixed = analyze_ddl(
+            "CREATE INDEX APP.I ON APP.T (CUSTOM_SCHEMA.CUSTOM_FN(ID), UPPER(NAME));",
+            exported_ddl=True,
+        )
+        self.assertIn("ORACLE_INDEX_EXPRESSION_UNRESOLVED", mixed.gaps)
+        self.assertEqual([e.target for e in mixed.relations if e.kind == "indexes_column"],
+                         [("oracle_column", "APP.T.NAME")])
+
+    def test_index_numeric_offsets_and_fallbacks_use_declared_column_inputs(self):
+        result = analyze_ddl(
+            "CREATE INDEX APP.I ON APP.T (SUBSTR(TRIM(CODE), -2), NVL(TITLE, 'x'), "
+            "COALESCE(STATUS, BACKUP_STATUS), 1);", exported_ddl=True,
+        )
+        self.assertEqual(result.gaps, [])
+        links = [link for link in result.relations if link.kind == "indexes_column"]
+        self.assertEqual([link.target[1] for link in links],
+                         ["APP.T.CODE", "APP.T.TITLE", "APP.T.STATUS", "APP.T.BACKUP_STATUS"])
+        self.assertTrue(all("'x'" not in link.proof.excerpt for link in links))
+        unclear = analyze_ddl("CREATE INDEX APP.I ON APP.T (NVL(CODE, OTHER.PAYLOAD(ID)), 1);", exported_ddl=True)
+        self.assertIn("ORACLE_INDEX_EXPRESSION_UNRESOLVED", unclear.gaps)
+        self.assertFalse(any(link.kind == "indexes_column" for link in unclear.relations))
+
+    def test_exported_partitioned_table_retains_same_namespace_index_target_and_position(self):
+        table = (
+            'CREATE TABLE "APP"."EVENTS" (\n'
+            '  "CODE" VARCHAR2(20) NOT NULL ENABLE,\n'
+            '  "TS" TIMESTAMP(6)\n'
+            ')\n'
+            "PARTITION BY RANGE (TS) INTERVAL (NUMTOYMINTERVAL(1, 'MONTH')) "
+            "(PARTITION P1 VALUES LESS THAN (TIMESTAMP '2020-01-01 00:00:00') "
+            'SEGMENT CREATION DEFERRED TABLESPACE DATA) ENABLE ROW MOVEMENT;'
+        )
+        index = 'CREATE INDEX "APP"."I" ON "APP"."EVENTS" (SUBSTR("CODE", -8));'
+        result = analyze_ddl(table, exported_ddl=True)
+        self.assertEqual(result.gaps, ["ORACLE_PHYSICAL_LAYOUT_UNRESOLVED"])
+        column = next(entity for entity in result.entities if entity.name == "APP.EVENTS.CODE")
+        self.assertEqual(column.proof.locator["line_start"], 2)
+        with TemporaryDirectory() as temporary:
+            p = Path(temporary) / "package"
+            files = tuple(import_file(BytesIO(text.encode()), name, kind="git")
+                          for name, text in (("table.sql", table), ("index.sql", index)))
+            build_package(p, "gpu", "partition-ddl", (Source("db", "git", "db", "master", files, ("catalog:read",)),))
+            _, db = open_package(p, "gpu")
+            with closing(db):
+                self.assertEqual(db.execute("""SELECT e.qualified_name, r.verification_status FROM relation r
+                    JOIN entity e ON e.id=r.to_entity_id WHERE r.kind='indexes_column'""").fetchall(),
+                                 [("APP.EVENTS.CODE", "CANDIDATE")])
+
+    def test_exported_table_fallback_rejects_unrecognized_tail(self):
+        result = analyze_ddl(
+            "CREATE TABLE APP.EVENTS (CODE VARCHAR2(20) NOT NULL ENABLE, TS DATE) "
+            "PARTITION BY RANGE (TS) (PARTITION P1 VALUES LESS THAN (MAXVALUE)) "
+            "UNKNOWN_CLAUSE CUSTOM_SYNTAX;", exported_ddl=True,
+        )
+        self.assertTrue(result.gaps)
+        self.assertNotIn("ORACLE_PHYSICAL_LAYOUT_UNRESOLVED", result.gaps)
+        self.assertFalse(result.entities)
+
+    def test_exported_unnamed_key_state_matches_its_declared_members(self):
+        result = analyze_ddl(
+            "CREATE TABLE APP.T (ID NUMBER, ALT NUMBER,\n"
+            " PRIMARY KEY (ID) USING INDEX ENABLE NOVALIDATE,\n"
+            " UNIQUE (ALT) USING INDEX DISABLE);", exported_ddl=True,
+        )
+        self.assertFalse(result.gaps)
+        table = next(entity for entity in result.entities if entity.kind == "table")
+        self.assertEqual([p.excerpt for p in table.context_proofs], [
+            "CONSTRAINT APP.T PRIMARY KEY (ID) ENABLE NOVALIDATE",
+            "CONSTRAINT APP.T UNIQUE (ALT) DISABLE",
+        ])
+        for ddl in ("CREATE TABLE APP.T (ID NUMBER, PRIMARY KEY (OTHER) USING INDEX ENABLE);",
+                    "CREATE TABLE APP.T (ID NUMBER, UNIQUE (ID) USING INDEX ENABLE, UNIQUE (ID) USING INDEX DISABLE);"):
+            with self.subTest(ddl=ddl):
+                self.assertIn("ORACLE_CONSTRAINT_STATE_UNSUPPORTED", analyze_ddl(ddl, exported_ddl=True).gaps)
 
     def test_explicit_export_dependency_direction(self):
         payload = {"schema": "APP", "object": "T", "depends_on": [],

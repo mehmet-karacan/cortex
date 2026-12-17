@@ -19,6 +19,8 @@ HTTP_METHODS = frozenset(METHODS.values())
 WEB_SUFFIXES = frozenset({".js", ".jsx", ".ts", ".tsx"})
 MAPPING_FILTERS = frozenset({"name", "headers", "params", "consumes", "produces"})
 ROUTE = re.compile(r"/[A-Za-z0-9_./{}:-]{0,399}")
+ENCODED_SEGMENT = "/{segment}"
+NEXT_API_PATH = r"/api(?:/[A-Za-z0-9_-]+)*"
 JAVA_CONDITION_LIMIT = 24
 JAVA_CONDITION_BYTES = 2048
 JAVA_CONSEQUENCE_BYTES = 768
@@ -42,6 +44,27 @@ GRAMMARS = {
 @lru_cache(maxsize=5)
 def language(suffix):
     return Language(GRAMMARS[suffix]())
+
+
+def parse_code(source, suffix):
+    parser = Parser(language(suffix))
+    root = parser.parse(source).root_node
+    if not root.has_error or suffix not in {"tsx", "jsx"}:
+        return root
+    errors = [node for node in nodes(root) if node.is_error or node.is_missing]
+    if not errors or any(
+        not node.is_error or node.parent is None or node.parent.type != "jsx_element"
+        or not re.fullmatch(rb"&[ \t]*[A-Za-z0-9_]+", node.text)
+        for node in errors
+    ):
+        return root
+    # Tree-sitter, JSX metnindeki tek başına ampersandı HTML entity sanabilir.
+    # Tek baytlık değişim düğüm konumlarını ve dosyanın özgün içeriğini korur.
+    neutral = bytearray(source)
+    for node in errors:
+        neutral[node.start_byte] = ord("~")
+    recovered = parser.parse(bytes(neutral)).root_node
+    return root if recovered.has_error else recovered
 
 
 def text(node):
@@ -438,6 +461,13 @@ def web_address(node, bindings):
     route = string_value(node)
     if route is not None:
         return route, ()
+    if node.type == "template_string":
+        children = node.named_children
+        if children and children[0].type == "string_fragment":
+            path, separator, _ = text(children[0]).partition("?")
+            if separator and any(part.type == "template_substitution" for part in children[1:]):
+                return route_value(path), ()
+        return None, ()
     if node.type != "binary_expression" or text(node.child_by_field_name("operator")) != "+":
         return None, ()
     left, right = (node.child_by_field_name(field) for field in ("left", "right"))
@@ -496,8 +526,113 @@ def web_verb(callee, args):
     return "POST" if post else "GET"
 
 
+def web_route_handlers(root, source_path):
+    match = re.search(rf"(?:^|/)(?:src/)?app(?P<route>{NEXT_API_PATH})(?:/\[(?P<parameter>[A-Za-z_][A-Za-z0-9_]*)\])?"
+                      r"/route\.(?:ts|js)$", source_path)
+    if match is None:
+        return
+    route = match["route"]
+    properties = {"route_origin": "next_app"}
+    if parameter := match["parameter"]:
+        properties["route_match"] = route + ENCODED_SEGMENT
+        route = f"{route}/[{parameter}]"
+    for node in root.named_children:
+        declaration = node.child_by_field_name("declaration")
+        if (node.type != "export_statement" or declaration is None or declaration.type != "function_declaration"
+                or any(child.type == "default" for child in node.children)):
+            continue
+        name = declaration.child_by_field_name("name")
+        verb = text(name)
+        if verb in HTTP_METHODS:
+            label = f"{verb} {route}"
+            yield Entity("endpoint", label, label, proof(name, label),
+                         properties | {"http_method": verb, "route": route})
+
+
+def web_uses_builtin_encoder(root):
+    if b"encodeURIComponent" not in root.text:
+        return False
+    return all(
+        node.parent.type == "call_expression" and node.parent.child_by_field_name("function") == node
+        for node in nodes(root)
+        if node.type in {"identifier", "property_identifier", "shorthand_property_identifier",
+                         "shorthand_property_identifier_pattern"} and node.text == b"encodeURIComponent"
+    )
+
+
+def web_encoded_address(node):
+    if node.type != "template_string" or len(node.named_children) != 2:
+        return None
+    prefix, substitution = node.named_children
+    if (prefix.type != "string_fragment" or not re.fullmatch(NEXT_API_PATH + "/", text(prefix))
+            or substitution.type != "template_substitution" or len(substitution.named_children) != 1):
+        return None
+    call = substitution.named_children[0]
+    function = call.child_by_field_name("function")
+    args = call.child_by_field_name("arguments")
+    if (call.type != "call_expression" or text(function) != "encodeURIComponent" or args is None
+            or len(args.named_children) != 1 or args.named_children[0].type not in {"identifier", "member_expression"}):
+        return None
+    return route_value(text(prefix)[:-1] + ENCODED_SEGMENT)
+
+
+def web_query_builders(root):
+    constants = {}
+    functions = []
+    for statement in root.named_children:
+        declaration = statement.child_by_field_name("declaration") or statement
+        if declaration.type == "function_declaration" and not any(child.type == "async" for child in declaration.children):
+            functions.append(declaration)
+        elif declaration.type == "lexical_declaration" and declaration.children[0].type == "const":
+            for declarator in declaration.named_children:
+                name = declarator.child_by_field_name("name")
+                route = string_value(declarator.child_by_field_name("value"))
+                if name is not None and name.type == "identifier" and route and re.fullmatch(NEXT_API_PATH, route):
+                    constants[name.text] = (name, route)
+    if not constants or not functions:
+        return {}
+
+    uses = defaultdict(list)
+    for node in nodes(root):
+        if node.type in {"identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern"}:
+            uses[node.text].append(node)
+
+    builders = {}
+    for function in functions:
+        name = function.child_by_field_name("name")
+        body = function.child_by_field_name("body")
+        if name is None or body is None or any(
+            node != name and (node.parent.type != "call_expression" or node.parent.child_by_field_name("function") != node)
+            for node in uses[name.text]
+        ):
+            continue
+        returns = [node for node in nodes(body, boundaries={"arrow_function", "function_expression", "function_declaration",
+                                                          "generator_function", "generator_function_declaration",
+                                                          "method_definition", "class_declaration"})
+                   if node.type == "return_statement"]
+        if len(returns) != 1 or len(returns[0].named_children) != 1:
+            continue
+        template = returns[0].named_children[0]
+        if template.type != "template_string" or len(template.named_children) < 2:
+            continue
+        prefix, query = template.named_children[:2]
+        if (prefix.type != "template_substitution" or len(prefix.named_children) != 1
+                or query.type != "string_fragment" or not query.text.startswith(b"?")):
+            continue
+        reference = prefix.named_children[0]
+        definition = constants.get(reference.text) if reference.type == "identifier" else None
+        if definition is not None:
+            binding, route = definition
+            if all(node in {binding, reference} for node in uses[reference.text]):
+                builders[name.text] = (route, (proof(binding, route), proof(template, route)))
+    return builders
+
+
 def analyze_web(root, result, source_path, exports):
     bindings = web_imports(root, source_path, exports)
+    result.entities.extend(web_route_handlers(root, source_path))
+    unshadowed_encoder = web_uses_builtin_encoder(root)
+    query_builders = web_query_builders(root)
     declarations = defaultdict(list)
     for node in nodes(root):
         if node.type == "function_declaration":
@@ -514,6 +649,13 @@ def analyze_web(root, result, source_path, exports):
             continue
         args = [node for node in arguments.named_children if not node.is_extra] if arguments else []
         route, sources = web_address(args[0], bindings) if args else (None, ())
+        encoded_route = web_encoded_address(args[0]) if args and route is None and unshadowed_encoder else None
+        route = route or encoded_route
+        context = ()
+        if route is None and args and args[0].type == "call_expression":
+            builder = args[0].child_by_field_name("function")
+            if builder is not None and builder.type == "identifier" and builder.text in query_builders:
+                route, context = query_builders[builder.text]
         verb = web_verb(callee, args) if args and not any(arg.type == "spread_element" for arg in args) else None
         if route is None or verb is None:
             result.gaps.append("WEB_DYNAMIC_HTTP_UNRESOLVED")
@@ -521,9 +663,10 @@ def analyze_web(root, result, source_path, exports):
         address = f"{verb} {route}"
         label = f"{source_path}:{node.start_point.row + 1}:{node.start_point.column + 1} {address}"
         origin = Entity("frontend_component", label, address, proof(node, address),
-                        {"http_method": verb, "route": route}, "CANDIDATE", source_proofs=sources)
+                        {"http_method": verb, "route": route}, "CANDIDATE",
+                        context_proofs=context, source_proofs=sources)
         result.entities.append(origin)
-        if re.fullmatch(r"/[A-Za-z0-9_./-]+", route) and not route.startswith("//"):
+        if encoded_route or re.fullmatch(r"/[A-Za-z0-9_./-]+", route) and not route.startswith("//"):
             result.relations.append(Reference(origin.key, ("http_endpoint", address), "consumes_api", origin.proof,
                                               "REFERENCE"))
         else:
@@ -545,7 +688,7 @@ def analyze_source(body, source_path, *, java_condition_evidence=True, java_impo
     if len(body) > 2_000_000:
         result.gaps.append("CODE_RESOURCE_LIMIT")
         return result
-    root = Parser(language(suffix)).parse(body.encode()).root_node
+    root = parse_code(body.encode(), suffix)
     if root.has_error:
         result.gaps.append("CODE_SYNTAX_UNRESOLVED")
     elif suffix == "java":
