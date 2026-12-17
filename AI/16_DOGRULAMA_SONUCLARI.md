@@ -51,6 +51,16 @@ Odak adayında 64.479 mevcut vektör bire bir aynı baytlarla korundu. Bir embed
 
 İkinci odak adayında 64.479 vektör bire bir aynı baytlarla korundu. Dokuz yeni vektörle 64.488/64.488 kapsam ve sıfır nesne, kanıt veya ilişki kaybı doğrulandı. Aday manifest SHA-256 özeti `e78fee1d77fcbc6dd5242e9345781624319765321044c75241841de63b0b3475`. Repo dışı kanıt `08-f02-20261217/gpu-odi-sinirli/sonuc.local.json` ve `reuse-verified.local.json`. Geniş kabul için üç ayrı pipeline işi ve terminal kanıt denetimi sürüyor. [Eksik kanıtlar](#eksik-kanıtlar)
 
+### SKY ODI 11g · Yerel dosya incelemesi
+
+`SmartExport_SKY_for_11g.xml` 731.371.487 bayt. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`. Başlık 11g profiliyle eşleşti. DTD ve dış varlıklar kapalı akışlı kontrolde 6.810.987 XML düğümü ve 542.631 nesne okundu. Ayrıştırıcının desteklediği sınıflarda 261.439 benzersiz yerel anahtar bulundu. Tekrarlı anahtar sayısı 0.
+
+Denetlenen 318.069 sıfır dışı referans tek bir hedefle eşleşti. Senaryo görevlerindeki 2.236 sıfır değerli adım anahtarının da yerel hedefi bulundu. `SnpJoin` tablo hedefinde 34, `SnpJoinCol` kolon hedefinde 37 ve `SnpSourceTab` tablo anahtarında 31 boş alan kaydedildi. Ham XML, normal yönetim yüklemesinde HTTP 413 `IMPORT_RESOURCE_LIMIT` verdi. Yönetim isteği sınırı 129 MiB, içe aktarma toplamı 128 MiB ve ODI dosyası sınırı 64 MiB. Ham dosyanın içe aktarma makbuzu oluşmadı.
+
+Desteklenen alanların yerel akışında `odi-11g-v4` 84.471 nesne ve 310.320 ilişki üretti. Üç açık kapsam sınıfında 654 yapısal başvuru, 5.396 ifade ve 3.254 fiziksel lineage kaydı var. Yapısal toplamı 515 eşleme hedef kolonu, 36 eşleme hedef tablo uyuşmazlığı, 37 join kolonu, 34 join tablosu, 31 kaynak veri deposu ve bir senaryo başarı geçişi oluşturdu. Tam dosyanın güvenli yapısal normalleştirmesi 46.250.923 bayt. ODI regresyonu 13/13 geçti. Bu inceleme için model çağrısı yok. Geniş F02 işlerinin kaynak snapshot'ları korundu.
+
+Repo dışı kanıt `08-sky-odi-20261217/sky-11g-inceleme.local.json`, `sky-11g-sifir-ve-bos-anahtarlar.local.json`, `sky-11g-normal-yukleme.local.json` ve `sky-11g-kaynak-eksigi.local.json` dosyalarındadır.
+
 ### GPU-03 uzman kurtarması
 
 GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` kanıtına bağlandı. Önceki uzman çağrısı `ANALYSIS_OUTPUT_INCOMPLETE` ile kesilmişti. Bu hata derin akıl yürütme kesintisinde kullanılan dar SQL takibine girmiyordu. Yeni işler kesik çıktı aldığında en fazla iki kaynak penceresinde yalnız mevcut okuma, yazma veya çağırma bağlarını yeniden inceler. İstenen bağ ve SQL penceresinin kanıtı eşleştiğinde sonuç bağımsız doğrulamaya gider. Kesik yanıtın içeriği aktarılmaz. Eski işler kayıtlı devam davranışıyla yürür.
