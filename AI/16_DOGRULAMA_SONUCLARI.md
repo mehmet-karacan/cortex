@@ -33,6 +33,12 @@ GPU DB `eb4397fc` revizyonunda 146 SQL dosyası eklenmiş, 141'i değişmiş ve 
 
 Runtime imajı `7eca0fca` commit'inden Ubuntu 24.04 üzerinde oluşturuldu. İmaj kimliği `sha256:1a3d92bf0afdb338c53347a7a127b9844fa065eaafdbe9c19ae7d39843c54a04`. Ağsız ve salt okunur container içinde `pip check`, 17/17 sözleşme ve MCP testi, doğru projenin paketi kabul etmesi ve diğer projenin paketi reddetmesi doğrulandı. Koşum sadece depodaki sentetik test paketiyle çalıştı. Ayrı yerel yönetim ve runtime ortamlarıyla `tests.test_t16` 2/2 geçti. [GitHub Actions koşumu 50061412929](https://github.com/mehmet-karacan/cortex/actions/runs/50061412929)
 
+### F02 · Dondurulmuş kaynaklarla uzman koşumu
+
+GPU Git, GPU DEV karma ve SKY Git işleri ayrı yerel çalışma dizinlerinde normal yönetim API'sinden `reuse_validated_cache` ile açıldı. Worker üç işte de v16’nın snapshot kimliğini, kaynak anahtarlarını, revizyonlarını ve SHA-256 özetlerini doğruladı. GPU DEV yeniden ediniminde kayıtlı metadata snapshot'ı kullanıldı. Onaylı uzman ve embedding profilleri erişilebilirdi. Üç v16 manifestinin kayıtlı özetleri eşleşti.
+
+Üç işte önceki ayrıştırma kayıtları, kaynak snapshot'ları, vektör dizinleri ve başarılı yerel model checkpoint'leri aday çalışma dizininde hazırlandı. Uzman checkpoint'i yalnız aynı model profili, talimat, kaynak kanıtı ve erişim kapsamı için worker’ın tekrar kullanım denetiminden geçerse kullanılır. İş ve koşum kayıtları repo dışında `08-f02-20261217` dizinindedir.
+
 ### GPU-03 uzman kurtarması
 
 GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` kanıtına bağlandı. Önceki uzman çağrısı `ANALYSIS_OUTPUT_INCOMPLETE` ile kesilmişti. Bu hata derin akıl yürütme kesintisinde kullanılan dar SQL takibine girmiyordu. Yeni işler kesik çıktı aldığında en fazla iki kaynak penceresinde yalnız mevcut okuma, yazma veya çağırma bağlarını yeniden inceler. İstenen bağ ve SQL penceresinin kanıtı eşleştiğinde sonuç bağımsız doğrulamaya gider. Kesik yanıtın içeriği aktarılmaz. Eski işler kayıtlı devam davranışıyla yürür.

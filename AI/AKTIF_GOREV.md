@@ -5,7 +5,7 @@
 
 F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Depo ve dağıtım kayıtları dondurulmuş v16 adaylarıyla karşılaştırıldı. Linux runtime container derleme ve çalışma kontrolü Cortex GitHub Actions koşumunda geçti. [Nihai kabul raporu](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 
-`GPU-03` sabit kaynak hash'leri ve normal worker doğrulamasıyla `PASS` oldu. Geniş uzman kapsamı açık.
+`GPU-03` sabit kaynak hash'leri ve normal worker doğrulamasıyla `PASS` oldu. F02 için GPU Git, GPU DEV karma ve SKY Git kapsamlarının dondurulmuş v16 girdileriyle tam uzman koşumları başlatıldı. [F02 koşum kaydı](16_DOGRULAMA_SONUCLARI.md#f02--dondurulmuş-kaynaklarla-uzman-koşumu)
 
 Oracle v16, `COUNT(*)` ve nitelemesiz `ROWNUM` için fiziksel kolon bağı aramıyor. GPU Git, GPU DEV karma ve SKY Git adaylarında toplam 373 açık yapısal DB kaydı çözüldü. Önceki nesne, ilişki ve kanıtlar korundu. 180.411 vektör yeniden kullanıldı. Geniş yayın için GPU'da altı, SKY'da üç zorunlu kaynak engeli sürüyor.
 
