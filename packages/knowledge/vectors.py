@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import binascii
 import math
+import re
 import struct
 import time
 from heapq import nsmallest
@@ -15,6 +16,7 @@ from packages.knowledge.catalog import ACL, oracle_key
 
 LEGACY_PREPROCESSING = "proof-title-body-utf8-v1"
 CONTEXT_PREPROCESSING = "evidence-context-title-body-utf8-v1"
+EMBEDDING_ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,125}")
 MAX_SCAN_VECTORS = 100_000
 MAX_SCAN_COMPONENTS = 100_000_000
 MAX_SCAN_CPU_SECONDS = 5
@@ -35,11 +37,12 @@ class EmbeddingProfile:
     preprocessing: str
     tokenizer: str
     max_tokens: int
+    alias: str = "Embedding-IT"
 
     def __post_init__(self):
         if not self.fingerprint or not 1 <= self.dimensions <= 8192 or not self.preprocessing or not self.tokenizer:
             raise ValueError("EMBEDDING_PROFILE_INVALID")
-        if not 1 <= self.max_tokens <= 8192:
+        if not 1 <= self.max_tokens <= 8192 or not EMBEDDING_ALIAS.fullmatch(self.alias):
             raise ValueError("EMBEDDING_PROFILE_INVALID")
 
 
@@ -87,6 +90,7 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
     embedding = catalog.manifest["provenance"]["model_profile"]["embedding"]
     if (
         not embedding["enabled"] or embedding["model_revision"] != profile.fingerprint
+        or embedding["model_id"] != profile.alias
         or embedding["dimensions"] != profile.dimensions
         or embedding["preprocessing_version"] != profile.preprocessing
     ):
@@ -109,14 +113,14 @@ def hybrid_search(catalog, profile, encode_query, query, kinds, components, limi
         JOIN chunk c ON c.id=v.chunk_id JOIN entity e ON e.id=c.entity_id
         JOIN source_file f ON e.source_file_id=f.id JOIN source_snapshot_item s ON f.source_snapshot_item_id=s.id
         WHERE m.deployment_fingerprint=:fingerprint AND m.dimensions=:dimensions
-        AND m.model_alias='Embedding-IT' AND v.dimensions=m.dimensions
+        AND m.model_alias=:alias AND v.dimensions=m.dimensions
         AND e.visibility_scope IN {ACL} AND c.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
         AND (:kinds IS NULL OR e.kind IN (SELECT value FROM json_each(:kinds)))
         AND (:components IS NULL OR s.component_id IN (SELECT value FROM json_each(:components)))
         LIMIT :cap
     """
     rows = catalog.database.execute(sql, catalog.parameters | dict(
-        fingerprint=profile.fingerprint, dimensions=profile.dimensions, cap=count_limit+1,
+        fingerprint=profile.fingerprint, dimensions=profile.dimensions, alias=profile.alias, cap=count_limit+1,
         kinds=json.dumps(kinds) if kinds else None, components=json.dumps(components) if components else None,
     ))
     similarity = {}

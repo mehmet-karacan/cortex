@@ -16,8 +16,13 @@ from apps.management.models import LiteLLM
 from apps.management.pipeline import worker_build
 from apps.management.queue import Queue
 from apps.management.worker import run_once
+from packages.compiler.build import Source, build_package
+from packages.compiler.embedding import PreviousVectors
+from packages.compiler.ingest import SourceFile, digest
 from packages.compiler.odi_import import import_odi
 from packages.contracts.sqlite_schema import create_database
+from packages.knowledge.standalone import validate_file
+from packages.knowledge.vectors import CONTEXT_PREPROCESSING, EmbeddingProfile
 from tests.test_t13 import ORIGIN, analysis_fixture_reply, upload_source
 
 
@@ -108,6 +113,23 @@ class DailyScanTests(unittest.TestCase):
         item = upload_source(self.client, self.project, b"CREATE TABLE ONLY_SELECTED (ID NUMBER);")
         upload_source(self.client, self.project, b"CREATE TABLE NOT_SELECTED (ID NUMBER);", filename="unselected.sql")
         self.assertEqual(self.download(self.scan(item)), {"ONLY_SELECTED"})
+
+    def test_custom_embedding_alias_is_recorded_and_isolates_vector_reuse(self):
+        ddl = "CREATE TABLE SAMPLED (ID NUMBER);"
+        item = SourceFile("fixture.sql", digest(ddl.encode()), ddl, "ACCEPTED")
+        source = Source("ddl", "ddl_export", "db", "fixture", (item,), ("catalog:read",))
+        profile = EmbeddingProfile("fixture", 3, CONTEXT_PREPROCESSING, "gateway", 1024, "team/vector")
+        archive = self.root / "custom"
+        build_package(archive, "deneme", "fixture", [source], standalone=True, embedding=(
+            profile, lambda entries: (profile.fingerprint, [(1, 0, 0)] * len(entries)),
+        ))
+        path = archive / "knowledge.sqlite"
+        manifest = validate_file(path, "deneme")
+        self.assertEqual(manifest["provenance"]["model_profile"]["embedding"]["model_id"], profile.alias)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertIsNotNone(PreviousVectors(db, profile).model)
+            other = EmbeddingProfile("fixture", 3, CONTEXT_PREPROCESSING, "gateway", 1024)
+            self.assertIsNone(PreviousVectors(db, other).model)
 
 
 class OdiArchiveTests(unittest.TestCase):

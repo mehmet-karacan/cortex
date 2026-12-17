@@ -192,7 +192,8 @@ class BuildModels:
         embedding = policy.profile(policy.embedding_alias)
         dimensions = embedding["dimensions"] if embedding else 1024
         self.embedding = EmbeddingProfile(self.fingerprint(policy.embedding_alias), dimensions, preprocessing, "gateway",
-                                          1024 if preprocessing == CONTEXT_PREPROCESSING else dimensions)
+                                          1024 if preprocessing == CONTEXT_PREPROCESSING else dimensions,
+                                          policy.embedding_alias)
         if policy.model_profiles is not None:
             client.profiles = policy.model_profiles
         if policy.embedding_deployment_sha256 is not None:
@@ -689,8 +690,11 @@ class BuildModels:
             return [base64.b64encode(pack_vector(vector, self.embedding.dimensions)).decode("ascii")
                     for vector in vectors_from_response(body, len(inputs))]
 
-        cache_key = identity(VECTOR_CACHE, self.project, self.embedding.fingerprint, self.embedding.preprocessing, inputs)
         alias = self.policy.embedding_alias
+        key_fields = [VECTOR_CACHE, self.project, self.embedding.fingerprint, self.embedding.preprocessing, inputs]
+        if alias != EMBEDDING:
+            key_fields.extend((alias, self.embedding.dimensions))
+        cache_key = identity(*key_fields)
         limits = (request_limits(alias, "embedding", request, max_input=self.embed_input_limit, profile=self.policy.profile(alias))
                   if version != PROMPT else None)
         task = ModelTask(legacy_key or f"embed-content-{cache_key}", "vectorize", alias, "embedding", request,

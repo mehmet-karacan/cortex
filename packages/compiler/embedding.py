@@ -34,15 +34,19 @@ def _batches(chunks, batch_size, byte_limit, item_limit, *, truncate=True):
 
 
 def _model_id(profile):
-    return identity(profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer)
+    fields = [profile.fingerprint, profile.dimensions, profile.preprocessing, profile.tokenizer]
+    if profile.alias != "Embedding-IT":
+        fields.append(profile.alias)
+    return identity(*fields)
 
 
 class PreviousVectors:
     def __init__(self, database, profile):
         self.database, self.profile = database, profile
         model = database.execute(
-            "SELECT id FROM vector_model WHERE id=? AND deployment_fingerprint=? AND dimensions=? AND max_input_tokens=?",
-            (_model_id(profile), profile.fingerprint, profile.dimensions, profile.max_tokens),
+            "SELECT id FROM vector_model WHERE id=? AND deployment_fingerprint=? AND dimensions=? AND max_input_tokens=? "
+            "AND model_alias=?",
+            (_model_id(profile), profile.fingerprint, profile.dimensions, profile.max_tokens, profile.alias),
         ).fetchone()
         self.model = model[0] if model else None
         self.keys = {}
@@ -69,7 +73,7 @@ class PreviousVectors:
 def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None, previous=None):
     identifier = _model_id(profile)
     database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
-                     (identifier, "Embedding-IT", profile.fingerprint, profile.dimensions,
+                     (identifier, profile.alias, profile.fingerprint, profile.dimensions,
                       profile.tokenizer, profile.max_tokens))
     contextual = profile.preprocessing == CONTEXT_PREPROCESSING
     if contextual:
@@ -107,6 +111,6 @@ def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=
                 chunk_ids = json.loads(keys) if contextual else [keys]
                 database.executemany("INSERT INTO chunk_vector VALUES (?,?,?,?)",
                                      ((key, identifier, profile.dimensions, vector) for key in chunk_ids))
-    return dict(enabled=True, provider="internal_litellm", model_id="Embedding-IT",
+    return dict(enabled=True, provider="internal_litellm", model_id=profile.alias,
                 model_revision=profile.fingerprint, dimensions=profile.dimensions, normalization="l2",
                 preprocessing_version=profile.preprocessing)

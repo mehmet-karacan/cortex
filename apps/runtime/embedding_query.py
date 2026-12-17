@@ -11,7 +11,7 @@ from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Requ
 from packages.contracts import parse_json
 from packages.knowledge.privacy import PERSONAL_VALUE
 from packages.knowledge.vectors import (
-    CONTEXT_PREPROCESSING, LEGACY_PREPROCESSING, EmbeddingProfile, check_embedding_deployment,
+    CONTEXT_PREPROCESSING, EMBEDDING_ALIAS, LEGACY_PREPROCESSING, EmbeddingProfile, check_embedding_deployment,
     decode_embedding, hybrid_search,
 )
 
@@ -41,7 +41,9 @@ def configured_hybrid():
     if _origin(base, path_allowed=True) != _origin(allowed) or not re.fullmatch(r"[!-~]{1,2048}", key):
         raise ValueError("EMBEDDING_CONNECTION_REJECTED")
     fingerprint = os.environ["CORTEX_RUNTIME_EMBEDDING_FINGERPRINT"]
-    if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+    alias = os.getenv("CORTEX_RUNTIME_EMBEDDING_MODEL", "Embedding-IT")
+    dimensions = int(os.getenv("CORTEX_RUNTIME_EMBEDDING_DIMENSIONS", "1024"))
+    if not re.fullmatch(r"[0-9a-f]{64}", fingerprint) or not EMBEDDING_ALIAS.fullmatch(alias) or not 1 <= dimensions <= 8192:
         raise ValueError("EMBEDDING_PROFILE_INVALID")
     context = ssl.create_default_context(cafile=os.getenv("CORTEX_RUNTIME_EMBEDDING_CA_FILE"))
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), RejectRedirects())
@@ -50,7 +52,7 @@ def configured_hybrid():
         if not 1 <= len(query.encode()) <= 1024:
             raise ValueError("EMBEDDING_QUERY_LIMIT")
         request = Request(base.rstrip("/") + "/embeddings",
-                          data=json.dumps({"model": "Embedding-IT", "input": [query]}, ensure_ascii=False).encode(),
+                          data=json.dumps({"model": alias, "input": [query]}, ensure_ascii=False).encode(),
                           headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
                                    "Accept-Encoding": "identity"}, method="POST")
         try:
@@ -58,17 +60,18 @@ def configured_hybrid():
                 if reply.status != 200 or reply.headers.get("Content-Encoding", "identity") != "identity":
                     raise ValueError("EMBEDDING_RESPONSE_REJECTED")
                 check_embedding_deployment(reply.headers.get("x-litellm-model-id"), fingerprint)
-                data = reply.read(65_537)
+                limit = max(65_536, dimensions * 32)
+                data = reply.read(limit + 1)
         except HTTPError as error:
             error.close()
             raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
-        if len(data) > 65_536:
+        if len(data) > limit:
             raise ValueError("EMBEDDING_RESPONSE_LIMIT")
         try:
             rows = parse_json(data)["data"]
             if len(rows) != 1 or rows[0]["index"] != 0:
                 raise ValueError
-            return fingerprint, decode_embedding(rows[0]["embedding"], 1024)
+            return fingerprint, decode_embedding(rows[0]["embedding"], dimensions)
         except (KeyError, TypeError, ValueError, RecursionError):
             raise ValueError("EMBEDDING_RESPONSE_REJECTED") from None
 
@@ -79,7 +82,7 @@ def configured_hybrid():
             return None
         version = catalog.manifest["provenance"]["model_profile"]["embedding"]["preprocessing_version"]
         version = version if version in {LEGACY_PREPROCESSING, CONTEXT_PREPROCESSING} else LEGACY_PREPROCESSING
-        profile = EmbeddingProfile(fingerprint, 1024, version, "gateway", 1024)
+        profile = EmbeddingProfile(fingerprint, dimensions, version, "gateway", 1024, alias)
         return hybrid_search(catalog, profile, encode, query, *options, on_fallback=on_fallback)
 
     return search

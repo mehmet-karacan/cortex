@@ -56,8 +56,11 @@ def validate_file(path, project, *, check_integrity=True):
     }
     if not manifest_validator().is_valid(manifest) or manifest["project_id"] != project:
         raise ValueError("PACKAGE_PROJECT_OR_METADATA_MISMATCH")
-    with closing(connect_readonly(path, manifest, project)):
-        pass
+    with closing(connect_readonly(path, manifest, project)) as db:
+        embedding = manifest["provenance"]["model_profile"]["embedding"]
+        expected_models = [(embedding["model_id"], embedding["model_revision"], embedding["dimensions"])] if embedding["enabled"] else []
+        if db.execute("SELECT model_alias,deployment_fingerprint,dimensions FROM vector_model").fetchall() != expected_models:
+            raise ValueError("PACKAGE_EMBEDDING_MISMATCH")
     manifest.pop("artifacts")
     return manifest
 

@@ -367,10 +367,8 @@
                   ]
                 },
                 "model_id": {
-                  "enum": [
-                    "Embedding-IT",
-                    null
-                  ]
+                  "type": ["string", "null"],
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,125}$"
                 },
                 "model_revision": {
                   "type": [
@@ -426,7 +424,7 @@
                         "const": "internal_litellm"
                       },
                       "model_id": {
-                        "const": "Embedding-IT"
+                        "type": "string"
                       },
                       "model_revision": {
                         "type": "string",

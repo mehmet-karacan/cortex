@@ -166,7 +166,7 @@ class Tools:
                     rows, result["truncated"] = search(*options)
                 except ValueError:
                     raise ToolFault("RESOURCE_LIMIT") from None
-                if requested == "auto" and self.hybrid and cursor_mode is None:
+                if requested == "auto" and cursor_mode is None:
                     result["warnings"].append(dict(code=reasons[0] if reasons else "HYBRID_UNAVAILABLE",
                                                    message="Sözcüksel arama kullanıldı."))
             result["data"] = dict(items=[entity_item(catalog, row) | {"summary": None} for row in rows], mode_used=mode)

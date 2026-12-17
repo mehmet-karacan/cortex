@@ -46,7 +46,7 @@ def _verify_vectors(db, manifest):
         if models or db.execute("SELECT 1 FROM chunk_vector LIMIT 1").fetchone():
             raise ValueError("EMBEDDING_MANIFEST_MISMATCH")
         return
-    if models != [("Embedding-IT", profile["model_revision"], profile["dimensions"], "float32-le", "cosine", 1)]:
+    if models != [(profile["model_id"], profile["model_revision"], profile["dimensions"], "float32-le", "cosine", 1)]:
         raise ValueError("EMBEDDING_MANIFEST_MISMATCH")
     chunks = db.execute("SELECT count(*) FROM chunk").fetchone()[0]
     vectors = db.execute("SELECT count(*) FROM chunk_vector").fetchone()[0]

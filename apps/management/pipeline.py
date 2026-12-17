@@ -391,7 +391,7 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
             raise ModelFault("BUILD_MODEL_POLICY_REQUIRED")
         if (embedding_only or oracle_selected and structural_only is False) and policy is None:
             raise ModelFault("BUILD_MODEL_POLICY_REQUIRED")
-        if policy and policy.embedding_alias != EMBEDDING:
+        if not daily and policy and policy.embedding_alias != EMBEDDING:
             raise ModelFault("BUILD_EMBEDDING_PROFILE_UNSUPPORTED")
         if policy:
             policy = replace(policy, instruction_versions=instructions.freeze(db, project))

@@ -40,6 +40,6 @@ Mevcut yönetim veritabanıyla devam ediyorsanız `init` adımını atlayın. Y�
 
 MCP istemcisinde [Streamable HTTP uç noktasını](http://127.0.0.1:8766/mcp) kullanın. Her proje için ayrı süreç, dosya ve port yapılandırın. Dosyayı yenilerken aynı dizine geçici bir kopya bırakın ve kopya tamamlanınca `os.replace` ile hedefin yerine koyun. MCP dosyayı doğrular ve sonraki sorguları yeni katalogla çalıştırır. Bozuk, eksik veya başka projeye ait dosya geldiğinde çalışan süreç son sağlıklı kopyayı kullanır.
 
-MCP için mevcut `CORTEX_RUNTIME_EMBEDDING_*` ayarlarıyla sorgu profili tanımlanabilir. Model kullanılamadığında otomatik arama metin indeksine döner ve kullanılan arama kipini bildirir. Hibrit arama özellikle istendiğinde bağımlılığın durumunu döndürür.
+MCP için mevcut `CORTEX_RUNTIME_EMBEDDING_*` ayarlarıyla sorgu profili tanımlanabilir. Yönetimde özel bir embedding modeli seçildiğinde runtime'da `CORTEX_RUNTIME_EMBEDDING_MODEL` ve `CORTEX_RUNTIME_EMBEDDING_DIMENSIONS` değerlerini aynı model ve boyuta ayarlayın. Varsayılan model Embedding-IT ve boyut 1.024'tür. Model kullanılamadığında otomatik arama metin indeksine döner ve kullanılan arama kipini bildirir. Hibrit arama özellikle istendiğinde bağımlılığın durumunu döndürür.
 
 Güncel kabul durumu [aktif görev kaydında](AI/AKTIF_GOREV.md), işletim ayrıntıları [yerel işletim rehberinde](AI/18_ISLETIM_VE_KABUL.md) yer alır.
