@@ -89,6 +89,12 @@ Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve som
 
 ## 6. Doğrulanmış adımlar
 
+### 17.12.2026 · Geniş aday istemcileri ve gerçek GPU uzman sonuçları
+
+Codex, son GPU ve SKY Git v15 adaylarını iki ayrı salt okunur yerel MCP sürecinde açtı. Her iki adayda beş araç, hibrit ilk sıra, kaynak kanıtı ve paket sabitleme geçti. OpenCode 2.5.1 aynı iki aday bağlantısını doğruladı. Adaylar etkinleştirilmedi.
+
+Önceki GPU panelinde açık olan on vaka gerçek kaynak hash'i ve normal uzman hattıyla tekrar değerlendirildi. `GPU-04`–`GPU-11` geçti. `GPU-NAMESPACE-01` önceki tek vaka koşumunda yeni Qwen sözleşmesiyle geçti. Birleşik GPU işinde `GPU-03` ve `GPU-NAMESPACE-01` eşleşmesi bulunamadı. `GPU-03` iki sabit kaynak dosyasında ayrı hedefli işte tekrar inceleniyor. Tam 29 ve geniş uzman kapsamı açık.
+
 ### 17.12.2026 · Son GPU DEV karma paketi
 
 v15 karma aday normal worker hattında 63.126/63.126 uygun vektörü DEV v14 indeksinden yeniden kullandı. Yeni embedding isteği 0. Paket, 1.024 boyut, L2, SQLite ve kaynak hash kontrollerini geçti. Normal onay `PACKAGE_COVERAGE_BLOCKED` döndürdü. Üç tarihsel Oracle DEV vakası güncel DEV kaynak hash'i ve eşdeğer kanıt konumuna bağlandı.

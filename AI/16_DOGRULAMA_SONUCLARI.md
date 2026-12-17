@@ -13,7 +13,7 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 | Yönetim Python | 232 testten 222 geçti. İzole runtime gerektiren 10 test yönetim profilinde atlandı ve runtime profilinde çalıştı. |
 | Runtime Python | 17/17. Ayrı yönetim onay/yayın testinde izole runtime MCP çağrısı da geçti. |
 | UI ve bağımlılıklar | TypeScript/Vite derlemesi ve 14 birleşik Edge senaryosu geçti. Üç Oracle/uzman fixture senaryosu da geçti. Gerçek v15 adayları 320, 1.440 ve 1.920 piksel, açık/koyu tema ve klavyeyle incelendi. Gerçek v15 embedding çağrı kayıtları arayüzde GPU 16 ve SKY 59 olarak görüldü. Vite ana bundle boyutu uyarısı verdi. |
-| MCP istemcileri | Ayrı yerel aktif GPU/SKY dilimlerinde Codex beş aracın tamamını çağırdı. OpenCode 2.5.1 iki bağlantıda `connected` verdi. Geniş adayların vaka kanıtı salt okunur yerel Streamable HTTP üzerinden üretildi. |
+| MCP istemcileri | Codex, ayrı yerel aktif GPU/SKY dilimlerinde ve ayrı salt okunur geniş GPU/SKY v15 aday süreçlerinde beş aracı çağırdı. Son adaylarda hibrit ilk sıra, kanıt ve paket sabitleme geçti. OpenCode 2.5.1 pilot ve geniş aday bağlantılarında `connected` verdi. |
 | TLS ve yetki | Yerel TLS 1.3, zorunlu test CA, yanlış proje/Origin 403, eksik kimlik 401, yanlış Host 421. Sorgu embedding taşıması güvenilmeyen sertifikayı reddetti. |
 | Normal yayın ve geri dönüş | Yerel imzalı pilot ve sentetik yayın çatışması, geri dönüş, paket bütünlüğü ve pointer öncesi/sonrası süreç kesintisi geçti. Geniş GPU/SKY paketleri normal onayda `PACKAGE_COVERAGE_BLOCKED`. |
 | Dış kanıt | Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı doğrulanamadı. Container ve kurum CI yürütmesi `NOT_RUN`. |
@@ -71,6 +71,10 @@ Eşzamanlı yönetim işi sırasında geniş tarama üç saniyelik sürede kesil
 | GPU-NAMESPACE-01 | PASS | 24 | 39.761 / 26.617 | 0,071476415 |
 
 İki koşumda gerçek Qwen uzman ve doğrulayıcı, DeepSeek keşif ve sentez, Embedding-IT parça vektörü kullandı. GPU namespace vakasında yeni sabit Qwen biçimiyle üç uzman çağrısının üçü de geçti. Beş DeepSeek sentez ve bir Qwen inceleme reddi maliyete dahil edildi. Aynı vakada kaynak hash'leri ve yanlış namespace kontrolü ayrı doğrulandı. Açık uçlu 02C kalibrasyonu kapalı kaldı. Repo dışı raporlar `02c-odak-sonuc.local.json` ve `02c-odak-bicim-sonuc.local.json`.
+
+On açık GPU vakasının birleşik gerçek uzman koşumunda `GPU-04`–`GPU-11` geçti. `GPU-03` ve `GPU-NAMESPACE-01` için beklenen uzman iddiası bu birleşik koşumda bulunamadı. Namespace vakasının ayrı olumlu koşumu yukarıdaki tabloda görünür. Birleşik işte 379 deneme ölçüldü. 116 olumsuz deneme de muhasebeye dahil. Toplam 1.160.235 giriş ve 714.034 çıktı tokenı, 2,260456640 USD hesaplanan maliyet görüldü. Cache tokenı bildirilmedi. Modelin eksik veya reddedilen iddiaları kapsama sayılmadı.
+
+Codex ve OpenCode, GPU Git manifesti `f9498818e8587413a68aa59f3126332559ce29d2388f42870570befab7c85dcd` ve SKY Git manifesti `edd79f940cda2913414a2cd130bef1bf3e9593e3d928577a659a095729bdcf37` ile doğrulandı. İki ayrı salt okunur yerel aday sürecinde Codex, beş aracı başarılı çağırdı ve gerçek hibrit aramada exact ilk sırayı doğruladı. OpenCode iki aday bağlantısını hem sunucu durumunda hem CLI listesinde gördü. İstemci temizlik adımında Windows geçici dizininin silinmesi engellendi. Test süreçleri sonlandı. Kanıt `mcp-son-aday-gercek-istemci.local.json`.
 
 ## 17 Aralık · Veri çıkışı ve yerel yayın dayanıklılığı
 
