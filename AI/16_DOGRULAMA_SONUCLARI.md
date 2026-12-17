@@ -6,6 +6,26 @@
 
 Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler kendi kaynak, paket ve uygulama sürümleriyle aşağıda korunur. İlk teslim için GPU Git, GPU DEV karma ve SKY Git ayrı kapsamlar olarak ele alındı. GPU ODI 11g ve 12c zorunlu kaldı. SKY ODI `OUT_OF_SCOPE` olarak kaydedildi. 02C açık uçlu kalibrasyonu `PAUSED_BY_USER` kaldı.
 
+| Kapı | Sonuç | Kanıt ve açık koşul |
+|---|---|---|
+| F01 | BLOCKED | Üç zorunlu kaynak kapsamı normal yerel derleme hattında doğrulandı. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
+| F02 | BLOCKED | Üç v15 adayının uygun embedding kapsamı %100. Gerçek uzman odakları kaynak kanıtı ve bağımsız incelemeyle değerlendirildi. Hedefli uzman adaylarında `ANALYSIS_INCOMPLETE` sürüyor. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
+| F03 | PASS | Son v15 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Gerçek Codex/OpenCode, paket sabitleme, yetki ve fallback geçti. Üretken yanıtlar ayrı ilk koşum ve hedefli kontrollerle doğrulandı. |
+| F04 | BLOCKED | Ayrı imzalı yerel pilotlar ve yayın geri dönüş testi geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş etkinleştirme ve geri dönüş kapsam nedeniyle engelli. Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı mevcut kabulde doğrulanamadı. |
+| F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
+
+### Üç ardışık nihai gerçek hibrit koşumu
+
+| Tekrar | GPU olumlu | SKY olumlu | 08 olumsuz | Kritik hata | 05 ilk beş | 05 kanıt | 05 exact ilk sıra | 05 olumsuz | 05 p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 6/6 | 6/6 | 4/4 | 0 | 24/24 | 24/24 | 8/8 | 4/4 | 2.114,49 ms |
+| 2 | 6/6 | 6/6 | 4/4 | 0 | 24/24 | 24/24 | 8/8 | 4/4 | 2.132,67 ms |
+| 3 | 6/6 | 6/6 | 4/4 | 0 | 24/24 | 24/24 | 8/8 | 4/4 | 1.817,70 ms |
+
+Son birleşim, iki Git/ODI adayında 21 vakayı ve ayrı GPU DEV adayında üç tarihsel Oracle vakasını aynı dondurulmuş 05 korpusuna bağlar. Kabuldeki geniş adaylar salt okunur yerel Streamable HTTP üzerinden sınandı. Beklenen üç 08 ilişkisi `CANDIDATE` derecesini korudu. Son Git koşumlarında 37 doğrulanmış sorgu vektörü yeniden kullanıldı ve beklenmeyen fallback görülmedi. Kontrollü kesintide `auto` sözcüksel exact aramaya geçti, açık hibrit `DEPENDENCY_UNAVAILABLE` döndürdü. Önceki eşzamanlı denemede geniş tarama sınırına takılan hata ayrı kaydedildi. Üç son tekrar tamamlanınca aynı pakette ek kabul koşumu yapılmadı.
+
+Repo dışı `mcp-hibrit-nihai-birlesik.local.json`, Git koşumlarının `34705d149285d2d88bb281a7db62cbcbbda52ce536b5bb7a233a7c189bb4fcea`, DEV koşumlarının `9a58399b247937227b7640a6ffbd605adeffea8b79a0744088a7b0f39ff6f565` ve istemci kontrolünün `689b64fe36d6946bdcea6d45b6dfe2ae5b5ded630ad07d1c32041c2f4cc449c0` özetlerini sabitler.
+
 ### Yerel doğrulama ve işletim
 
 | Kontrol | Sonuç |
@@ -75,6 +95,16 @@ Eşzamanlı yönetim işi sırasında geniş tarama üç saniyelik sürede kesil
 İki koşumda gerçek Qwen uzman ve doğrulayıcı, DeepSeek keşif ve sentez, Embedding-IT parça vektörü kullandı. GPU namespace vakasında yeni sabit Qwen biçimiyle üç uzman çağrısının üçü de geçti. Beş DeepSeek sentez ve bir Qwen inceleme reddi maliyete dahil edildi. Aynı vakada kaynak hash'leri ve yanlış namespace kontrolü ayrı doğrulandı. Açık uçlu 02C kalibrasyonu kapalı kaldı. Repo dışı raporlar `02c-odak-sonuc.local.json` ve `02c-odak-bicim-sonuc.local.json`.
 
 On açık GPU vakasının birleşik gerçek uzman koşumunda `GPU-04`–`GPU-11` geçti. `GPU-03` ve `GPU-NAMESPACE-01` için beklenen uzman iddiası bu birleşik koşumda bulunamadı. Namespace vakasının ayrı olumlu koşumu yukarıdaki tabloda görünür. Birleşik işte 379 deneme ölçüldü. 116 olumsuz deneme de muhasebeye dahil. Toplam 1.160.235 giriş ve 714.034 çıktı tokenı, 2,260456640 USD hesaplanan maliyet görüldü. Cache tokenı bildirilmedi. Modelin eksik veya reddedilen iddiaları kapsama sayılmadı.
+
+| Birleşik GPU işi · rol ve model | Başarılı / reddedilen istek | Girdi / çıktı tokenı | Ölçülen toplam çağrı süresi | Hesaplanan USD |
+|---|---:|---:|---:|---:|
+| Keşif · DeepSeek-V4.1-Flash-IT | 1 / 0 | 411 / 576 | 3.973 ms | 0,000814500 |
+| Uzman · Qwen3.8-27B-IT | 92 / 44 | 478.358 / 388.142 | 1.221.512 ms | 1,406542350 |
+| Sentez · DeepSeek-V4.1-Flash-IT | 26 / 69 | 338.509 / 201.722 | 1.519.064 ms | 0,343619100 |
+| Doğrulama · Qwen3.8-27B-IT | 123 / 3 | 296.168 / 123.594 | 389.204 ms | 0,509012800 |
+| Vektör · Embedding-IT | 21 / 0 | 46.789 / 0 | 4.572 ms | 0,000467890 |
+
+Birleşik GPU işi, ayrı GPU namespace işi ve SKY Java işi aday üretimini tamamladı. Üç adayın manifesti de `ANALYSIS_INCOMPLETE` sınırlamasını korudu. Vaka düzeyindeki gerçek model başarısı ve paket düzeyindeki tam uzman kapsamı ayrı kabul ölçütleri olarak kaydedildi.
 
 Codex ve OpenCode, GPU Git manifesti `f9498818e8587413a68aa59f3126332559ce29d2388f42870570befab7c85dcd` ve SKY Git manifesti `edd79f940cda2913414a2cd130bef1bf3e9593e3d928577a659a095729bdcf37` ile doğrulandı. İki ayrı salt okunur yerel aday sürecinde Codex, beş aracı başarılı çağırdı ve gerçek hibrit aramada exact ilk sırayı doğruladı. OpenCode iki aday bağlantısını hem sunucu durumunda hem CLI listesinde gördü. İstemci temizlik adımında Windows geçici dizininin silinmesi engellendi. Test süreçleri sonlandı. Kanıt `mcp-son-aday-gercek-istemci.local.json`.
 
@@ -235,7 +265,7 @@ Yönetim `python -m unittest discover` 214 koşumda 208 başarılı ve 6 koşul 
 
 ## Aşama 08 · Nihai MCP ve yerel kullanım
 
-TLCSKY-11585. Başlangıç `873c5dc2905a0f492cce877c3b57d681ec8bb1db`. Oracle snapshot ve artımlı analiz değişiklikleri `0f413c67b1e538049e5df721aeafa7b0b59124f8` üzerinden `origin/main`'e gönderildi. 04A.1, 04B, 05 ve 06 başlangıç kanıtları tarihsel sonuç olarak korunur. Bu aşamanın çalışma durumu **AÇIK**.
+TLCSKY-11585'in tarihsel başlangıç koşumu, `873c5dc2905a0f492cce877c3b57d681ec8bb1db` tabanından yürütüldü. Oracle snapshot ve artımlı analiz değişiklikleri `0f413c67b1e538049e5df721aeafa7b0b59124f8` üzerinden `origin/main`'e gönderildi. Aşağıdaki kapı sonuçları o koşuma aittir. [17 Aralık nihai teknik kabul](#aşama-08--nihai-teknik-kabul)
 
 Dondurulmuş 12 olumlu ve 4 olumsuz vakanın SHA-256 değeri `b5063c612c7f182464f581872b01836944db2201a0bd88d91d5dbc1c9fca9300`. 05'in 24 olumlu ve 4 olumsuz vakalık giriş özeti `1feda75de86268aa82206908cf0bcf039ad17b9481248f31b1e03d7781d73814`. Kayıtlar proje, kaynak hash'i, kanıt konumu, yön veya koşul, izin bağlamı ve kabul eşiğini içerir. Beklenenler sabit Git nesneleri, bağımsız kaynak incelemesi ve GPU ODI XML'in yerel anahtar kontrolüyle ilişkilendirildi.
 

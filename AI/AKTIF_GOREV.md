@@ -89,6 +89,10 @@ Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve som
 
 ## 6. Doğrulanmış adımlar
 
+### 17.12.2026 · F03 nihai kabulü
+
+Son ürün davranışı ve v15 adaylarında üç ardışık Git/ODI koşumu 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata verdi. Ayrı GPU DEV adayının üç gerçek Oracle vakasıyla birleştirilen 05 sonucu üç kez ilk beş 24/24, kaynak kanıtı 24/24, exact ilk sıra 8/8 ve olumsuz 4/4. Gerçek Codex ve OpenCode aday doğrulaması, model kesintisi, proje/kanıt izolasyonu ve paket sabitleme geçti. F03 `PASS`. [Birleşik nihai kabul raporu](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
+
 ### 17.12.2026 · Geniş aday istemcileri ve gerçek GPU uzman sonuçları
 
 Codex, son GPU ve SKY Git v15 adaylarını iki ayrı salt okunur yerel MCP sürecinde açtı. Her iki adayda beş araç, hibrit ilk sıra, kaynak kanıtı ve paket sabitleme geçti. OpenCode 2.5.1 aynı iki aday bağlantısını doğruladı. Adaylar etkinleştirilmedi.
