@@ -6,6 +6,20 @@
 
 Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler kendi kaynak, paket ve uygulama sürümleriyle aşağıda korunur. İlk teslim için GPU Git, GPU DEV karma ve SKY Git ayrı kapsamlar olarak ele alındı. GPU ODI 11g ve 12c zorunlu kaldı. SKY ODI `OUT_OF_SCOPE` olarak kaydedildi. 02C açık uçlu kalibrasyonu `PAUSED_BY_USER` kaldı.
 
+### Yerel doğrulama ve işletim
+
+| Kontrol | Sonuç |
+|---|---|
+| Yönetim Python | 232 testten 222 geçti. İzole runtime gerektiren 10 test yönetim profilinde atlandı ve runtime profilinde çalıştı. |
+| Runtime Python | 17/17. Ayrı yönetim onay/yayın testinde izole runtime MCP çağrısı da geçti. |
+| UI ve bağımlılıklar | TypeScript/Vite derlemesi ve 14 birleşik Edge senaryosu geçti. Üç Oracle/uzman fixture senaryosu da geçti. Gerçek v15 adayları 320, 1.440 ve 1.920 piksel, açık/koyu tema ve klavyeyle incelendi. Gerçek v15 embedding çağrı kayıtları arayüzde GPU 16 ve SKY 59 olarak görüldü. Vite ana bundle boyutu uyarısı verdi. |
+| MCP istemcileri | Ayrı yerel aktif GPU/SKY dilimlerinde Codex beş aracın tamamını çağırdı. OpenCode 2.5.1 iki bağlantıda `connected` verdi. Geniş adayların vaka kanıtı salt okunur yerel Streamable HTTP üzerinden üretildi. |
+| TLS ve yetki | Yerel TLS 1.3, zorunlu test CA, yanlış proje/Origin 403, eksik kimlik 401, yanlış Host 421. Sorgu embedding taşıması güvenilmeyen sertifikayı reddetti. |
+| Normal yayın ve geri dönüş | Yerel imzalı pilot ve sentetik yayın çatışması, geri dönüş, paket bütünlüğü ve pointer öncesi/sonrası süreç kesintisi geçti. Geniş GPU/SKY paketleri normal onayda `PACKAGE_COVERAGE_BLOCKED`. |
+| Dış kanıt | Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı doğrulanamadı. Container ve kurum CI yürütmesi `NOT_RUN`. |
+
+Yönetim kurulumu, izole runtime, yerel Edge ve imzalı yayın komutları işletim kaydındadır. Repo dışı doğrulama kökü `%LOCALAPPDATA%/cortex/kanit/08-final-20261217`. Önceki dondurma dökümleri yan dizinlerde korunur. [İşletim ve tekrar komutları](18_ISLETIM_VE_KABUL.md#yeniden-çalıştırma) · [Güvenlik kontrolleri](#17-aralık--veri-çıkışı-ve-yerel-yayın-dayanıklılığı)
+
 ### Zorunlu kaynak kapsamı
 
 | Zorunlu kaynak | v13 | v15 | Açık bulgunun türü ve çözüm girdisi |
@@ -37,9 +51,9 @@ Nihai set için bağımsız gerçek sorgu modelinde ilk 16 üretken yanıtın 14
 
 Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sabitler. Docker Official Image registry yanıtının ham SHA-256 özeti başlıkla bire bir uyuştu. Çok mimarili manifestte Linux amd64 ve arm64 bulundu. Yönetim, runtime ve UI için ayrı CycloneDX SBOM üretildi. Aynı yerel bağımlılık setlerinde pip-audit ve npm audit bilinen açık bildirmedi. SEC-35'in container derleme ve kurum CI yürütme kanıtı `NOT_RUN`. Repo dışı kayıtlar `runtime-oci-taban.local.json`, `management.cdx.json`, `runtime.cdx.json` ve `ui.cdx.json`. [Docker resmi taban imajı](https://hub.docker.com/_/python)
 
-### Gerçek GPU DEV ara indeksi ve hedefli uzman doğrulaması
+### Gerçek GPU DEV indeksi ve hedefli uzman doğrulaması
 
-Onaylı GPU DEV metadata snapshot, GPU kod ve iki GPU ODI XML girdisi normal yönetim API ve worker akışında birlikte kullanıldı. v14 ara adayı 63.126/63.126 uygun parçada tam embedding indeksine ulaştı. 2.139 başarılı gerçek embedding isteği 6.425.329 giriş tokenı ve 0,064253290 USD hesaplanan maliyet kaydetti. Cache tokenı bildirilmedi. Normal onay altı zorunlu kaynağın kapsam engelinde durdu. v14'ün kapsam ve paket bütünlüğü repo dışı `oracle-vektor-v14.local.json` ile doğrulandı.
+Onaylı GPU DEV metadata snapshot, GPU kod ve iki GPU ODI XML girdisi normal yönetim API ve worker akışında birlikte kullanıldı. v14 ara adayı 63.126/63.126 uygun parçada tam embedding indeksine ulaştı. 2.139 başarılı gerçek embedding isteği 6.425.329 giriş tokenı ve 0,064253290 USD hesaplanan maliyet kaydetti. Cache tokenı bildirilmedi. v15 karma adayının 63.126 parçasının tamamı aynı 1.024 boyutlu ve L2 normal vektörlerle doğrulandı. Yeni model isteği 0. v15 manifest SHA-256 özeti `43ea7f373d072c3dea16e4e5bdd370f8641180d94629c60f737be5cb8e731c97`. Normal onay iki sürümde de altı zorunlu kaynağın kapsam engelinde durdu. Dondurulmuş 05'in üç Oracle vakası v15 adayındaki DEV ortamı, kaynak özeti ve eşdeğer kaynak konumuna bağlandı. Repo dışı doğrulamalar `oracle-vektor-v14.local.json`, `oracle-vektor-v15.local.json` ve `stage05-oracle-esdegerlik-v15.local.json`.
 
 | Dondurulmuş 02C vakası | Sonuç | İstek | Girdi / çıktı tokenı | Hesaplanan USD |
 |---|---|---:|---:|---:|
@@ -61,8 +75,9 @@ Onaylı GPU DEV metadata snapshot, GPU kod ve iki GPU ODI XML girdisi normal yö
 | SEC-06 ve SEC-09 | Gizli ve bulunmayan kanıt aynı hata biçimini verdi. Geniş yetkili öznenin sayfa işareti dar yetkili özneye kabul edilmedi. |
 | SEC-15 ve SEC-16 | Değişken sorgu girdisi sözcüksel sözleşmede literal kaldı. Otomatik arama yetki dışı sonucu döndürmedi. 33 tokenlı fixture kaynak sınırına takıldı. |
 | CTRL-01 ve CTRL-04 | Doğru yetki görünür kanıtı döndürdü. UTF-8 alıntı 100 karaktere kırpıldığında kaynak ve dönen alıntı özetleri ayrı doğrulandı. Yanıt sözleşmesi ve byte sınırı geçti. |
+| SEC-12, SEC-29, SEC-33 ve SEC-34 | Başka adaydan gelen SQLite, imzasız makbuz ve başka anahtarla imzalanan makbuz normal yayın girişinde reddedildi. Güncel pointer değişmedi. Etkin paketin SQLite bütünlüğü geçti. |
 
-Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Yönetim genel regresyonu 232 koşumdan 222 başarı ve runtime ortamında ayrıca geçirilen 10 atlama kaydetti. Repo dışı doğrulamalar `yerel-yayin-surec-kesintisi.local.json` ve `yerel-izolasyon.local.json` dosyalarında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
+Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Yönetim genel regresyonu 232 koşumdan 222 başarı ve runtime ortamında ayrıca geçirilen 10 atlama kaydetti. Sentetik normal yönetim onay ve yayın regresyonu, ayrı runtime sürecinde MCP çağrısıyla ayrıca geçti. Repo dışı doğrulamalar `yerel-yayin-surec-kesintisi.local.json`, `yerel-izolasyon.local.json` ve `yerel-yayin-butunlugu.local.json` dosyalarında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
 
 ## 17 Aralık · Oracle Git DDL ve yeniden kullanım
 
