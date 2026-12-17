@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex, GPU ve SKY kaynaklarından kanıtlı bilgi paketleri derler. Yönetim aday paketleri inceler. GPU ve SKY MCP süreçleri kendi etkin paketlerini sunar. Partner GPU bileşenidir. İlk teslimde GPU ODI 11g ve 12c zorunlu, SKY ODI kapsam dışıdır. [Güncel kabul](AI/AKTIF_GOREV.md)
+Cortex, GPU ve SKY kaynaklarından kanıtlı bilgi paketleri derler. Yönetim aday paketleri inceler. GPU ve SKY MCP süreçleri kendi etkin paketlerini sunar. Partner GPU bileşenidir. İlk teslimde GPU ODI 11g ve 12c zorunlu, SKY ODI kapsam dışıdır. [Aktif görev](AI/AKTIF_GOREV.md) · [Aşama 08 kabul raporu](AI/16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 
 ## Yerel geliştirme
 
@@ -14,7 +14,7 @@ python -m venv .cortex-management
 python -m venv .cortex-runtime
 ./.cortex-runtime/Scripts/python -m pip install -r apps/runtime/requirements.txt
 ./.cortex-runtime/Scripts/python -m apps.runtime --project gpu --package local/test-package
-./.cortex-management/Scripts/python -m unittest discover -v
+./.cortex-management/Scripts/python -m unittest discover -s tests -p 'test_*.py' -q
 ./.cortex-runtime/Scripts/python -m unittest tests.test_t01 tests.test_t10 -v
 ```
 
@@ -58,7 +58,7 @@ Canlı iş DB'sine bağlanılmaz, SQL/INSERT çalıştırılmaz. Modelin oluştu
 | 11 PoC/değerlendirme | Yerel PoC sonuçları, 24 sentetik vaka+kanıt korpusu, 6 ODI tohumu, kurum smoke betiği; gerçek kurum deneyleri NOT_RUN |
 | 12 teknik doküman ve görevler | Karar/izlenebilirlik/komite notu, T01–T16 uygulama planı, aktif görev |
 
-Yerel kontroller: **31 sözleşme/SQLite PoC**, **6 sayaç kontrolü**, **20 ekran durum kontrolü** başarılı. Yedi ekranın HTML yapısı ayrıca kontrol edildi. Bunlar üç farklı hazırlık kontrol grubudur; ürünün 57 güvenlik testini geçtiği gibi yorumlanmamalıdır. Gerçek tarayıcı görsel kontrolü ve kurum ağı deneyleri yapılmadı.
+Hazırlık paketinde 31 sözleşme/SQLite PoC, 6 sayaç ve 20 ekran durumu kontrolü geçti. Yedi taslak ekranın HTML yapısı ayrıca incelendi. Ürünün güncel Edge ve güvenlik sonuçları Aşama 08 raporundadır. [Aşama 08 kabul raporu](AI/16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 
 ## Klasörler
 

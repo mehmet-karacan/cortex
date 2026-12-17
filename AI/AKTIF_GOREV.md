@@ -89,6 +89,10 @@ Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve som
 
 ## 6. Doğrulanmış adımlar
 
+### 17.12.2026 · DEV v14 ara indeksi ve iki dondurulmuş 02C odağı
+
+Onaylı mevcut DEV snapshot, Git kod ve iki zorunlu GPU ODI girdisi ile v14 karma aday 63.126/63.126 vektöre ulaştı. 2.139 gerçek embedding isteğinde 6.425.329 giriş tokenı ölçüldü. Normal onay altı zorunlu kaynak engelini korudu. v15'in artımlı işi bu doğrulanmış ara indeksi temel alır. Dondurulmuş `SKY-JAVA-01` ve `GPU-NAMESPACE-01` vakaları gerçek uzman, sentez ve bağımsız doğrulamayla geçti. İki hedefli koşum 36 gerçek istek kaydetti. Geniş uzman ve 29 vaka kapanışı ayrı izlenir.
+
 ### 17.12.2026 · Runtime OCI taban imajı
 
 Mevcut Python 3.13.17 slim tabanı Docker Official Image çok mimarili manifest özetine sabitlendi. Registry gövdesi, SHA-256 başlığı ve Linux amd64/arm64 girişleri doğrulandı. Bu ortamda container motoru ve kurum CI runner'ı erişilebilir olmadığından imaj derleme ve CI çalıştırma kanıtı `NOT_RUN`.

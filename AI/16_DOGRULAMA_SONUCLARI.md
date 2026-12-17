@@ -37,6 +37,17 @@ Nihai set için bağımsız gerçek sorgu modelinde ilk 16 üretken yanıtın 14
 
 Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sabitler. Docker Official Image registry yanıtının ham SHA-256 özeti başlıkla bire bir uyuştu. Çok mimarili manifestte Linux amd64 ve arm64 bulundu. Yönetim, runtime ve UI için ayrı CycloneDX SBOM üretildi. Aynı yerel bağımlılık setlerinde pip-audit ve npm audit bilinen açık bildirmedi. SEC-35'in container derleme ve kurum CI yürütme kanıtı `NOT_RUN`. Repo dışı kayıtlar `runtime-oci-taban.local.json`, `management.cdx.json`, `runtime.cdx.json` ve `ui.cdx.json`. [Docker resmi taban imajı](https://hub.docker.com/_/python)
 
+### Gerçek GPU DEV ara indeksi ve hedefli uzman doğrulaması
+
+Onaylı GPU DEV metadata snapshot, GPU kod ve iki GPU ODI XML girdisi normal yönetim API ve worker akışında birlikte kullanıldı. v14 ara adayı 63.126/63.126 uygun parçada tam embedding indeksine ulaştı. 2.139 başarılı gerçek embedding isteği 6.425.329 giriş tokenı ve 0,064253290 USD hesaplanan maliyet kaydetti. Cache tokenı bildirilmedi. Normal onay altı zorunlu kaynağın kapsam engelinde durdu. v14'ün kapsam ve paket bütünlüğü repo dışı `oracle-vektor-v14.local.json` ile doğrulandı.
+
+| Dondurulmuş 02C vakası | Sonuç | İstek | Girdi / çıktı tokenı | Hesaplanan USD |
+|---|---|---:|---:|---:|
+| SKY-JAVA-01 | PASS | 12 | 21.944 / 11.108 | 0,034938400 |
+| GPU-NAMESPACE-01 | PASS | 24 | 39.761 / 26.617 | 0,071476415 |
+
+İki koşumda gerçek Qwen uzman ve doğrulayıcı, DeepSeek keşif ve sentez, Embedding-IT parça vektörü kullandı. GPU namespace vakasında yeni sabit Qwen biçimiyle üç uzman çağrısının üçü de geçti. Beş DeepSeek sentez ve bir Qwen inceleme reddi maliyete dahil edildi. Aynı vakada kaynak hash'leri ve yanlış namespace kontrolü ayrı doğrulandı. Açık uçlu 02C kalibrasyonu kapalı kaldı. Repo dışı raporlar `02c-odak-sonuc.local.json` ve `02c-odak-bicim-sonuc.local.json`.
+
 ## 17 Aralık · Veri çıkışı ve yerel yayın dayanıklılığı
 
 | Kontrol | Doğrulanmış yerel sonuç |
@@ -46,8 +57,12 @@ Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sa
 | SEC-27 ve CTRL-02 | Kişisel veri biçimli sentetik sorgu için model isteği 0. Otomatik kip yerel aramaya geçti. Açık hibrit isteği `DEPENDENCY_UNAVAILABLE` döndürdü. Meşru teknik sorgu hibrit taşımasına geçti. |
 | SEC-28 | Yeniden hesaplanmış manifest/paket özetlerine rağmen şema dışı SQLite görünümü normal yayın kapısında reddedildi. Önceki paket etkin kaldı. |
 | SEC-14, Windows | Ayrı sentetik yayın süreci pointer değişiminden hemen önce ve hemen sonra durduruldu. Yeniden açılış önce eski, sonra yeni tam paketi gördü. SQLite bütünlük ve manifest özeti eşliği iki durumda da geçti. Sonlandığı doğrulanan sürecin bıraktığı yayın kilidi kaldırılınca normal yayın yeniden çalıştı. |
+| SEC-01, SEC-02, SEC-03 | Eksik, yanlış audience ve süresi geçmiş kimliklerde MCP 401. Paket açma sayısı 0. |
+| SEC-06 ve SEC-09 | Gizli ve bulunmayan kanıt aynı hata biçimini verdi. Geniş yetkili öznenin sayfa işareti dar yetkili özneye kabul edilmedi. |
+| SEC-15 ve SEC-16 | Değişken sorgu girdisi sözcüksel sözleşmede literal kaldı. Otomatik arama yetki dışı sonucu döndürmedi. 33 tokenlı fixture kaynak sınırına takıldı. |
+| CTRL-01 ve CTRL-04 | Doğru yetki görünür kanıtı döndürdü. UTF-8 alıntı 100 karaktere kırpıldığında kaynak ve dönen alıntı özetleri ayrı doğrulandı. Yanıt sözleşmesi ve byte sınırı geçti. |
 
-Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Süreç kesintisi kanıtı repo dışında `yerel-yayin-surec-kesintisi.local.json` dosyasında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
+Ayrı runtime sözleşme ve MCP regresyonu 17/17, yönetim yayın regresyonu 5/5. Yönetim genel regresyonu 232 koşumdan 222 başarı ve runtime ortamında ayrıca geçirilen 10 atlama kaydetti. Repo dışı doğrulamalar `yerel-yayin-surec-kesintisi.local.json` ve `yerel-izolasyon.local.json` dosyalarında. Yerel TLS, yönetim ve tedarik zinciri kanıtları ayrı kayıtlarda tutulur.
 
 ## 17 Aralık · Oracle Git DDL ve yeniden kullanım
 
