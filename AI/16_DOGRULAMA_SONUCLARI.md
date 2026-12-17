@@ -53,6 +53,20 @@ Yeni uzman planı, Oracle nesnelerini dosya klasörü yerine aynı kaynak, şema
 
 Bu ölçüm gerçek aday planlarına aittir. Model çağrısı 0. Tam anlamsal sonuç için ayrı gerçek uzman, sentez ve inceleme koşumu gerekir. Yönetim testlerinde 227 koşumdan 220'si geçti, 7 ayrı runtime testi izole ortamda karşılandı. Edge birleşik koşumu 14/14. Gerçek v15 yönetim görünümü GPU 16 ve SKY 59 ölçülen çağrıyı gösterdi. 320 piksel koyu temada yatay sayfa taşması gözlenmedi. Kanıt dosyaları `git-vektor-v15.local.json`, `artimli-degisikliksiz-v15.local.json`, `oracle-model-gruplama.local.json`, `mcp-hibrit-kabul-v15.local.json` ve `edge-vektor-v15/kontrol.local.json`.
 
+## 17 Aralık · Üç Git hibrit koşumu ve üretken yanıt
+
+| Tekrar | GPU olumlu | SKY olumlu | Olumsuz | Kritik hata | 05 ilk beş / kanıt | Exact ilk sıra | 05 p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 6/6 | 6/6 | 4/4 | 0 | 21/21 · 21/21 | 8/8 | 1.145,41 ms |
+| 2 | 6/6 | 6/6 | 4/4 | 0 | 21/21 · 21/21 | 8/8 | 992,28 ms |
+| 3 | 6/6 | 6/6 | 4/4 | 0 | 21/21 · 21/21 | 8/8 | 1.041,68 ms |
+
+İki ayrı aday servisi aynı doğrulanmış GPU/SKY Git v15 paketlerini ve kurumsal embedding dağıtımını kullandı. Üç Oracle ilişkisi `CANDIDATE` derecesini korudu. Beş araç, yanlış proje reddi, kanıt yetkisi reddi, paket sabitleme ve sorgu geçidi zaman aşımı ölçüldü. 05'in dört negatif vakası üç koşumda geçti. Ayrı DEV paketindeki üç tarihsel vaka yukarıdaki 21'e dahil edilmez.
+
+Bağımsız sorgu profiliyle ilk üretken yanıtlarda 14/16 eşleşti. GPU ODI yazma hedefinin katalog etiketi açıkça verildiğinde hedef vakası geçti. SKY yanlış namespace vakasında yapılandırılmış cevap, yanlış adı reddetti ve doğru kanonik aday hedefi kaynak kanıtıyla verdi. Aynı paketler ve beklenenler üzerinde ilk koşum ve odak tekrarları 19 gerçek çağrı, 5.972 giriş tokenı ve 5.027 çıktı tokenı üretti. Cache tokenı bildirilmedi. Bu ölçüm, geniş uzman paketi yerine geçmez.
+
+Qwen biçim değişikliği, yeni işlerde uzman isteğinin JSON alanlarını ve geçerli iddia türlerini sabitler. Yerel denetimler kanıt ve kapsam bağlarını yine denetler. İzinli yönetim geçidinde sentetik şema denemesi 56 giriş ve 151 çıktı tokenıyla `stop` ve beklenen nesne verdi. Gerçek GPU 02C işindeki biçim ve muhasebe kanıtı ayrı izlenir. Repo dışı raporlar `mcp-hibrit-kabul-v15-egress-oncesi.local.json`, `uretken-yanit-kabulu.local.json`, `uretken-yanit-odak-kabulu.local.json`, `uretken-sky13-kabul.local.json` ve `qwen-iddia-semasi.local.json`.
+
 ## Aşama 08 · Yayın engellerinin kaynak doğrulaması
 
 14.12.2026 tarihinde `6244423` üzerinden devam edildi. Yönetim API ve worker, aynı sabit GPU Git ve SKY Git snapshot'larından `cortex-structural-v13` adayları oluşturdu. SQLite, FTS, kapsam, manifest ve kaynak hash kontrolleri geçti. Önceki 61.394 GPU ve 46.759 SKY nesnesinin kimlikleri ile önceki ilişki ve kanıt kayıtları korundu. İki adayda da normal onay kapsamı kontrolü `PACKAGE_COVERAGE_BLOCKED` döndürdü.

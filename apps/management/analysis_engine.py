@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from apps.management import build_progress
 from apps.management.analysis_claims import (
-    CLAIM_FIELDS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
@@ -80,17 +80,37 @@ def calibrated_output(role, planned, context_bytes):
     return planned
 
 
-def review_format(payload):
-    def strict_object(properties):
-        return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+def _strict_object(properties):
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
+
+def _schema_format(name, schema):
+    return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
+
+
+def claims_format(context_id):
+    label = {"type": "string"}
+    optional = {"type": ["string", "null"]}
+    claim = _strict_object({
+        "unit_id": label, "anchor_id": label, "kind": label | {"enum": sorted(CLAIM_KINDS)},
+        "summary": label, "detail": optional, "target_id": optional, "relation_kind": optional,
+        "evidence": {"type": "array", "items": label},
+    })
+    unresolved = _strict_object({"unit_id": label, "reason": label | {"enum": sorted(UNRESOLVED_REASONS)}})
+    schema = _strict_object({"context_id": label | {"enum": [context_id]},
+                             "claims": {"type": "array", "items": claim},
+                             "unresolved": {"type": "array", "items": unresolved}})
+    return _schema_format("cortex_evidence_claims", schema)
+
+
+def review_format(payload):
     decisions = ["SUPPORTED", "CONTRADICTED", "INSUFFICIENT_EVIDENCE"]
-    item = strict_object({"claim_id": {"type": "string", "enum": [claim["claim_id"] for claim in payload["claims"]]},
+    item = _strict_object({"claim_id": {"type": "string", "enum": [claim["claim_id"] for claim in payload["claims"]]},
                           "decision": {"type": "string", "enum": decisions},
                           "evidence_ids": {"type": "array", "items": {"type": "string", "enum": sorted(payload["evidence"])}}})
-    schema = strict_object({"context_id": {"type": "string", "enum": [payload["context_id"]]},
+    schema = _strict_object({"context_id": {"type": "string", "enum": [payload["context_id"]]},
                             "reviews": {"type": "array", "items": item}})
-    return {"type": "json_schema", "json_schema": {"name": "cortex_evidence_review", "strict": True, "schema": schema}}
+    return _schema_format("cortex_evidence_review", schema)
 
 
 def parse_discovery(body, keys, *, require_all=True):
@@ -332,13 +352,14 @@ def structural_plan(database, queue, lease, snapshot, expected_sources, sources,
 
 
 class AnalysisEngine:
-    def __init__(self, models, expected_sources, sources, *, group_oracle=False):
+    def __init__(self, models, expected_sources, sources, *, group_oracle=False, strict_claim_schema=False):
         # ModelTask is defined by the existing worker checkpoint implementation.
         from apps.management.build_models import ModelTask
         self.ModelTask = ModelTask
         self.models, self.expected, self.sources = models, expected_sources, sources
         self.policy, self.snapshot = models.policy, models.snapshot
         self.group_oracle = group_oracle
+        self.strict_claim_schema = strict_claim_schema
         self.counts = Counter()
         self.rejections = Counter()
         self.deferred = Counter()
@@ -403,6 +424,8 @@ class AnalysisEngine:
             data["reasoning_effort"] = effort
         if self.prompt_version in ADAPTIVE_VERSIONS and role == "verification" and alias == QWEN and profile is None:
             data["response_format"] = review_format(payload)
+        if self.strict_claim_schema and alias == QWEN and role in {"analysis", "synthesis"} and self.prompt_version != LEGACY_PROMPT:
+            data["response_format"] = claims_format(payload["batch"]["id"])
         limits = request_limits(alias, "completion", data, max_output=max(2048, output), profile=profile)
         return self.ModelTask(key, role, alias, "completion", data, check, self.prompt_version, context_id, limits,
                               specialist_key=expert["key"] if expert else None)
@@ -410,6 +433,8 @@ class AnalysisEngine:
     def reusable_spec(self, spec, payload, bindings=(), refs=(), rebind=None):
         # Yalnız istek ve ACL kanıtı bire bir eşleşirse snapshot'a özgü referansları yeniden bağla.
         data = spec.data | {"messages": [spec.data["messages"][0], {"role": "user", "content": canonical(payload)}]}
+        if data.get("response_format", {}).get("json_schema", {}).get("name") == "cortex_evidence_claims":
+            data["response_format"] = claims_format(payload["batch"]["id"])
         key = identity("incremental-analysis-replay-v1", COMPILER, spec.prompt_version, spec.role, spec.alias,
                        spec.specialist_key, self.policy.as_settings(), data, bindings)
         return replace(spec, replay_key=key, replay_refs=tuple(refs), rebind=rebind)

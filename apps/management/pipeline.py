@@ -389,6 +389,8 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         if policy_fingerprint is not None:
             selection["model_policy"] = policy_fingerprint
             selection["embedding_preprocessing"] = CONTEXT_PREPROCESSING
+            if not embedding_only:
+                selection["analysis_wire_format"] = "claims-json-schema-v1"
         if embedding_only:
             selection["embedding_only"] = True
         if mode == "incremental":
@@ -986,7 +988,9 @@ def worker_build(queue, root, lease, cancelled):
                 _load_legacy_vectors(models, root, origin, project, snapshot)
             embedding_only = config_record and saved_selection.get("embedding_only")
             group_oracle = bool(config_record and saved_selection.get("analysis_grouping") == "oracle-schema-v1")
-            engine = AnalysisEngine(models, expected, sources, group_oracle=group_oracle) if models and not embedding_only else None
+            strict_claim_schema = bool(config_record and saved_selection.get("analysis_wire_format") == "claims-json-schema-v1")
+            engine = (AnalysisEngine(models, expected, sources, group_oracle=group_oracle,
+                                     strict_claim_schema=strict_claim_schema) if models and not embedding_only else None)
             if engine and baseline_db is not None and full_incremental_analysis:
                 models.load_incremental_outputs(impact_report["previous_job"])
             vectors = None

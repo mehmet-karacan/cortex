@@ -110,3 +110,9 @@ Kapsam ve başlangıç kaydı `fa70832` olarak doğrulanan Cortex `origin/main` 
 ### 17.12.2026 · Güncel Git indeksi ve ölçek kontrolü
 
 `56db072` gönderimi doğrulandı. GPU ve SKY Git v15 adaylarında uygun parçaların tamamı 1.024 boyutlu ve normalize. Normal yayın onayı zorunlu kaynak kapsamı nedeniyle iki adayı da reddetti. Aynı girdilerle artımlı çalışmada iki projede de yeni paket ve model isteği 0. İlk geniş hibrit denemesi GPU'da kapasite sınırına takıldı. Düzeltilen arama, ilk tam koşumda dondurulmuş 12/4 ve Git/ODI kapsamına uyan 05 vakalarını geçti. Oracle DEV araması ve sonraki tekrarlar ayrı kanıtlanıyor.
+
+### 17.12.2026 · Üretken yanıt ve uzman biçimi
+
+`a827750` gönderimi doğrulandı. Git adaylarında kapasite düzeltmesinden sonra üç ardışık 12/4 koşumu tamamlandı. 05'in uygulanan 21 vakası her koşumda beklenen kaynak kanıtını ve ilk beşi korudu. Üretken yanıtta ilk 16 vakanın 14'ü geçti. ODI hedef etiketi ve yanlış namespace kontrolü için üç hedefli denemeyle kalan iki vaka geçti. Dondurulmuş kaynak ve vaka beklenenleri korunarak 19 gerçek sorgu-model isteği ölçüldü. Geniş uzman analizi ve Oracle DEV gerçek hibrit kontrolü bu adımın dışında açık kalır.
+
+Qwen uzman isteklerinde görülen biçim retleri için yeni işlerin yapılandırılmış yanıt biçimi sabitlendi. Sunucu kanıt, kapsam, kaynak hash'i, ilişki yönü ve bağımsız inceleme denetimlerini sürdürür. İzinli yönetim geçidinde küçük gerçek şema isteği geçti. Önceden kuyruğa alınan iş kendi kayıtlı biçimiyle sürer.
