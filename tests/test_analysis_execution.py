@@ -179,6 +179,47 @@ class AnalysisExecutionTests(unittest.TestCase):
         self.assertEqual(self.rows("SELECT status FROM model_call ORDER BY rowid"),
                          [("SUCCEEDED",), ("OUTCOME_UNKNOWN",)])
 
+    def test_transport_outage_stops_new_calls_and_resume_preserves_uncertain_attempts(self):
+        def disconnected(_request):
+            raise httpx.ReadError("fixture")
+
+        models = self.build(disconnected)
+        first, second, pending = (self.spec(name) for name in ("first", "second", "pending"))
+        with patch("apps.management.build_models.TRANSPORT_COOLDOWN", 0):
+            with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN"):
+                models.execute_task(first)
+            with self.assertRaisesRegex(ModelFault, "MODEL_GATEWAY_UNAVAILABLE"):
+                models.execute_task(second)
+            with self.assertRaisesRegex(ModelFault, "MODEL_GATEWAY_UNAVAILABLE") as stopped:
+                models.execute_task(pending)
+        self.assertFalse(stopped.exception.unknown)
+        self.assertEqual(self.rows("SELECT status FROM model_call ORDER BY rowid"),
+                         [("OUTCOME_UNKNOWN",), ("OUTCOME_UNKNOWN",)])
+
+        resumed = self.build(lambda _: response("recovered"), lease=self.resume())
+        for spec in (first, second):
+            with self.assertRaisesRegex(ModelFault, "MODEL_CHECKPOINT_OUTCOME_UNKNOWN"):
+                resumed.execute_task(spec)
+        self.assertEqual(resumed.execute_task(pending), "recovered")
+        self.assertEqual(self.rows("SELECT status FROM model_call ORDER BY rowid"),
+                         [("OUTCOME_UNKNOWN",), ("OUTCOME_UNKNOWN",), ("SUCCEEDED",)])
+
+    def test_confirmed_response_resets_the_transport_failure_count(self):
+        replies = iter((None, "first", None, "second"))
+
+        def provider(_request):
+            value = next(replies)
+            if value is None:
+                raise httpx.ReadError("fixture")
+            return response(value)
+
+        models = self.build(provider)
+        with patch("apps.management.build_models.TRANSPORT_COOLDOWN", 0):
+            for value in ("first", "second"):
+                with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN"):
+                    models.execute_task(self.spec(value + "-uncertain"))
+                self.assertEqual(models.execute_task(self.spec(value)), value)
+
     def test_cancelled_worker_keeps_usage_but_cannot_publish(self):
         def provider(_request):
             self.queue.transition(self.job, "fixture", {"gpu"}, "cancel")

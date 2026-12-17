@@ -55,6 +55,8 @@ Odak adayında 64.479 mevcut vektör bire bir aynı baytlarla korundu. Bir embed
 
 İş defterinden ayrı yürütülen denetim, iki gerçek odak adayında manifest ve uzman planı özetlerini, sentez düğümlerinin girdilerini, inceleme kararlarının kaynak kanıtını ve pakete yazılan kayıtların erişim kapsamını eşleştirdi. İlk adayda 30/30 inceleme, üç tamamlanmış sentez düğümü ve iki açık sentez düğümü doğrulandı. İkinci adayda 11/11 inceleme ve ayrıştırıcı dayanağı bulunan dört `VERIFIED` ilişki doğrulandı. Üç geniş aday için bu denetim, terminal aday çıktısı oluştuğunda rapor kaydından önce çalışır. Repo dışı denetim kaydı her adayın `bagimsiz-f02-denetimi.local.json` dosyasında tutulur.
 
+17 Aralık 20:36:44–20:37:25 TSİ aralığında üç işin model taşıması eşzamanlı kesildi. GPU Git'te 661, GPU DEV karmada 674, SKY Git'te 638 çağrı `MODEL_TRANSPORT_UNKNOWN` ile sonuçlandı. 1.973 denemenin son durumu `OUTCOME_UNKNOWN`. Bunlar iş defterindeki teknik çağrı kayıtlarıdır. Yeni worker ilk belirsiz taşıma sonucundan sonra kısa bekleme uygular. Başarılı yanıt alınmadan ikinci belirsiz taşıma sonucu oluşursa yeni çağrıları `MODEL_GATEWAY_UNAVAILABLE` ile durdurur. Başarılı checkpoint'ler ve önceki belirsiz çağrılar korunur. Güvenli devam, henüz model isteği gönderilmemiş görevleri kapsar.
+
 ### SKY ODI 11g · Yerel dosya incelemesi
 
 `SmartExport_SKY_for_11g.xml` 731.371.487 bayt. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`. Başlık 11g profiliyle eşleşti. DTD ve dış varlıklar kapalı akışlı kontrolde 6.810.987 XML düğümü ve 542.631 nesne okundu. Ayrıştırıcının desteklediği sınıflarda 261.439 benzersiz yerel anahtar bulundu. Tekrarlı anahtar sayısı 0.

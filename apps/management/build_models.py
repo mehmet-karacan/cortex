@@ -36,6 +36,8 @@ VECTOR_CACHE = "embedding-cache-v1"
 DEFAULT_ANALYSIS_WORKERS = 2
 MAX_ANALYSIS_WORKERS = 8
 MAX_RETRY_DELAY = 30
+TRANSPORT_COOLDOWN = 10
+TRANSPORT_FAILURE_LIMIT = 2
 CHECKPOINT_LIMIT = 256 * 1024
 REPAIRABLE_RESPONSES = (CORRECTABLE_OUTPUT_ERRORS - {REASONING_EXHAUSTED}) | {
     "ANALYSIS_DISCOVERY_INVALID", "COMPLETION_SHAPE_INVALID",
@@ -203,6 +205,7 @@ class BuildModels:
         self.project, self.reuse_cache, self.used = project, reuse_cache, set()
         self._rate_lock = Lock()
         self._next_request_at = 0
+        self._transport_failures = 0
         self.replay_outputs = {}
         self.reused_completions = Counter()
         self.batch_size = 32 if policy.encoding == "base64" else BUILD_BATCH_SIZE
@@ -529,7 +532,7 @@ class BuildModels:
                 return identifier, None, reason
             rate_limited_vector = spec.role == "vectorize" and reason == "MODEL_RATE_LIMITED"
             if ((spec.prompt_version != PROMPT or spec.role == "vectorize") and task["status"] in {"FAILED", "SKIPPED"}
-                and reason not in {None, "BUDGET_EXCEEDED"} and not rate_limited_vector):
+                and reason not in {None, "BUDGET_EXCEEDED", "MODEL_GATEWAY_UNAVAILABLE"} and not rate_limited_vector):
                 return identifier, None, reason
         else:
             identifier = self._insert_pending(db, spec.key, spec.role, key_fingerprint, metadata)
@@ -572,15 +575,17 @@ class BuildModels:
         return checksum, normal
 
     def _wait_for_gateway(self):
-        with self._rate_lock:
-            wait = self._next_request_at - time.monotonic()
-        while wait > 0:
+        while True:
+            with self._rate_lock:
+                if self._transport_failures >= TRANSPORT_FAILURE_LIMIT:
+                    raise ModelFault("MODEL_GATEWAY_UNAVAILABLE")
+                wait = self._next_request_at - time.monotonic()
+            if wait <= 0:
+                return
             if wait > MAX_RETRY_DELAY:
                 raise ModelFault("MODEL_RATE_LIMITED")
             if self.stopped.wait(wait):
                 raise ModelFault("MODEL_CANCELLED")
-            with self._rate_lock:
-                wait = self._next_request_at - time.monotonic()
 
     def _call_task(self, spec, identifier, deployment, accept):
         retries, repairs = 0, 0
@@ -588,11 +593,19 @@ class BuildModels:
         while True:
             self._wait_for_gateway()
             try:
-                return measured_call(self.queue, self.lease, identifier, self.client, spec.alias, spec.operation,
-                                     data, deployment, self.policy.budget, spec.check,
-                                     prepare=self._save_output, accept=accept, cancelled=self.stopped, limits=spec.limits,
-                                     profile=self.policy.profile(spec.alias))
+                result = measured_call(self.queue, self.lease, identifier, self.client, spec.alias, spec.operation,
+                                       data, deployment, self.policy.budget, spec.check,
+                                       prepare=self._save_output, accept=accept, cancelled=self.stopped, limits=spec.limits,
+                                       profile=self.policy.profile(spec.alias))
             except ModelFault as error:
+                if str(error) == "MODEL_TRANSPORT_UNKNOWN":
+                    # Kesinti sürerse belirsiz denemeleri koru ve yeni işleri checkpoint'te bırak.
+                    with self._rate_lock:
+                        self._transport_failures += 1
+                        self._next_request_at = max(self._next_request_at, time.monotonic() + TRANSPORT_COOLDOWN)
+                        if self._transport_failures >= TRANSPORT_FAILURE_LIMIT:
+                            raise ModelFault("MODEL_GATEWAY_UNAVAILABLE", unknown=True) from None
+                    raise
                 if str(error) == "BUDGET_RESERVED":
                     if self.stopped.wait(0.2):
                         raise ModelFault("MODEL_CANCELLED") from None
@@ -619,6 +632,11 @@ class BuildModels:
                 if error.unknown or retries >= 2 or delay > MAX_RETRY_DELAY:
                     raise
                 retries += 1
+            else:
+                with self._rate_lock:
+                    if self._transport_failures < TRANSPORT_FAILURE_LIMIT:
+                        self._transport_failures = 0
+                return result
 
     def execute_task(self, spec, *, cache_key=None):
         spec = replace(spec, data=deepcopy(spec.data), input_identity=deepcopy(spec.input_identity))
