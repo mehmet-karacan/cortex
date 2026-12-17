@@ -1,5 +1,7 @@
 # Cortex
 
+Cortex, GPU ve SKY kaynaklarından kanıtlı bilgi paketleri derler. Yönetim aday paketleri inceler. GPU ve SKY MCP süreçleri kendi etkin paketlerini sunar. Partner GPU bileşenidir. İlk teslimde GPU ODI 11g ve 12c zorunlu, SKY ODI kapsam dışıdır. [Güncel kabul](AI/AKTIF_GOREV.md)
+
 ## Yerel geliştirme
 
 Yönetim ve MCP runtime için Python 3.13 ortamları ayrıdır. Yönetim arayüzü, worker, runtime ve tekrar çalıştırılabilir pilot komutları [işletim ve kabul kaydında](AI/18_ISLETIM_VE_KABUL.md) bulunur. Aşağıdaki komutlar, yalnız yerel şema ve sentetik paket denemesini çalıştırır.
@@ -18,9 +20,9 @@ python -m venv .cortex-runtime
 
 Sentetik paket yerel test içindir. T01–T16 sonuçları [ürün doğrulama kaydında](AI/16_DOGRULAMA_SONUCLARI.md#ürün-geliştirme-koşumları) izlenir.
 
-## Hazırlık paketi
+## Tarihsel hazırlık paketi
 
-**13. aşamadaki ürün geliştirmesi için tasarım, sözleşme, ekran taslağı ve görev devri hazır.** Bu teslim çalışan kurumsal MCP uygulaması veya PROD yayını değildir. Burada çalıştırılabilen yerel kontroller yapıldı; kurum erişimi ve ürün uygulaması gerektiren kapılar açıkça NOT_RUN olarak kaydedildi.
+Hazırlık paketi, ürün geliştirmesinden önceki tasarım ve doğrulama kayıtlarını içerir. Tarihsel taslak ve PoC ölçümleri kendi hazırlık bağlamında korunur.
 
 ## İlk Açılacak Dosyalar
 
@@ -68,14 +70,18 @@ Yerel kontroller: **31 sözleşme/SQLite PoC**, **6 sayaç kontrolü**, **20 ekr
 
 HTML taslağı dış ağ istemeden çalışır ve sentetik örnekler kullanır. Butonlar tasarım davranışını gösterir; gerçek Git taraması, model çağrısı veya yayın yapmaz. Kaldırılmış ekran yalnız yönetim paket farkında görünür; katalogda tarihsel arama seçeneği yoktur.
 
-## Codex'e Verilecek Mesaj
+## Yönetim ve MCP kurulumu
 
-> Cortex hazırlık paketini repo köküne al. AGENTS.md, AI/AKTIF_GOREV.md ve AI/00_DOSYA_HARITASI.md dosyalarından başla. AI/13_GELISTIRME_PLANI.md içindeki T01–T16 görevlerinin tamamını bağımlılık sırasıyla, her görev sonunda testleri ve checkpointi kaydedip aktif görevi güncelleyerek tekrar onay istemeden uygula. İlgili belgeleri ihtiyaç oldukça oku. GPU/SKY ayrı, Partner GPU altında; runtime yalnız güncel paketi salt okunur okur ve uygulama DB’sine bağlanmaz. Ortak semantic ikon–metin–renk haritasını ve DataGrid/audit standardını koru. Yerel secret kaynağında tanımlanmış cortex-management LiteLLM anahtarıyla yetkili, bütçeli testleri gerçekleştir. Dış entegrasyon engellerini BLOCKED/NOT_RUN olarak kaydet, bağımsız işleri sürdür. Güvenlik kapılarını atlama; PROD yayını ve dış sistem değişikliği yapma. Plan sonunda gerçek sonuçları ve kalan engelleri raporla.
+[Yerel kimlik ve ayar referanslarını](AI/18_ISLETIM_VE_KABUL.md#yönetim-ve-worker-girişleri) hazırladıktan sonra API ve worker'ı aynı çalışma alanıyla ayrı süreçlerde başlatın.
 
-Tekrar erişim veya ürün yaklaşımı kararı bekleyen bir hazırlık işi bırakılmadı. Kurum kimlik/ağ/model/dağıtım bilgileri geliştirmedeki ilgili entegrasyon görevlerinde doğrulanacak; mevcut sırlar bu belgeye taşınmayacak.
+```powershell
+npm --prefix ui ci
+npm --prefix ui run build
+./.cortex-management/Scripts/python -m apps.management init local/management.sqlite
+./.cortex-management/Scripts/python -m apps.management serve local/management.sqlite --workspace local/workspace
+./.cortex-management/Scripts/python -m apps.management worker local/management.sqlite --workspace local/workspace
+```
 
-## Yerel Başlangıç (Son Karar)
+Derlemeler ekranında yapısal, yalnız embedding veya uzman analizi kipini seçin. Yeni iş, geçerli model, rol, efor ve talimat ayarlarını sabitler. Yönetim erişimi `LITELLM_API_KEY` üzerinden çözülür. Güvenilir embedding dağıtım özetini `CORTEX_BUILD_EMBEDDING_DEPLOYMENT_SHA256` ile verin. Uyumlu gateway yanıtı için `CORTEX_BUILD_EMBEDDING_ENCODING=base64` seçilebilir. Sorgu embedding'i ayrı runtime profili kullanır. [Runtime ve yayın kanıtı](AI/18_ISLETIM_VE_KABUL.md#runtime-ve-yayın-kanıtı)
 
-`AI/17_SON_KARARLAR.md` yerel kurulumun kararlarını içerir. Gerçek `.env` repo dışında kalır. Kaynakları yükledikten sonra **Derlemeler → Derle** ile kuyruğu başlatın. Model destekli derleme için worker sürecine `CORTEX_BUILD_MODEL_MAX_NANO_USD`, `CORTEX_BUILD_MODEL_MAX_ATTEMPTS` ve `CORTEX_BUILD_MODEL_REVISION` verin. Son değişken, Yönetim geçidindeki model dağıtımını tanımlayan sabit bir etikettir. Dağıtım değiştiğinde etiketi değiştirin. Yönetim bağlantısı her normal model adımında `LITELLM_API_KEY` ile kullanılır. Bağımsız istemci testleri varsa ayrı sorgu anahtarı kullanabilir.
-
-Üç worker değişkeni verilmezse derleme yapısal ayrıştırma ve metin indeksi üretir. Model bütçesi kısmen tanımlandığında veya bir model adımı bütçeyi aştığında iş hata durumuna geçer. Derlemeler sayfasındaki canlı olaylar ve Model Kullanımı sekmesi ölçülen değerleri gösterir.
+Git DDL ve doğrulanmış DEV metadata için ayrı GPU derleme kapsamları oluşturun. Etkinleştirme kaynak kapsamı, paket bütünlüğü ve imzalı makbuz kontrollerine bağlıdır. Ayrı GPU ve SKY süreçlerinin komutları ve istemci ayarları [Aşama 08 yerel kullanım kaydında](AI/18_ISLETIM_VE_KABUL.md#aşama-08--yerel-kullanım) bulunur.

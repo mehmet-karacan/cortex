@@ -32,6 +32,28 @@ class OracleTests(unittest.TestCase):
         self.assertIn("ORACLE_COLUMN_SCOPE_UNRESOLVED", ambiguous.gaps)
         self.assertFalse(any(link.kind == "transforms_to" for link in ambiguous.relations))
 
+    def test_exported_table_preserves_constraint_state_and_supplemental_membership(self):
+        ddl = (
+            'CREATE TABLE APP.T (\n'
+            '  ID NUMBER NOT NULL ENABLE,\n'
+            '  CONSTRAINT T_PK PRIMARY KEY (ID) DISABLE NOVALIDATE,\n'
+            '  SUPPLEMENTAL LOG GROUP T_LOG (ID) ALWAYS\n'
+            ');'
+        )
+        result = analyze_ddl(ddl, exported_ddl=True)
+        self.assertEqual(result.gaps, [])
+        table = next(item for item in result.entities if item.kind == "table")
+        group = next(item for item in result.entities if item.kind == "oracle_supplemental_log_group")
+        self.assertTrue(group.properties["always"])
+        self.assertEqual([proof.excerpt for proof in table.context_proofs],
+                         ["CONSTRAINT APP.T ID NOT NULL ENABLE", "CONSTRAINT APP.T T_PK DISABLE NOVALIDATE"])
+        self.assertEqual([proof.locator["line_start"] for proof in table.context_proofs], [2, 3])
+        member, = [link for link in result.relations if link.kind == "logs_column"]
+        self.assertEqual((member.origin, member.target), (group.key, ("column", "APP.T.ID")))
+        bad = analyze_ddl(ddl.replace("T_LOG (ID)", "T_LOG (MISSING)"), exported_ddl=True)
+        self.assertIn("ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED", bad.gaps)
+        self.assertFalse(any(link.kind == "logs_column" for link in bad.relations))
+
     def test_exported_index_and_export_administration_records(self):
         index = analyze_ddl(
             "CREATE UNIQUE INDEX APP.I ON APP.T(ID) TABLESPACE TS STORAGE (INITIAL 64K);",
@@ -39,6 +61,10 @@ class OracleTests(unittest.TestCase):
         )
         self.assertEqual([item.key for item in index.entities], [("index", "APP.I")])
         self.assertEqual(index.relations[0].target, ("table", "APP.T"))
+        self.assertEqual(index.relations[1].target, ("oracle_column", "APP.T.ID"))
+        expression = analyze_ddl("CREATE INDEX APP.F ON APP.T(UPPER(ID)) TABLESPACE TS;", exported_ddl=True)
+        self.assertIn("ORACLE_INDEX_EXPRESSION_UNRESOLVED", expression.gaps)
+        self.assertFalse(any(link.kind == "indexes_column" for link in expression.relations))
         for statement in ("COMMENT ON COLUMN APP.T.ID IS 'A note';", "GRANT SELECT ON APP.T TO READER;"):
             result = analyze_ddl(statement, exported_ddl=True)
             self.assertTrue(result.technical_metadata)

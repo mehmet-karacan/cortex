@@ -6,7 +6,7 @@
 
 1. Windows'ta Python 3.13 yönetim ve runtime ortamlarını ayrı kurun. UI için `npm --prefix ui ci` ve `npm --prefix ui run build` çalıştırın. [Kurulum komutları](#yeniden-çalıştırma)
 2. Yönetim API'sini ve worker'ı aynı yerel SQLite dosyası ve çalışma alanıyla ayrı süreçlerde başlatın. Yönetim ve sorgu kimlik bilgileri mevcut güvenli kurulumdan çözülür. Paketi veya ham kaynak dosyalarını Git'e eklemeyin. [Yönetim ve worker girişleri](#yönetim-ve-worker-girişleri)
-3. Üstte GPU veya SKY seçin. Kaynaklar ekranında Bitbucket dalı ve alt dizini, onaylı Oracle metadata hedefi ve kapsamı, ODI Smart Export 11g/12c XML ya da belge yüklemesi tanımlayın. Bağlantı veya hash doğrulamasını kontrol edin. Aynı Oracle nesnesi için Git DDL ve DEV metadata aynı derleme kapsamına girerse kapsamı kaynak seçimiyle ayırın. Partner GPU kapsamındadır.
+3. Üstte GPU veya SKY seçin. Kaynaklar ekranında Bitbucket dalı ve alt dizini, onaylı Oracle metadata hedefi ve kapsamı, ODI Smart Export 11g/12c XML ya da belge yüklemesi tanımlayın. Bağlantı veya hash doğrulamasını kontrol edin. Aynı Oracle nesnesi için Git DDL ve DEV metadata aynı derleme kapsamına girerse kapsamı kaynak seçimiyle ayırın. Partner GPU kapsamındadır. GPU ODI 11g ve 12c zorunludur. SKY ODI ilk teslimin kapsamı dışındadır.
 4. Derlemeler ekranındaki Derle penceresinde yapısal, embedding-only veya yapılandırılmış uzman analizini seçin. Oracle için **Son doğrulanmış Oracle snapshot’ını kullan** seçeneği aynı kaynak ve profil sürümünün doğrulanmış kopyasını sabitler. Seçenek kapalıysa onaylı kaynaktan yeni metadata edinilir. Kaynak kapsamı zaten biliniyorsa Artımlı Güncelle ile önceki tam paketin üstüne yeni snapshot üretin. Değişikliksiz iş geçmişteki pakete bağlanır.
 5. Genel Bakış'ta parser ve kapsam sayaçlarını, Bilgi Keşfi'nde nesne ve ilişki kanıtını inceleyin. Derlemeler ekranında gerçek çağrı, token, süre ve kapsamı kontrol edin. Eksik token veya fatura bilgisi bilinmeyen olarak kalır. `ANALYSIS_INCOMPLETE` veya eksik vektör kapsamı olan adayın yayın kapısı kapalıdır. Kesintiden sonra aynı işe ait iş kaydı ve lease durumunu inceleyin. Belirsiz çağrı sonucu olan bir işi tamamlanmış kabul etmeyin.
 
@@ -29,12 +29,14 @@ OpenCode 2 için proje yapılandırması. Yerel süreçte `CORTEX_GPU_MCP_TOKEN`
         "type": "remote",
         "url": "http://127.0.0.1:8766/mcp",
         "oauth": false,
+        "protocol": "legacy",
         "headers": { "Authorization": "Bearer {env:CORTEX_GPU_MCP_TOKEN}" }
       },
       "cortex-sky": {
         "type": "remote",
         "url": "http://127.0.0.1:8767/mcp",
         "oauth": false,
+        "protocol": "legacy",
         "headers": { "Authorization": "Bearer {env:CORTEX_SKY_MCP_TOKEN}" }
       }
     }
@@ -56,7 +58,11 @@ bearer_token_env_var = "CORTEX_SKY_MCP_TOKEN"
 
 Soruya paket durumuyla başlayın. Bir tablo için `get_catalog_status` ile güncel paketi alın, `search_catalog` ile tam adlı tabloyu bulun, `get_entity` ile nesneyi doğrulayın, `get_relations` ile `contains` ilişkilerinin yönünü okuyun ve `get_evidence` ile istenen kapsamda ilgili kaynak kanıtını alın. Araçlar arasında `expected_package_id` kullanarak tutarlı sürümü sabitleyin. Sorgu modeline erişim kesilirse `auto` sözcüksel erişime iner. Yalnız hybrid istenirse `DEPENDENCY_UNAVAILABLE` görünür.
 
-Aşama 08'in yerel pilotu ve gerçek yönetim adayları `%LOCALAPPDATA%/cortex/kanit/08-final-20261213` içindedir. Test pilotunun paket ve makbuz alanı `pilot-run-02/runtime-final-gpu` ile `pilot-run-02/runtime-final-sky`. Son tam vektörlü GPU Git ve SKY Git adayları `vector-index-bound/packages` altında yönetim incelemesi için korunur. Bu adayların yayın kapsamı kapalıdır. Üç hibrit MCP koşumunun sonucu `mcp-hibrit-kabul-12-4.local.json` dosyasındadır. Önceki Oracle DEV karma adayının yapısal kanıtı `oracle-karma/packages` altında korunur. Test makbuzu doğrulama anahtarı aynı kanıt dizininde `yerel-mcp-pilot/receipt-public.pem` yolundadır. Yeni yerel oturumda seçili proje ve audience için kendi güvenilir test kimlik sağlayıcınızı ayarlayın. [Açık kabul ve sonuçlar](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-mcp-ve-yerel-kullanım)
+Aşama 08'in tarihsel gerçek adayları ve yerel pilotu `%LOCALAPPDATA%/cortex/kanit/08-final-20261213` içindedir. 17 Aralık devamının model, kaynak ve paket doğrulamaları `%LOCALAPPDATA%/cortex/kanit/08-final-20261217` altında tutulur. `pilot-run-02/runtime-final-gpu` ve `pilot-run-02/runtime-final-sky` normal yayın yolu ile etkinleştirilmiş yerel test dilimleridir. Geniş adaylar ilgili işin yönetim kataloğundan incelenir. [Güncel sonuç ve açık kapılar](16_DOGRULAMA_SONUCLARI.md#17-aralık--oracle-git-ddl-ve-yeniden-kullanım)
+
+OpenCode 2.5.1 bağımsız sunucu kipinde iki yerel Cortex runtime bağlantısını gördü. Sunucu açıldıktan sonra `opencode mcp list --server <sunucu-adresi>` ile her iki bağlantı doğrulandı. [OpenCode protokol seçimi](https://opencode.ai/docs/mcp-servers/#protocol-version)
+
+Yerel TLS pilotunda GPU ve SKY, test CA'sı ve TLS 1.3 ile beş aracı sundu. Yanlış proje ve Origin 403, eksik kimlik 401, yanlış Host 421 döndürdü. İstemci test CA'sına güvenmediğinde TLS doğrulaması bağlantıyı durdurdu. Kurumun sertifika, ağ ve güvenlik kararı için ayrı kanıt gerekir.
 
 ## Aşama 06 · Artımlı güncelleme işletimi
 

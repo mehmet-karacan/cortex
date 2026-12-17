@@ -98,3 +98,7 @@ Başlangıç revizyonunda yönetim regresyonu 214 başarılı ve 7 ayrı runtime
 ### 17.12.2026 · Oracle Git DDL ve sürüm eşliği
 
 Kapsam ve başlangıç kaydı `fa70832` olarak doğrulanan Cortex `origin/main` hedefine gönderildi. Normal yönetim API ve worker, aynı sabit GPU/SKY kaynak snapshot'larından v14 yapısal adaylarını üretti. Oracle export görünüm ve indeks ayrıştırması ile teknik envanter sınıflandırması eklendi. Kaynak, nesne, ilişki ve kanıt eşliği ile kalan kapsam [güncel doğrulama kaydında](16_DOGRULAMA_SONUCLARI.md#17-aralık--oracle-git-ddl-ve-yeniden-kullanım). Zorunlu kaynak engelleri GPU'da 6, SKY'da 3. Model işinden önce dondurulmuş kabul seti ve iki profilin dağıtım özeti eşleştirildi. Sabit girdide eski derleyiciye ait tamamlanmış işin dönmesi giderildi. Güncel vektör koşumu aynı yetkili kapsam ve dağıtımın doğrulanmış girdilerini kullanır.
+
+### 17.12.2026 · Oracle kısıtları ve yerel MCP istemcileri
+
+`69f2dc8` gönderimi doğrulandı. v15 yapısal işinde kısıt durumu, supplemental log ve basit indeks kolonları gerçek GPU/SKY Git kapsamlarında kanıtla işlendi. Geniş yayın retleri sürüyor. Codex, OpenCode ve TLS testleri ayrı etkin yerel pilotlarda geçti. Edge iki gerçek yapısal adayın 60 ekran durumunu kontrol etti. [Kaynak, araç ve test kaydı](16_DOGRULAMA_SONUCLARI.md#17-aralık--oracle-kısıt-ve-ek-log-kanıtları)

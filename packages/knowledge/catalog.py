@@ -10,7 +10,10 @@ TERM = re.compile(r"[^\W_]+", re.UNICODE)
 ORACLE_KEY = re.compile(r'(?:[A-Za-z][A-Za-z0-9_$#]*|"(?:""|[^"])+")(?:\.(?:[A-Za-z][A-Za-z0-9_$#]*|"(?:""|[^"])+"))*')
 ORACLE_PARTS = re.compile(r'"(?:""|[^"])+"|[^."]+')
 ACL = "(SELECT value FROM json_each(:scopes))"
-CONTEXT_COMPILER_VERSIONS = frozenset({"cortex-structural-v11", "cortex-structural-v12", "cortex-structural-v13", "cortex-structural-v14"})
+CONTEXT_COMPILER_VERSIONS = frozenset({
+    "cortex-structural-v11", "cortex-structural-v12", "cortex-structural-v13", "cortex-structural-v14",
+    "cortex-structural-v15",
+})
 
 
 def lexical_query(query):

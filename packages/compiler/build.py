@@ -22,7 +22,7 @@ from packages.knowledge import file_digest
 from packages.knowledge.vectors import CONTEXT_PREPROCESSING
 
 
-COMPILER = "cortex-structural-v14"
+COMPILER = "cortex-structural-v15"
 POLICY = "visibility-v1"
 REDACTION = "redaction-v1"
 
@@ -458,7 +458,7 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
                      "known_limitations": sorted(set(limits))},
         "security": {"policy_version": POLICY, "redaction_version": REDACTION, "visibility_policies": policies,
                      "attestation": {"mode": "unsigned", "key_id": None}},
-        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v9",
+        "provenance": {"compiler_version": COMPILER, "parser_set_version": "structural-v15",
                        "prompt_version": enrichment.get("prompt_version", "none"),
                        "source_manifest_sha256": root_hash, "model_profile": {
                            "embedding": vectors or {"enabled": False, "provider": None, "model_id": None, "model_revision": None,

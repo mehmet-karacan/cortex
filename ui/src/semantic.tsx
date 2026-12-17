@@ -102,6 +102,7 @@ export const fields: Record<string, Meaning> = {
   odi_task: meaning('ODI Görevi', ListTree, 'violet'), odi_datastore: meaning('ODI Veri Deposu', Database, 'teal'),
   synonym: meaning('Sinonim', Share2, 'pink'),
   constraint: meaning('Kısıt', KeyRound, 'warning'), index: meaning('İndeks', ListTree, 'violet'),
+  oracle_supplemental_log_group: meaning('Ek Log Grubu', ListTree, 'violet'),
   vectorize: meaning('Vektör Dizini', ListTree, 'violet'),
   relation: meaning('İlişki', Share2, 'pink'), sequence: meaning('Sequence', ListOrdered, 'success'),
   database: meaning('Veritabanı', Database, 'teal'), schema: meaning('Mantıksal Şema', GitBranch, 'violet'),

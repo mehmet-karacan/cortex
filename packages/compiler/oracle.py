@@ -1227,7 +1227,7 @@ def definition_excerpt(lines, proof):
     return Proof({"line_start": start, "line_end": start + excerpt.count("\n"), "ddl_excerpt": True}, excerpt) if excerpt else None
 
 
-def _named_oracle_object(text):
+def _named_oracle_object(text, *, export_columns=False):
     tokens = Dialect.get_or_raise("oracle").tokenize(text)
     if not tokens or tokens[0].token_type != TokenType.CREATE:
         return None
@@ -1263,6 +1263,18 @@ def _named_oracle_object(text):
         if stop - end - 1 == 1 and end - start - 1 == 3:
             target = f"{normalized(tokens[start + 1].text, tokens[start + 1].token_type == TokenType.IDENTIFIER)}.{target}"
         result.relations.append(Reference(entity.key, ("table", target), "depends_on", proof, "REFERENCE"))
+        if export_columns:
+            end_columns = _column_names_end(tokens, stop)
+            if end_columns is None:
+                result.gaps.append("ORACLE_INDEX_EXPRESSION_UNRESOLVED")
+            else:
+                for column in tokens[stop + 1:end_columns - 1:2]:
+                    label = normalized(column.text, column.token_type == TokenType.IDENTIFIER)
+                    qualified = f"{target}.{label}"
+                    result.relations.append(Reference(
+                        entity.key, ("oracle_column", qualified), "indexes_column",
+                        _token_proof(column, f"{name} {qualified}"), "REFERENCE",
+                    ))
     # Sinonimin hedef türü sözdiziminde yer almadığından ilişki sözlük kanıtıyla çözülür.
     return result
 
@@ -1359,7 +1371,7 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_
         return result
     units = [unit for unit in units if unit is not None]
     if exported_ddl and len(units) == 1 and isinstance(units[0], exp.Command):
-        named = _named_oracle_object(text)
+        named = _named_oracle_object(text, export_columns=True)
         if named is not None:
             named.parser = result.parser
             return named
@@ -1379,8 +1391,10 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_
             record = Entity(kind, name, table.name, _proof(table.this, f"{unit.args['kind']} {name}"))
             result.entities.append(record)
             if schema and kind == "table":
-                if structural_metadata:
+                if structural_metadata or exported_ddl:
                     _table_constraints(result, table, key, schema.expressions)
+                if exported_ddl and len(units) == 1:
+                    _exported_table_metadata(result, record, schema, text)
                 for parent in schema.expressions:
                     if isinstance(parent, exp.ColumnDef):
                         column = f"{name}.{identifier(parent.this)}"
@@ -1400,6 +1414,65 @@ def analyze_ddl(text, *, detect_plsql=True, structural_metadata=False, exported_
     if result.technical_metadata and not (result.entities or result.relations):
         result.parser = "oracle-export-auxiliary-ddl-v1"
     return result
+
+
+def _exported_table_metadata(result, table, schema, text):
+    tokens = Dialect.get_or_raise("oracle").tokenize(text)
+    columns = {identifier(item.this) for item in schema.expressions if isinstance(item, exp.ColumnDef)}
+    constraints = {item.display for item in result.entities if item.kind == "constraint"}
+    proofs, names = [], set()
+    states, supported_states, logs, supported_logs = 0, 0, 0, 0
+    for first, end in _table_elements(tokens):
+        element = tokens[first:end]
+        if _supplemental_log_group(element):
+            logs += 1
+            label = normalized(element[3].text, element[3].token_type == TokenType.IDENTIFIER)
+            name = f"{table.name}.{label}"
+            always = _word(element[-1]) == "ALWAYS"
+            items = element[5:-2 if always else -1:2]
+            member_names = [normalized(token.text, token.token_type == TokenType.IDENTIFIER) for token in items]
+            if name in names or len(member_names) != len(set(member_names)) or not set(member_names) <= columns:
+                continue
+            names.add(name)
+            supported_logs += 1
+            proof = _token_proof(element[3], f"SUPPLEMENTAL LOG GROUP {name}")
+            group = Entity("oracle_supplemental_log_group", name, label, proof, properties={"always": always})
+            result.entities.append(group)
+            result.relations.append(Reference(table.key, group.key, "contains", proof))
+            for token, member in zip(items, member_names):
+                qualified = f"{table.name}.{member}"
+                result.relations.append(Reference(group.key, ("column", qualified), "logs_column",
+                                                  _token_proof(token, f"{name} {qualified}")))
+        elif (start := _constraint_state_start(element)) is not None:
+            states += 1
+            index = next(index for index, token in enumerate(element) if token.start == start)
+            label = _export_constraint_label(element[:index], columns, constraints)
+            if label:
+                supported_states += 1
+                state = " ".join(_word(token) for token in element[index:])
+                proofs.append(_token_proof(element[index], f"CONSTRAINT {table.name} {label} {state}"))
+    if logs and logs == supported_logs and "ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED" in result.gaps:
+        result.gaps.remove("ORACLE_SUPPLEMENTAL_LOG_UNSUPPORTED")
+    if states and states == supported_states and "ORACLE_CONSTRAINT_STATE_UNSUPPORTED" in result.gaps:
+        result.gaps.remove("ORACLE_CONSTRAINT_STATE_UNSUPPORTED")
+    if proofs:
+        index = result.entities.index(table)
+        result.entities[index] = replace(table, context_proofs=tuple(proofs))
+
+
+def _export_constraint_label(tokens, columns, constraints):
+    for index, token in enumerate(tokens[:-1]):
+        if token.token_type == TokenType.CONSTRAINT and tokens[index + 1].token_type in ORACLE_IDENTIFIERS:
+            label = tokens[index + 1]
+            name = normalized(label.text, label.token_type == TokenType.IDENTIFIER)
+            if name in constraints:
+                return name
+    if tuple(token.token_type for token in tokens[-2:]) == (TokenType.NOT, TokenType.NULL):
+        label = tokens[0]
+        name = normalized(label.text, label.token_type == TokenType.IDENTIFIER)
+        if label.token_type in ORACLE_IDENTIFIERS and name in columns:
+            return f"{name} NOT NULL"
+    return None
 
 
 def _technical_ddl(unit):
