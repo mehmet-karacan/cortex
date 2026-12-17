@@ -1,4 +1,4 @@
-FROM python:3.13.17-slim
+FROM python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962
 WORKDIR /opt/cortex
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY apps/runtime/requirements.txt /tmp/cortex-runtime.txt

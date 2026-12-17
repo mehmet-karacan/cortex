@@ -1,5 +1,42 @@
 # Doğrulama Sonuçları
 
+## Aşama 08 · Nihai teknik kabul
+
+**TLCSKY-11585 · 17.12.2026 · AÇIK**
+
+Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler kendi kaynak, paket ve uygulama sürümleriyle aşağıda korunur. İlk teslim için GPU Git, GPU DEV karma ve SKY Git ayrı kapsamlar olarak ele alındı. GPU ODI 11g ve 12c zorunlu kaldı. SKY ODI `OUT_OF_SCOPE` olarak kaydedildi. 02C açık uçlu kalibrasyonu `PAUSED_BY_USER` kaldı.
+
+### Zorunlu kaynak kapsamı
+
+| Zorunlu kaynak | v13 | v15 | Açık bulgunun türü ve çözüm girdisi |
+|---|---:|---:|---|
+| GPU backend | 32 | 32 | 32 karantina girdisi. Kaynak sahibi temiz karşılık ya da güvenlik sahibinden dosya düzeyinde izinli dışlama sağlar. |
+| GPU Git DDL | 12.828 | 9.071 | Desteklenen ek DDL biçimleri, constraint/log ve Oracle metadata ayrıştırıldı. DB kaynak ekibi dinamik SQL, çapraz şema, kolon ve ifade bağlarının sürümlü dayanağını sağlar. |
+| GPU frontend | 34 | 34 | 19 karantina girdisi ve çözülemeyen çağrılar. UI ve dağıtım sahipleri temiz girdi ile aynı sürümün yol eşlemesini sağlar. |
+| GPU Partner UI | 25 | 25 | 22 karantina girdisi ve çözülemeyen hedefler. Partner kaynak ve dağıtım sahipleri temiz girdi ile aynı sürümün backend eşlemesini sağlar. |
+| GPU ODI 11g | 4 | 4 | Sayaç bulgu sınıfını gösterir. 35 açık yapısal referans için eksiksiz hedef anahtarları, ifade, dosya ve context kanıtı gerekir. |
+| GPU ODI 12c | 3 | 3 | Sayaç bulgu sınıfını gösterir. Sekiz açık yapısal referans için eksiksiz hedef anahtarları, ifade, dosya ve context kanıtı gerekir. |
+| SKY backend | 8 | 8 | Sekiz karantina girdisi. Kaynak sahibi temiz karşılık ya da güvenlik sahibinden dosya düzeyinde izinli dışlama sağlar. |
+| SKY Git DDL | 27.802 | 21.531 | DB kaynak ekibi çözülemeyen dinamik hedef, çapraz şema, ifade ve kolon bağlantılarının sürümlü dayanağını sağlar. |
+| SKY frontend | 772 | 772 | Bir karantina girdisi. Sabit 590 çağrıda Next.js rewrite kaynak öneki eşleşmesi 0. SKY dağıtım sahibi geçerli proxy/uygulama sürümü eşlemesini ve kaynak sahibi temiz karşılığı sağlar. |
+
+Normal paket onayında altı GPU ve üç SKY zorunlu kaynak engeli sürdü. GPU Git DDL v14'te 9.042 idi. v15'te açıkça muhasebeleştirilen indeks ifadeleri ve bağlarıyla 29 kayıt arttı. SKY v14'te 21.544 idi. v15'te 13 kayıt daha çözüldü. GPU ODI sahibi seçili iki revizyona uygun tamamlayıcı Smart Export sağlayabilir. Yerelde karşılaştırılan ikinci 11g exportu eksik anahtarları tamamlamadı. Ham arşiv, açık çağrı/şema listeleri ve karantina içeriği repo dışında tutulur. [Ayrıştırma, kanıt ve kaynak kontrolleri](#17-aralık--oracle-git-ddl-ve-yeniden-kullanım)
+
+### Güncel Git adayları ve gerçek model muhasebesi
+
+| Kapsam | v15 uygun parça / vektör | Gerçek yeni embedding isteği | Girdi tokenı | Hesaplanan USD |
+|---|---:|---:|---:|---:|
+| GPU Git ve GPU ODI 11g/12c | 64.479 / 64.479 | 16 | 48.319 | 0,000483190 |
+| SKY Git | 52.806 / 52.806 | 59 | 173.883 | 0,001738830 |
+
+Dağıtım kimliği yönetim ve sorgu profillerinde doğrulandı. Her iki adayda SQLite bütünlüğü, FTS, 1.024 boyut, L2 normu, manifest, kaynak hash'i ve görünürlük denetlendi. Tam artımlı iş iki projede de değişikliksiz koşumda önceki adayı korudu. Yeni paket ve model çağrısı 0. Önceki v14 geçişinin 242 yeni isteği ve 590.347 girdi tokenı ayrı muhasebeleştirildi. Kurum geçidi bu embedding istekleri için cache tokenı bildirmedi. [Artımlı iş ve plan ölçümleri](#17-aralık--tam-git-indeksi-ve-model-planı)
+
+Nihai set için bağımsız gerçek sorgu modelinde ilk 16 üretken yanıtın 14'ü geçti. İki odağın her biri sonraki özel doğrulamada geçti. GPU ODI hedefinde katalog etiketi sabitlendi. SKY namespace vakasında yapılandırılmış sonuç doğru kanonik hedefi ve kanıtı verdi. Toplam 19 çağrı, 5.972 giriş ve 5.027 çıktı tokenı ölçüldü. Cache tokenı bildirilmedi. [Üretken yanıt ölçümü](#17-aralık--üç-git-hibrit-koşumu-ve-üretken-yanıt)
+
+### Runtime tedarik zinciri
+
+Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sabitler. Docker Official Image registry yanıtının ham SHA-256 özeti başlıkla bire bir uyuştu. Çok mimarili manifestte Linux amd64 ve arm64 bulundu. Yönetim, runtime ve UI için ayrı CycloneDX SBOM üretildi. Aynı yerel bağımlılık setlerinde pip-audit ve npm audit bilinen açık bildirmedi. SEC-35'in container derleme ve kurum CI yürütme kanıtı `NOT_RUN`. Repo dışı kayıtlar `runtime-oci-taban.local.json`, `management.cdx.json`, `runtime.cdx.json` ve `ui.cdx.json`. [Docker resmi taban imajı](https://hub.docker.com/_/python)
+
 ## 17 Aralık · Veri çıkışı ve yerel yayın dayanıklılığı
 
 | Kontrol | Doğrulanmış yerel sonuç |
@@ -97,7 +134,7 @@ GPU'da 26 değişken parametreli Java yöntemi ve 202 Spring rotası, SKY'da 23 
 | SKY DB | 27.802 → 27.802 | Desteklenmeyen DDL, constraint ve supplemental log ayrıntıları, export yönetim JSON'ları ve kolon bağı kapsamı açık. Dinamik SQL için çalışma zamanı veya kaynak kanıtı gerekiyor. |
 | SKY frontend | 772 → 772 | Statik yol çıkarımı arttı. Yolların backend projesi ve dağıtım hedefi doğrulanamadığından çözülmeyen çağrı ve hedefler açık. Gerçek proxy/uygulama sürümü eşlemesi ile filtreye takılan girdinin temiz karşılığı gerekiyor. |
 
-Yayın engeli sayacı zorunlu kaynağı sayar. Kaynağın bazı bulguları giderilse bile diğer bulguları açıkken sayaç değişmez. Tam kurum kabulü için ayrıca güvenilir non-PROD makbuzu ve kurum güvenlik kararı gerekir. SKY ODI girdisi bu dokuz kaydın dışında açık bir kabul girdisidir.
+Yayın engeli sayacı zorunlu kaynağı sayar. Kaynağın bazı bulguları giderilse bile diğer bulguları açıkken sayaç değişmez. Tam kurum kabulü için ayrıca güvenilir non-PROD makbuzu ve kurum güvenlik kararı gerekir. SKY ODI, bu tarihsel koşumda açık bir girdi olarak izlenmişti. 17 Aralık kullanıcı kararıyla ilk teslimin kapsamı dışına alındı.
 
 Yönetim regresyonunda 221 koşumdan 214'ü başarılı ve 7'si koşul dışı. Ayrı runtime regresyonu 14/14. Dondurulmuş 12 olumlu ve 4 olumsuz aday vakası yerel sözcüksel MCP koşumunda kaynak kanıtlarıyla yeniden doğrulandı. Üç Oracle ilişkisi `CANDIDATE` derecesini korudu. v12 tam vektör paketleri korunuyor. v13 için aynı girişle yeniden kullanılabilecek GPU 61.473 ve SKY 46.932 parça ile yeni GPU 241 ve SKY 495 eşsiz vektör girdisi ölçüldü. Bu koşumun model isteği 0. v13 tam vektör ve hibrit koşumu açık.
 

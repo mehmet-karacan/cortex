@@ -4,7 +4,7 @@
 
 13.12.2026 tarihli TLCSKY-11585 görevi, doğrulanmış 06 tabanı `873c5dc` üzerinden 08'i açtı. Sabit F01–F05 ölçütleri geçerlidir. GPU ve SKY başına 6 olumlu ve 2 olumsuz gerçek kaynak vakası, değişiklikten ve model çağrısından önce donduruldu. Eşikler her projede en az 5/6, toplam 11/12, olumsuzlarda 4/4 ve kritik hata 0 olarak kalır. Önceki 05 için exact 8/8, kanıt 24/24 ve ilk beşte en az 23/24 aranır. Gerçek hibrit ayrıca ölçülür.
 
-Oracle snapshot ve artımlı muhasebe düzeltmeleri, GPU Git ve SKY Git v12 tam indeksleri ve üç tarihsel 12/4 hibrit koşumu başlangıç kanıtıdır. 17.12.2026 talimatıyla SKY ODI ilk teslimin kapsamı dışındadır. GPU ODI 11g ve 12c zorunludur. Aşama 08'de kaynak ve yayın engelleri, hedefli gerçek uzman analizi, güncel indeksler, gerçek MCP ve yerel işletim kabulü sırasıyla yürütülür. Son durum [aktif görevde](AKTIF_GOREV.md) izlenir.
+Oracle snapshot ve artımlı muhasebe düzeltmeleri, GPU Git ve SKY Git v12 tam indeksleri ve üç tarihsel 12/4 hibrit koşumu başlangıç kanıtıdır. 17.12.2026 talimatıyla SKY ODI ilk teslimin kapsamı dışındadır. GPU ODI 11g ve 12c zorunludur. Seçili Git kaynaklarının v15 indeksleri tam. GPU'da altı, SKY'da üç zorunlu kaynağın normal yayın engeli sürüyor. Yerel pilot, hedefli model ve güncel aday ölçümleri [nihai teknik kabul kaydında](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul) izlenir. F01–F05 kapanmadan yeni aşama açılmaz.
 
 ## Önceki aşamalar
 

@@ -60,7 +60,7 @@ Soruya paket durumuyla başlayın. Bir tablo için `get_catalog_status` ile gün
 
 Bir yayın süreci beklenmedik biçimde sonlanırsa runtime'dan geçerli paketi ve sıra numarasını doğrulayın. `PUBLICATION_BUSY` sürüyorsa ilgili yayın sürecinin sonlandığını ve başka operatörün aynı kökte yayın yapmadığını doğrulayın. Kalmış `.publish.lock` dosyasını o zaman kaldırın ve doğrulanmış güncel paket kimliğini beklenen önceki paket olarak verip normal yayın komutunu çalıştırın.
 
-Aşama 08'in tarihsel gerçek adayları ve yerel pilotu `%LOCALAPPDATA%/cortex/kanit/08-final-20261213` içindedir. 17 Aralık devamının model, kaynak ve paket doğrulamaları `%LOCALAPPDATA%/cortex/kanit/08-final-20261217` altında tutulur. `pilot-run-02/runtime-final-gpu` ve `pilot-run-02/runtime-final-sky` normal yayın yolu ile etkinleştirilmiş yerel test dilimleridir. Geniş adaylar ilgili işin yönetim kataloğundan incelenir. [Güncel sonuç ve açık kapılar](16_DOGRULAMA_SONUCLARI.md#17-aralık--oracle-git-ddl-ve-yeniden-kullanım)
+Aşama 08'in tarihsel gerçek adayları ve yerel pilotu `%LOCALAPPDATA%/cortex/kanit/08-final-20261213` içindedir. 17 Aralık devamının model, kaynak ve paket doğrulamaları `%LOCALAPPDATA%/cortex/kanit/08-final-20261217` altında tutulur. `pilot-run-02/runtime-final-gpu` ve `pilot-run-02/runtime-final-sky` normal yayın yolu ile etkinleştirilmiş yerel test dilimleridir. Geniş adaylar ilgili işin yönetim kataloğundan incelenir. [Güncel sonuç ve açık kapılar](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 
 OpenCode 2.5.1 bağımsız sunucu kipinde iki yerel Cortex runtime bağlantısını gördü. Sunucu açıldıktan sonra `opencode mcp list --server <sunucu-adresi>` ile her iki bağlantı doğrulandı. [OpenCode protokol seçimi](https://opencode.ai/docs/mcp-servers/#protocol-version)
 
@@ -533,7 +533,7 @@ Yayın hata verdiğinde mevcut pointer, uygulama release'i ve makbuz eşleşmesi
 
 Pip Audit ve npm audit koşumunda taranan sabit sürümler için bilinen açık bildirilmedi. [Yönetim SBOM](../dogrulama/urun/management.cdx.json), [runtime SBOM](../dogrulama/urun/runtime.cdx.json), [UI SBOM](../dogrulama/urun/ui.cdx.json), [npm audit](../dogrulama/urun/ui-audit.json).
 
-Runtime Dockerfile'ı yalnız runtime kodunu, ortak salt okuma kodunu ve iki JSON sözleşmesini kopyalar. GitLab CI tanımı yönetim/runtime testleri ve UI derlemesini içerir. Yerel ortamda Docker/Podman ve kurum CI runner'ı bulunmadığından container ve pipeline çalıştırma kontrolleri NOT_RUN kaldı.
+Runtime Dockerfile'ı Python 3.13.17 slim tabanını çok mimarili OCI özetiyle sabitler. İmaj yalnız runtime kodunu, ortak salt okuma kodunu ve iki JSON sözleşmesini kopyalar. GitLab CI tanımı yönetim/runtime testleri ve UI derlemesini içerir. Yerel ortamda Docker/Podman ve kurum CI runner'ı bulunmadığından container ve pipeline çalıştırma kontrolleri `NOT_RUN` kaldı. [Docker resmi taban imajı](https://hub.docker.com/_/python)
 
 ## SKY entegrasyonu ve gerçek DDL pilotu
 

@@ -6,6 +6,8 @@
 
 17.12.2026 kullanıcı kararıyla SKY ODI ilk teslimde `OUT_OF_SCOPE` durumundadır. GPU ODI 11g ve 12c zorunludur. Sabit F01–F05 kriterleri ve dondurulmuş vaka setleri korunur. 02C açık uçlu kalibrasyon `PAUSED_BY_USER` durumundadır. Nihai kabulü etkileyen dondurulmuş vakalar Aşama 08 içinde hedefli incelenir.
 
+Git DDL ve DEV karma paketleri ayrı kanıt kapsamlarıyla değerlendirilir. Dondurulmuş 05 Oracle DEV vakaları yalnız DEV metadata ortamı, kaynak hash'i ve kanıt konumu eşleşen karma adayla ölçülür. Karantina ve zorunlu kaynak kapsamı normal yayın kapısında korunur. Runtime embedding isteği e-posta, telefon ve uzun kişisel tanımlayıcı biçimleri saptandığında yerelde kalır. [Nihai teknik kabul](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
+
 Oracle için kaynak, Oracle profil sürümü, proje, izinli ortam ve içerik özeti aynı olan önceki snapshot açıkça seçilebilir. Geçersiz snapshot işi durdurur. Oracle DEV ve Git DDL kapsamı kesiştiğinde yönetim ayrı kaynak kanıtlarını gösterir ve paket yayın ile model işlemleri engellenir.
 
 Artımlı analiz tüm güncel birimleri ve sentez kapsamını muhasebeleştirir. Model isteği, kanıt kimlikleri, kapsam, derleyici, model ve talimat eşleştiğinde daha önce doğrulanmış görev çıktısı güncel snapshot kimlikleriyle tekrar bağlanır. Önceki doğrulama bulunmadığında yeni sonuç normal doğrulama kapılarından geçer. Küçük artımlı işler için mevcut sınır korunur ve kapsanmayan birimler açık kalır.

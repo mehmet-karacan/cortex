@@ -89,6 +89,10 @@ Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve som
 
 ## 6. Doğrulanmış adımlar
 
+### 17.12.2026 · Runtime OCI taban imajı
+
+Mevcut Python 3.13.17 slim tabanı Docker Official Image çok mimarili manifest özetine sabitlendi. Registry gövdesi, SHA-256 başlığı ve Linux amd64/arm64 girişleri doğrulandı. Bu ortamda container motoru ve kurum CI runner'ı erişilebilir olmadığından imaj derleme ve CI çalıştırma kanıtı `NOT_RUN`.
+
 ### 17.12.2026 · Runtime veri çıkışı ve yerel yayın kesintisi
 
 Model sorgusu e-posta, telefon kalıbı veya uzun kişisel tanımlayıcı içerdiğinde embedding taşımasına geçmeden yerel sözcüksel aramaya düşer. Açık hibrit isteği bağımlılık hatası döndürür. Ayrı runtime ortamında 17/17 test geçti. Rol alanları ve kayıt dışı araçlar paket açılmadan reddedildi. Embedding isteğinde yalnız model hizmeti kimliği görüldü. Yayın testlerinde kayıt dışı SQLite görünümü engellendi. Sentetik yayın süreci pointer değişiminden hemen önce ve hemen sonra kesildi. Yeniden başlatılan runtime doğrulanmış tam paketi açtı. Kesilmiş süreçten kalan yayın kilidi, sürecin sonlandığı doğrulandıktan sonra operatör tarafından kaldırıldı. Geniş adayların yayın kapsamı bu testlerle değişmedi.
