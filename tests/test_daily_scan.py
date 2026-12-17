@@ -1,4 +1,5 @@
 import io
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -40,15 +41,23 @@ class DailyScanTests(unittest.TestCase):
         self.project = response.json()["id"]
         self.calls = []
         self.available = True
+        self.rejected_source = None
         self.enterContext(patch.dict("os.environ", {"CORTEX_BUILD_MODEL_REVISION": "daily-fixture"}))
         self.enterContext(patch("apps.management.pipeline.from_environment", self.gateway))
 
     def gateway(self, _profile):
         if not self.available:
             raise ValueError("OFFLINE")
+        def reply(request):
+            payload = json.loads(request.content)
+            messages = payload.get("messages")
+            if self.rejected_source and messages:
+                context = json.loads(messages[1]["content"])
+                if isinstance(context, dict) and context.get("batch", {}).get("source") == self.rejected_source:
+                    return httpx.Response(200, json={"choices": [{"message": {"content": '{"malformed":true}'}}]})
+            return analysis_fixture_reply(request, on_call=lambda role, alias, _payload: self.calls.append((role, alias)))
         return LiteLLM(base="https://fixture.invalid", origin="https://fixture.invalid", key="synthetic",
-                      transport=httpx.MockTransport(lambda request: analysis_fixture_reply(
-                          request, on_call=lambda role, alias, _payload: self.calls.append((role, alias)))))
+                      transport=httpx.MockTransport(reply))
 
     def scan(self, *sources, recovered=None):
         if recovered:
@@ -113,6 +122,36 @@ class DailyScanTests(unittest.TestCase):
         item = upload_source(self.client, self.project, b"CREATE TABLE ONLY_SELECTED (ID NUMBER);")
         upload_source(self.client, self.project, b"CREATE TABLE NOT_SELECTED (ID NUMBER);", filename="unselected.sql")
         self.assertEqual(self.download(self.scan(item)), {"ONLY_SELECTED"})
+
+    def test_daily_incremental_scan_processes_more_than_sixteen_changed_batches(self):
+        source = upload_source(self.client, self.project, b"CREATE TABLE INITIAL_ROWS (ID NUMBER);")
+        first = self.scan()
+        self.assertTrue(first["current_sqlite"])
+        ddl = "\n".join(f"CREATE FUNCTION SCHEMA{number}.PRICE(X NUMBER) RETURN NUMBER AS "
+                        f"BEGIN RETURN X * {number}; END;\n/" for number in range(1, 19))
+        imported = self.client.post("/api/v1/imports", headers=self.headers,
+                                    data={"project_id": self.project, "kind": "ddl_export"},
+                                    files={"file": ("changed.sql", ddl.encode())}).json()
+        changed = self.client.put(f"/api/v1/sources/{source['id']}", headers=self.headers | {"If-Match": "1"},
+                                  json={"project_id": self.project, "kind": "ddl_export", "auto_build": False,
+                                        "input_handle": imported["input_handle"]}).json()
+        self.calls.clear()
+        second = self.scan(changed)
+        self.assertEqual(second["status"], "SUCCEEDED")
+        self.assertEqual(sum(role == "analysis" for role, _ in self.calls), 18)
+
+    def test_rejected_output_stays_open_alongside_reviewed_claims(self):
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.COST(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 2; END;",
+                      filename="routine.sql")
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.PRICE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 3; END;",
+                      filename="open.sql", component="other")
+        self.rejected_source = "open"
+        result = self.scan()
+        self.assertEqual(result["status"], "SUCCEEDED")
+        analysis = self.client.get(f"/api/v1/jobs/{result['id']}/analysis").json()["plan"]
+        self.assertGreater(analysis["claims"]["validated_reviews"], 0)
+        self.assertGreater(analysis["unit_states"]["OPEN"], 0)
+        self.assertIn("ANALYSIS_OUTPUT_SHAPE", analysis["reasons"])
 
     def test_custom_embedding_alias_is_recorded_and_isolates_vector_reuse(self):
         ddl = "CREATE TABLE SAMPLED (ID NUMBER);"

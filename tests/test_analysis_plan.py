@@ -9,7 +9,7 @@ from apps.management.analysis_claims import ClaimContract
 from apps.management.analysis_plan import BATCH_BYTES, CONTEXT_BYTES, SourceContext, build_plan
 from packages.compiler.build import Source, analyze, build_package
 from packages.compiler.ingest import Limits, inspect
-from packages.compiler.model import Analysis, Entity, Proof, canonical
+from packages.compiler.model import Analysis, Entity, Proof, Reference, canonical
 
 
 SNAPSHOT = "planner-fixture"
@@ -88,6 +88,27 @@ class PlanTests(unittest.TestCase):
         self.assertEqual({unit["kind"] for batch in plan["batches"] for unit in batch["units"]}, {"routine"})
         self.assertEqual(plan["totals"]["deterministic_objects"], 3)
         self.assertTrue(any(unit["kind"] == "table" for batch in explicit["batches"] for unit in batch["units"]))
+
+    def test_new_daily_plan_only_skips_odi_equalities_with_two_proven_columns(self):
+        xml = ('<SunopsisExport><Object class="SnpModel"><Field name="IMod">1</Field>'
+               '<Field name="ModName">Sample</Field></Object></SunopsisExport>')
+        odi = source("odi", "integration", {"export.xml": xml}, kind="odi_export")
+        left = Entity("odi_column", "LEFT.ID", "Left ID", Proof({"field": "ColName"}, "LEFT.ID"))
+        right = Entity("odi_column", "RIGHT.ID", "Right ID", Proof({"field": "ColName"}, "RIGHT.ID"))
+        joined = Entity("odi_clause", "join", "Join", Proof({"field": "ClauseName"}, "Join"))
+        partial = Entity("odi_clause", "partial", "Partial", Proof({"field": "ClauseName"}, "Partial"))
+        join_proof = Proof({"field": "ITxtSql"}, "LEFT.ID = RIGHT.ID")
+        partial_proof = Proof({"field": "ITxtSql"}, "LEFT.ID = MAYBE.ID")
+        edges = [Reference(column.key, joined.key, "used_in_condition", join_proof) for column in (left, right)]
+        edges.append(Reference(left.key, partial.key, "used_in_condition", partial_proof))
+        path = self.compile("odi", [odi], analyze_file=lambda *_: Analysis("odi-11g-v1", [left, right, joined, partial], edges))
+        with closing(sqlite3.connect(path)) as db:
+            options = {"sources": [odi], "semantic_only": True}
+            saved = build_plan(db, SNAPSHOT, {"odi"}, SCOPES, **options)
+            updated = build_plan(db, SNAPSHOT, {"odi"}, SCOPES, skip_resolved_joins=True, **options)
+            self.assertEqual(db.execute("SELECT count(*) FROM relation WHERE kind='used_in_condition'").fetchone()[0], 3)
+        self.assertEqual({unit["label"] for batch in saved["batches"] for unit in batch["units"]}, {"Join", "Partial"})
+        self.assertEqual({unit["label"] for batch in updated["batches"] for unit in batch["units"]}, {"Partial"})
 
     def test_selection_accounting_and_cross_source_scope(self):
         path = self.compile("full", [self.web, self.api, self.restricted])

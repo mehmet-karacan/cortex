@@ -403,6 +403,7 @@ def queue_build(queue, project, source_ids, mode, request_key=None, *, actor, pr
         if daily:
             selection["daily"] = True
             selection["semantic_only"] = True
+            selection["analysis_join_grouping"] = "verified-column-pair-v1"
         if structural_only:
             selection["structural_only"] = True
         if policy_fingerprint is not None:
@@ -1067,7 +1068,9 @@ def worker_build(queue, root, lease, cancelled):
             engine = (AnalysisEngine(models, analysis_sources, sources, group_oracle=group_oracle,
                                      strict_claim_schema=strict_claim_schema,
                                      recover_truncated_statements=recover_truncated_statements,
-                                     semantic_only=bool(config_record and saved_selection.get("semantic_only")))
+                                     semantic_only=bool(config_record and saved_selection.get("semantic_only")),
+                                     skip_resolved_joins=bool(config_record and saved_selection.get("analysis_join_grouping")
+                                                              == "verified-column-pair-v1"))
                       if models and not embedding_only else None)
             if engine and baseline_db is not None and full_incremental_analysis:
                 models.load_incremental_outputs(impact_report["previous_job"])

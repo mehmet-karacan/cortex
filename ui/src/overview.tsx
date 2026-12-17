@@ -269,7 +269,7 @@ function ProjectOverview({ project, jobId, showSources, showJobs, discover }: Ov
     {!!record.catalog_warnings?.length && <details className="overview-panel">
       <summary>Kaynak ve analiz uyarıları</summary>
       <ul>{record.catalog_warnings.map(code => <li key={code}>{
-        code === 'ANALYSIS_INCOMPLETE' ? 'Bazı uzman çıkarımları için yeterli kaynak kanıtı bulunamadı.' :
+        code === 'ANALYSIS_INCOMPLETE' ? 'Bazı uzman iş birimleri açık kaldı. Ayrıntıları Taramalar ekranında inceleyebilirsiniz.' :
         code.startsWith('ODI_') ? 'Bazı ODI başvuruları veya veri akışları kaynakla kesinleştirilemedi.' :
         code === 'SECRET_EXCLUDED' ? 'Hassas içerik taşıyan kaynak parçaları dışarıda bırakıldı.' :
         code === 'REQUIRED_SOURCE_MISSING' ? 'Bazı kaynakların tarama sonucu henüz yok.' :

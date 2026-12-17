@@ -43,6 +43,9 @@ SQL_INTEGER_PREDICATE = re.compile(
     r'(?P<column>"[A-Za-z_][A-Za-z0-9_$#]{0,127}"|[A-Za-z_][A-Za-z0-9_$#]{0,127})'
     r'\s*(?P<operator><=|>=|<>|!=|=|>|<)\s*(?P<value>-?\d{1,8})(?![\w.])'
 )
+SQL_COLUMN_PART = r'(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$#]*)'
+SQL_COLUMN_REFERENCE = rf'{SQL_COLUMN_PART}(?:\s*\.\s*{SQL_COLUMN_PART}){{0,2}}'
+SIMPLE_COLUMN_JOIN = re.compile(rf'\s*{SQL_COLUMN_REFERENCE}\s*=\s*{SQL_COLUMN_REFERENCE}\s*')
 PYTHON_TOKENS = re.compile(
     r"(?P<comment>#[^\r\n]*)|(?P<multiline>'''[\s\S]*?(?:'''|\Z)|\"\"\"[\s\S]*?(?:\"\"\"|\Z))|" + STRINGS
 )
@@ -197,7 +200,8 @@ def _evidence(database, files, policies, allowed):
     return available, rejected
 
 
-def _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle, semantic_only):
+def _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle, semantic_only,
+             skip_resolved_joins):
     definitions = defaultdict(list)
     for entity, evidence in database.execute(
         "SELECT DISTINCT entity_id,evidence_id FROM entity_evidence ORDER BY entity_id,evidence_id"
@@ -205,10 +209,17 @@ def _objects(database, reports, files, policies, allowed, proofs, rejected, spec
         definitions[entity].append(evidence)
     conditions = set()
     if semantic_only:
-        conditions = {target for target, evidence in database.execute(
-            "SELECT r.to_entity_id,e.evidence_id FROM relation r JOIN relation_evidence e ON e.relation_id=r.id "
+        inputs = defaultdict(set)
+        for target, column, evidence in database.execute(
+            "SELECT r.to_entity_id,r.from_entity_id,e.evidence_id "
+            "FROM relation r JOIN relation_evidence e ON e.relation_id=r.id "
             "WHERE r.kind='used_in_condition' AND r.verification_status='VERIFIED'"
-        ) if evidence in proofs and proofs[evidence][0]["locator"].get("field") == "ITxtSql"}
+        ):
+            if evidence in proofs and proofs[evidence][0]["locator"].get("field") == "ITxtSql":
+                inputs[target, proofs[evidence][1]].add(column)
+        conditions = {target for (target, expression), columns in inputs.items() if not (
+            skip_resolved_joins and len(columns) == 2 and SIMPLE_COLUMN_JOIN.fullmatch(expression)
+        )}
     all_entities, planned = {}, {}
     for identifier, file_id, scope, kind, label, name, state in database.execute(
         "SELECT id,source_file_id,visibility_scope,kind,display_name,qualified_name,verification_status "
@@ -464,7 +475,7 @@ def _batches(snapshot, reports, planned, groups, edges, proofs, labels, limit, s
 
 
 def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=(), context_limit=CONTEXT_BYTES,
-               specialist_kinds=(), included=None, group_oracle=False, semantic_only=False):
+               specialist_kinds=(), included=None, group_oracle=False, semantic_only=False, skip_resolved_joins=False):
     """Beklenen kaynaklar küme veya açık eksiklik durumu içeren bir haritadır."""
     project, persisted_snapshot = database.execute(
         "SELECT project_id,snapshot_id FROM package_metadata WHERE singleton=1"
@@ -477,7 +488,7 @@ def build_plan(database, snapshot, expected_sources, allowed_scopes, *, sources=
     reports, files, policies = _inventory(database, expected_sources, allowed, sources)
     proofs, rejected = _evidence(database, files, policies, allowed)
     entities, planned = _objects(database, reports, files, policies, allowed, proofs, rejected, specialist_kinds, group_oracle,
-                                 semantic_only)
+                                 semantic_only, skip_resolved_joins)
     if included is not None:
         planned = {key: value for key, value in planned.items() if key in included}
         affected_sources = Counter(entity.file.source for entity, _ in planned.values())

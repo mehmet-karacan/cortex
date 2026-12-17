@@ -10,7 +10,7 @@ from uuid import uuid4
 from apps.management import build_progress
 from apps.management.analysis_claims import (
     CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION,
-    OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
+    CORRECTABLE_OUTPUT_ERRORS, OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED, ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
 from apps.management.analysis_plan import SourceContext, build_plan
@@ -372,7 +372,7 @@ def structural_plan(database, queue, lease, snapshot, expected_sources, sources,
 
 class AnalysisEngine:
     def __init__(self, models, expected_sources, sources, *, group_oracle=False, strict_claim_schema=False,
-                 recover_truncated_statements=False, semantic_only=False):
+                 recover_truncated_statements=False, semantic_only=False, skip_resolved_joins=False):
         # ModelTask is defined by the existing worker checkpoint implementation.
         from apps.management.build_models import ModelTask
         self.ModelTask = ModelTask
@@ -380,10 +380,13 @@ class AnalysisEngine:
         self.policy, self.snapshot = models.policy, models.snapshot
         self.group_oracle = group_oracle
         self.semantic_only = semantic_only
+        self.skip_resolved_joins = skip_resolved_joins
         self.strict_claim_schema = strict_claim_schema
         self.recover_truncated_statements = recover_truncated_statements
         self.counts = Counter()
         self.rejections = Counter()
+        self.recovery_errors = set()
+        self.review_errors = set()
         self.deferred = Counter()
         self.nodes = []
         self.context = SourceContext(sources)
@@ -652,6 +655,7 @@ class AnalysisEngine:
             added, problem = self.run_if_admitted(spec)
             if problem:
                 self.rejections[problem] += 1
+                self.recovery_errors.add(problem)
             elif added:
                 recovered.extend(claim for claim in added["claims"] if claim_type(claim) in missing
                                  and statement_keys.intersection(ref["id"] for ref in claim["evidence"]))
@@ -687,6 +691,7 @@ class AnalysisEngine:
             if added is None:
                 problem = problem or issue
                 self.rejections[problem] += 1
+                self.recovery_errors.add(problem)
                 unresolved.extend({"unit_id": unit["id"], "reason": problem} for unit in group)
                 continue
             received = True
@@ -726,7 +731,7 @@ class AnalysisEngine:
                 state = self.models.task_state(spec) if key in existing else None
                 cost = 0 if self.policy.budget.unlimited else spec.limits.reservation(spec.alias)
                 if not self.settled(state) and not self.models.reusable(spec):
-                    if incremental and new_batches >= 16:
+                    if incremental and not self.semantic_only and new_batches >= 16:
                         outcomes[batch["id"]] = ("OPEN", "INCREMENTAL_IMPACT_TOO_LARGE", {}, {})
                         continue
                     if available <= 1 or money < cost + review:
@@ -740,7 +745,8 @@ class AnalysisEngine:
                 if result is not None and self.models.reusable(spec):
                     self.counts["reused_specialist_claims"] += len(result["claims"])
                 source_role = source_hints.get(batch["source"], "unknown")
-                result = self.complete_statements(batch, result, issue, source_role)
+                if not self.semantic_only or issue in {OUTPUT_INCOMPLETE, REASONING_EXHAUSTED}:
+                    result = self.complete_statements(batch, result, issue, source_role)
                 result = self.retry_specialist_units(batch, result, issue, source_role)
                 if issue and result is None:
                     deferred = issue == "BUDGET_EXCEEDED"
@@ -879,21 +885,26 @@ class AnalysisEngine:
                 yield None, records
 
     def review_window(self, records, reviewed, accumulate, *, can_split=True):
+        for result, issue in self.review_results(records, reviewed, can_split=can_split):
+            if issue:
+                self.rejections[issue] += 1
+                self.review_errors.add(issue)
+            else:
+                accumulate(result)
+
+    def review_results(self, records, reviewed, *, can_split=True):
         if all(claim["claim_id"] in reviewed for claim, _, _ in records):
             return
         for spec, window in self.verification_groups(records):
             result, issue = self.run_if_admitted(spec) if spec else (None, "ANALYSIS_CONTEXT_LIMIT")
-            if issue:
-                self.rejections[issue] += 1
-            else:
-                accumulate(result)
+            yield result, issue
             if can_split and self.prompt_version in RECOVERY_VERSIONS and issue == REASONING_EXHAUSTED and len(window) > 1:
                 # Yalnız görünür çıktı vermeden biten grup için daha dar kanıtla bir kez ayrıştırılır.
                 half = len(window) // 2
                 divisions = (_windows(window, 1) if self.prompt_version in SINGLE_REVIEW_VERSIONS
                              else (window[:half], window[half:]))
                 for split in divisions:
-                    self.review_window(split, reviewed, accumulate, can_split=False)
+                    yield from self.review_results(split, reviewed, can_split=False)
 
     def verify(self, database, project, successes, synthesis, outcomes):
         entries = [("analysis", batch, result) for batch, result in successes] + [
@@ -917,9 +928,31 @@ class AnalysisEngine:
                         proof["id"] for claim in result["claims"] for proof in claim["evidence"]}),)
                     for claim in result["claims"])
         width = self.review_width()
-        for records in _windows(by_claim, width):
-            # Tamamlanan çıktılar pencere sınırlarını veya başka isteklerin kanıtlarını değiştirmez.
-            self.review_window(records, reviewed, accumulate)
+        if self.semantic_only and self.policy.budget.unlimited:
+            # İnceleme istekleri bağımsızdır. Sonuçlar kaynak sırasıyla tek iş parçacığında uygulanır.
+            seen = set()
+
+            def unique_claims():
+                for record in by_claim:
+                    identifier = record[0]["claim_id"]
+                    if identifier not in seen:
+                        seen.add(identifier)
+                        yield record
+
+            completed = frozenset(reviewed)
+            for result_group in self.models.run_specialists(
+                _windows(unique_claims(), width), lambda records: list(self.review_results(records, completed)),
+            ):
+                for result, issue in result_group:
+                    if issue:
+                        self.rejections[issue] += 1
+                        self.review_errors.add(issue)
+                    else:
+                        accumulate(result)
+        else:
+            for records in _windows(by_claim, width):
+                # Tamamlanan çıktılar pencere sınırlarını veya başka isteklerin kanıtlarını değiştirmez.
+                self.review_window(records, reviewed, accumulate)
         self.counts.update(row["decision"].lower() for row in reviewed.values())
         self.counts["validated_reviews"] = len(reviewed)
         self.counts["review_required"] = len(expected)
@@ -1061,8 +1094,8 @@ class AnalysisEngine:
                             if profile["object_kind"] is not None}
         plan = build_plan(database, self.snapshot, self.expected, MODEL_SCOPES, sources=self.sources,
                           specialist_kinds=specialist_kinds, included=affected, group_oracle=self.group_oracle,
-                          semantic_only=self.semantic_only)
-        if affected is not None and len(plan["batches"]) > 16:
+                          semantic_only=self.semantic_only, skip_resolved_joins=self.skip_resolved_joins)
+        if not self.semantic_only and affected is not None and len(plan["batches"]) > 16:
             for stage in ("discovery", "analysis", "synthesis", "verification"):
                 build_progress.transition(self.models.queue, self.models.lease, stage, "SKIPPED")
             checkpoint(self.models.queue, self.models.lease, plan,
@@ -1128,6 +1161,19 @@ class AnalysisEngine:
                             or self.counts["discovery_open"] > 0 or self.counts["pending_reviews"] > 0
                             or any(node["reason"] not in {None, "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED",
                                                          "VERIFICATION_PENDING"} for node in self.nodes))
+        if self.semantic_only:
+            # Geçersiz iddia ve biçim yanıtları kanıt sayılmaz. Sağlıklı komşu birimlerin
+            # sonuçları ve açık birim nedenleri, kesinti veya yetki hatasından ayrı tutulur.
+            output_gaps = CORRECTABLE_OUTPUT_ERRORS | {"ANALYSIS_CONTEXT_LIMIT"}
+            batch_errors = {reason for _, reason, _, _ in outcomes.values() if reason}
+            synthesis_errors = {node["reason"] for node in self.nodes if node["reason"]}
+            execution_failed = (any(self.deferred.values()) or self.counts["discovery_open"] > 0
+                                or bool(plan["batches"] and not successes)
+                                or bool(has_claims and not self.counts["validated_reviews"])
+                                or bool((batch_errors | self.recovery_errors | self.review_errors) - output_gaps)
+                                or bool(synthesis_errors - output_gaps - {
+                                    "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED", "VERIFICATION_PENDING",
+                                }))
         return {"prompt_version": self.prompt_version, "model_id": self.policy.synthesis,
                 "model_revision": self.models.fingerprint(self.policy.synthesis),
                 "analysis_incomplete": incomplete, "model_execution_failed": execution_failed}
