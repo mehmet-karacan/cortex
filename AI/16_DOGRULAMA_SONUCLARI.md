@@ -53,6 +53,8 @@ Odak adayında 64.479 mevcut vektör bire bir aynı baytlarla korundu. Bir embed
 
 İkinci odak adayında 64.479 vektör bire bir aynı baytlarla korundu. Dokuz yeni vektörle 64.488/64.488 kapsam ve sıfır nesne, kanıt veya ilişki kaybı doğrulandı. Aday manifest SHA-256 özeti `e78fee1d77fcbc6dd5242e9345781624319765321044c75241841de63b0b3475`. Repo dışı kanıt `08-f02-20261217/gpu-odi-sinirli/sonuc.local.json` ve `reuse-verified.local.json`. Geniş kabul için üç ayrı pipeline işi ve terminal kanıt denetimi sürüyor. [Eksik kanıtlar](#eksik-kanıtlar)
 
+İş defterinden ayrı yürütülen denetim, iki gerçek odak adayında manifest ve uzman planı özetlerini, sentez düğümlerinin girdilerini, inceleme kararlarının kaynak kanıtını ve pakete yazılan kayıtların erişim kapsamını eşleştirdi. İlk adayda 30/30 inceleme, üç tamamlanmış sentez düğümü ve iki açık sentez düğümü doğrulandı. İkinci adayda 11/11 inceleme ve ayrıştırıcı dayanağı bulunan dört `VERIFIED` ilişki doğrulandı. Üç geniş aday için bu denetim, terminal aday çıktısı oluştuğunda rapor kaydından önce çalışır. Repo dışı denetim kaydı her adayın `bagimsiz-f02-denetimi.local.json` dosyasında tutulur.
+
 ### SKY ODI 11g · Yerel dosya incelemesi
 
 `SmartExport_SKY_for_11g.xml` 731.371.487 bayt. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`. Başlık 11g profiliyle eşleşti. DTD ve dış varlıklar kapalı akışlı kontrolde 6.810.987 XML düğümü ve 542.631 nesne okundu. Ayrıştırıcının desteklediği sınıflarda 261.439 benzersiz yerel anahtar bulundu. Tekrarlı anahtar sayısı 0.
