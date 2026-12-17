@@ -560,7 +560,9 @@ Yayın hata verdiğinde mevcut pointer, uygulama release'i ve makbuz eşleşmesi
 
 Pip Audit ve npm audit koşumunda taranan sabit sürümler için bilinen açık bildirilmedi. [Yönetim SBOM](../dogrulama/urun/management.cdx.json), [runtime SBOM](../dogrulama/urun/runtime.cdx.json), [UI SBOM](../dogrulama/urun/ui.cdx.json), [npm audit](../dogrulama/urun/ui-audit.json).
 
-Runtime Dockerfile'ı Python 3.13.17 slim tabanını çok mimarili OCI özetiyle sabitler. İmaj yalnız runtime kodunu, ortak salt okuma kodunu ve iki JSON sözleşmesini kopyalar. GitLab CI tanımı yönetim/runtime testleri ve UI derlemesini içerir. Yerel ortamda Docker/Podman ve kurum CI runner'ı bulunmadığından container ve pipeline çalıştırma kontrolleri `NOT_RUN` kaldı. [Docker resmi taban imajı](https://hub.docker.com/_/python)
+Runtime Dockerfile'ı Python 3.13.17 slim tabanını çok mimarili OCI özetiyle sabitler. İmaj runtime kodunu, ortak salt okuma kodunu ve iki JSON sözleşmesini kopyalar. GitLab CI tanımı yönetim/runtime testleri ve UI derlemesini içerir. [Docker resmi taban imajı](https://hub.docker.com/_/python)
+
+Cortex GitHub Actions runtime iş akışı, `main` üzerindeki runtime, ortak paket veya ilgili sözleşme ve test değişikliklerinde çalışır. Actions üzerinden elle de başlatılabilir. İş akışı sürüm ağacından imajı derler. Sentetik test girdileriyle ağsız, salt okunur container içinde `pip check`, 17 sözleşme ve MCP testi, paket açma ve yanlış proje reddini sınar. `7eca0fca` koşumu geçti. Kurum hedef CI yürütmesi `NOT_RUN`. [İş akışı](../.github/workflows/runtime-container.yml) · [İlk doğrulanmış koşum](https://github.com/mehmet-karacan/cortex/actions/runs/50061412929)
 
 ## SKY entegrasyonu ve gerçek DDL pilotu
 

@@ -8,19 +8,28 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 
 | Kapı | Sonuç | Kanıt ve açık koşul |
 |---|---|---|
-| F01 | BLOCKED | v16 üç kaynak kapsamında 373 yapısal kapsam bulgusunu çözdü. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
-| F02 | BLOCKED | Üç v16 adayının uygun embedding kapsamı %100. Son açık sabit vaka GPU-03 gerçek uzman ve bağımsız incelemeyle geçti. Tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
+| F01 | BLOCKED | v16 üç kaynak kapsamında 373 yapısal kapsam bulgusunu çözdü. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak engeli kaldı. Depo ve dağıtım kayıtları dondurulmuş kaynak kapsamının eksiklerini tamamlamadı. |
+| F02 | BLOCKED | Üç v16 adayında 180.411/180.411 embedding vektörü, manifest özeti ve sıfır vektörsüz parça yeniden doğrulandı. GPU-03 dahil tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş adayın tam uzman, sentez ve bağımsız inceleme kabulü açık. |
 | F03 | PASS | Son v16 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Son v16 tekrarında paket sabitleme, yetki ve kontrollü fallback geçti. Gerçek Codex/OpenCode ve üretken yanıtların v15 kanıtı korunuyor. |
-| F04 | BLOCKED | GPU ve SKY dar gerçek kaynak pilotları v16 ile normal onay, yerel imzalı etkinleştirme ve geri dönüşten geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş yayın için kurum non-PROD makbuzu ve güvenlik kararı da bekleniyor. |
-| F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
+| F04 | BLOCKED | GPU ve SKY yerel imzalı pilotlarında normal onay, etkinleştirme ve geri dönüş geçti. Üç geniş adayın yayın kontrolü `PACKAGE_COVERAGE_BLOCKED` verdi. Mevcut dağıtım kayıtlarında geniş adaylara bağlı güvenilir non-PROD makbuzu ve güvenlik kararı doğrulanamadı. |
+| F05 | BLOCKED | Mevcut yerel regresyon, Edge, TLS ve işletim kanıtlarına Linux runtime container derlemesi ve GitHub Actions koşumu eklendi. Container içinde 17/17 test ve iki CLI kapsam kontrolü geçti. F01, F02 ve F04 açık. Kurum hedef CI ortamında güvenlik kabul koşumu `NOT_RUN`. |
 
-### Kurumdan gereken girdiler
+### Eksik kanıtlar
 
-- **Temiz kaynaklar.** GPU ve SKY kaynak sahiplerinden karantinaya giren dosyaların temiz karşılıkları veya güvenlik sahibinin dosyaya bağlı dışlama kararı.
-- **Oracle kaynakları.** GPU ve SKY veri kaynağı sahiplerinden eksik DEV paket gövdeleri, dinamik SQL hedefleri ve çapraz şema bağları için uygulama sürümüyle eşleşen metadata veya kaynak kanıtı.
-- **GPU ODI.** Seçili 11g ve 12c revizyonlarındaki açık tablo, kolon, ifade ve context anahtarlarını kapsayan tamamlayıcı Smart Export dosyaları.
-- **Yönlendirme eşlemeleri.** GPU, Partner ve SKY frontend yollarını gerçek servis ve proxy hedeflerine bağlayan, uygulama sürümüyle eşleşen dağıtım manifesti.
-- **Kurum yayın kanıtı.** Yetkili sahibinden imzalı non-PROD uygulama ve kaynak makbuzu, kurum güvenlik kararı ve kurum CI ortamından container derleme/çalıştırma çıktısı.
+- **F01** · Karantinadaki GPU, Partner ve SKY dosyalarının sabit revizyona bağlı temiz karşılıkları veya dosya düzeyinde onaylı dışlama kayıtları.
+- **F01** · GPU Git, GPU DEV ve SKY Git için çözülemeyen DB nesnesi, kolon, dinamik SQL, paket gövdesi ve çapraz şema bağlarının kaynak sürümüne bağlı dayanağı.
+- **F01** · GPU ODI 11g’deki 35 ve 12c’deki sekiz açık referansı kapsayan, sabit revizyonlarla eşleşen tamamlayıcı Smart Export kanıtı.
+- **F01** · Açık GPU, Partner ve SKY frontend yollarını sabit uygulama revizyonlarının gerçek proxy ve servis hedeflerine bağlayan sürümlü eşleme.
+- **F02** · Üç geniş adayda tam uzman, sentez ve bağımsız incelemenin kaynak ve aday özetleriyle bağlı koşum kanıtı.
+- **F04 ve F05** · Geniş aday için uygulama yayın kimliğini, tam kaynak revizyon ve özet kümesini ve aday SHA-256’sını bağlayan güvenilir imzalı non-PROD makbuzu, güvenlik kararı ve kurum hedef CI ortamının yürütme kaydı.
+
+### Depo, dağıtım ve CI eşleştirmesi
+
+Confluence GPU ortam envanterinin `372965383` numaralı sayfası, sürüm 7, 17 Aralık tarihli Jenkins `#8` dağıtımını ve SHA-256 denetimini belgeliyor. Jenkins kaydındaki `b8-3de569209bb6` uygulama sürümü ile v16'nın sabit GPU kaynak commit'i `d799938a` farklı. Dağıtılan commit yerel GPU nesne deposunda bulunamadı. Kaynak deponun salt okunur uzak ref sorgusu kimlik doğrulama gerektirdi. Yereldeki Nginx taslağında adayların GPU ve Partner çağrılarıyla eşleşen açık uygulama öneki çıkmadı. SKY’de sabit yolu sorgu parametresinden ayırabilen 100 çağrı, sabit backend envanterinde yöntem ve yol eşleşmesi vermedi. Jira `TLCSKY-11585` kaydında ek, bağlı çalışma ve sürüm kaydı bulunmadı.
+
+GPU DB `eb4397fc` revizyonunda 146 SQL dosyası eklenmiş, 141'i değişmiş ve 21'i silinmiş. 67 paket gövdesi eklenmiş veya değişmiş. v16 DEV adayında bildirimi bulunan ve gövdesi görünmeyen 24 paketin birine daha yeni Git revizyonunda ad düzeyinde karşılık bulundu. Bu gövdenin sabit DEV snapshot ile içerik eşliği doğrulanamadı. SKY DB `b045b648` revizyonunda üç SQL dosyası değişmiş. Üç adayın dondurulmuş kaynak revizyonları korundu. Dört yerel yayın kaydı kopyası `local-test` kapsamındaydı ve hiçbiri üç geniş adayın özetine eşleşmedi. Yeni model çağrısı 0. Repo dışı kayıtlar `nihai-yerel-kayit-eslestirme.local.json` ve `nihai-web-hedef-eslestirme.py`.
+
+Runtime imajı `7eca0fca` commit'inden Ubuntu 24.04 üzerinde oluşturuldu. İmaj kimliği `sha256:1a3d92bf0afdb338c53347a7a127b9844fa065eaafdbe9c19ae7d39843c54a04`. Ağsız ve salt okunur container içinde `pip check`, 17/17 sözleşme ve MCP testi, doğru projenin paketi kabul etmesi ve diğer projenin paketi reddetmesi doğrulandı. Koşum sadece depodaki sentetik test paketiyle çalıştı. Ayrı yerel yönetim ve runtime ortamlarıyla `tests.test_t16` 2/2 geçti. [GitHub Actions koşumu 50061412929](https://github.com/mehmet-karacan/cortex/actions/runs/50061412929)
 
 ### GPU-03 uzman kurtarması
 
@@ -44,7 +53,7 @@ GPU DEV v16 karma adayında mevcut onaylı snapshot yeniden kullanıldı. Açık
 
 Toplam 373 açık DB kaydı çözüldü. Üç adayda v15 ile aynı kaynak snapshot ve kaynak özetleri doğrulandı. Önceki nesne, ilişki ve kanıt kimliklerinin tamamı bulundu. 180.411 uygun vektör mevcut önbellekten üretildi. Yeni model çağrısı 0. GPU ve SKY web'de dinamik adresler ile kaynak revizyonuna bağlı yönlendirme ispatı açık kaldı. Karantina karşılaştırmasında kaynak özetleri denetlendi. GPU UI ve Partner UI dosyalarında, izinli ilkel TypeScript alan tipi bildirimiyle tek başına açıklanabilen bir karantina dosyası bulunamadı. Ham değerler rapora alınmadı.
 
-v16 yönetim regresyonu 234 koşumdan 224 başarı ve izole runtime bağımlılığına ait 10 atlama verdi. `CORTEX_PILOT_RUNTIME_PYTHON` ile ayrı runtime yayını da bu grupta çalıştı. İzole runtime 17/17, TypeScript/Vite ve Edge 14/14 genel, 2/2 uzman ve 1/1 Oracle fixture koşumu geçti. Yönetim ve runtime `pip check` temiz, UI `npm audit` toplam bulgu sayısı 0. Docker/Podman ve kayıtlı WSL dağıtımı bu ortamda bulunmadı. Kurum container ve CI yürütmesi `NOT_RUN`.
+v16 yönetim regresyonu 234 koşumdan 224 başarı ve izole runtime bağımlılığına ait 10 atlama verdi. `CORTEX_PILOT_RUNTIME_PYTHON` ile ayrı runtime yayını da bu grupta çalıştı. İzole runtime 17/17, TypeScript/Vite ve Edge 14/14 genel, 2/2 uzman ve 1/1 Oracle fixture koşumu geçti. Yönetim ve runtime `pip check` temiz, UI `npm audit` toplam bulgu sayısı 0. Windows test makinesinde Docker/Podman ve kayıtlı WSL dağıtımı bulunmadı. Linux container doğrulaması daha sonra Cortex GitHub Actions üzerinde geçti.
 
 İlk v16 geniş GPU tekrarlarında `HYBRID_SCAN_LIMIT` görüldü. Yerel ölçüm, v15 ve v16'nın 64.479 vektöründe aynı puan kümesini verdi. Beş saniyelik CPU sınırı ayrı izleniyor. Yerel vektör taramasının toplam süresi yedi saniye, genel katalog sorgu sınırı sekiz saniye. Vektör ve bileşen adet sınırları korunuyor. Yeni regresyon altı saniyelik toplam süre ile üç saniyelik CPU süresini kabul ediyor. CPU veya toplam süre sınırı aşıldığında kontrollü sonuç döndürüyor. Vektör testleri 5/5 ve izole runtime 17/17 geçti. Repo dışı ölçüm `v16-vektor-tarama-tani.local.json`.
 
@@ -84,7 +93,7 @@ Repo dışı `mcp-hibrit-nihai-birlesik.local.json`, Git koşumlarının `34705d
 | MCP istemcileri | Codex, ayrı yerel aktif GPU/SKY dilimlerinde ve ayrı salt okunur geniş GPU/SKY v15 aday süreçlerinde beş aracı çağırdı. Son adaylarda hibrit ilk sıra, kanıt ve paket sabitleme geçti. OpenCode 2.5.1 pilot ve geniş aday bağlantılarında `connected` verdi. |
 | TLS ve yetki | Yerel TLS 1.3, zorunlu test CA, yanlış proje/Origin 403, eksik kimlik 401, yanlış Host 421. Sorgu embedding taşıması güvenilmeyen sertifikayı reddetti. |
 | Normal yayın ve geri dönüş | Yerel imzalı pilot ve sentetik yayın çatışması, geri dönüş, paket bütünlüğü ve pointer öncesi/sonrası süreç kesintisi geçti. Geniş GPU/SKY paketleri normal onayda `PACKAGE_COVERAGE_BLOCKED`. |
-| Dış kanıt | Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı doğrulanamadı. Container ve kurum CI yürütmesi `NOT_RUN`. |
+| Yayın ve CI kanıtı | GitHub Actions runtime container koşumu geçti. Geniş adayların güvenilir non-PROD makbuzu ve güvenlik kararı doğrulanamadı. Kurum hedef CI yürütmesi `NOT_RUN`. |
 
 Yönetim kurulumu, izole runtime, yerel Edge ve imzalı yayın komutları işletim kaydındadır. Repo dışı doğrulama kökü `%LOCALAPPDATA%/cortex/kanit/08-final-20261217`. Önceki dondurma dökümleri yan dizinlerde korunur. [İşletim ve tekrar komutları](18_ISLETIM_VE_KABUL.md#yeniden-çalıştırma) · [Güvenlik kontrolleri](#17-aralık--veri-çıkışı-ve-yerel-yayın-dayanıklılığı)
 
@@ -119,7 +128,7 @@ Nihai set için bağımsız gerçek sorgu modelinde ilk 16 üretken yanıtın 14
 
 ### Runtime tedarik zinciri
 
-Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sabitler. Docker Official Image registry yanıtının ham SHA-256 özeti başlıkla bire bir uyuştu. Çok mimarili manifestte Linux amd64 ve arm64 bulundu. Yönetim, runtime ve UI için ayrı CycloneDX SBOM üretildi. Aynı yerel bağımlılık setlerinde pip-audit ve npm audit bilinen açık bildirmedi. SEC-35'in container derleme ve kurum CI yürütme kanıtı `NOT_RUN`. Repo dışı kayıtlar `runtime-oci-taban.local.json`, `management.cdx.json`, `runtime.cdx.json` ve `ui.cdx.json`. [Docker resmi taban imajı](https://hub.docker.com/_/python)
+Runtime Dockerfile'ı kullanılan Python 3.13.17 slim tabanını OCI özetine sabitler. Docker Official Image registry yanıtının ham SHA-256 özeti başlıkla bire bir uyuştu. Çok mimarili manifestte Linux amd64 ve arm64 bulundu. Yönetim, runtime ve UI için ayrı CycloneDX SBOM üretildi. Aynı yerel bağımlılık setlerinde pip-audit ve npm audit bilinen açık bildirmedi. SEC-35 için runtime container derleme ve çalıştırması Cortex GitHub Actions koşumunda geçti. Kurum hedef CI yürütmesi `NOT_RUN`. Repo dışı kayıtlar `runtime-oci-taban.local.json`, `management.cdx.json`, `runtime.cdx.json` ve `ui.cdx.json`. [Docker resmi taban imajı](https://hub.docker.com/_/python) · [Runtime container koşumu](https://github.com/mehmet-karacan/cortex/actions/runs/50061412929)
 
 ### Gerçek GPU DEV indeksi ve hedefli uzman doğrulaması
 

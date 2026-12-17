@@ -3,13 +3,13 @@
 **Aşama 08 | TLCSKY-11585 | AÇIK | 17.12.2026**
 **Başlangıç:** `dd5326cfcbe5d179e66c8df6a2ea2bd107b2ac9a` (14.12.2026, doğrulanmış Cortex `origin/main`).
 
-F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Kalan zorunlu kaynak, uzman kapsamı ve kurum yayın/güvenlik kanıtları [nihai kabul raporunda](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul) kayıtlıdır.
+F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Depo ve dağıtım kayıtları dondurulmuş v16 adaylarıyla karşılaştırıldı. Linux runtime container derleme ve çalışma kontrolü Cortex GitHub Actions koşumunda geçti. [Nihai kabul raporu](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul)
 
 `GPU-03` sabit kaynak hash'leri ve normal worker doğrulamasıyla `PASS` oldu. Geniş uzman kapsamı açık.
 
 Oracle v16, `COUNT(*)` ve nitelemesiz `ROWNUM` için fiziksel kolon bağı aramıyor. GPU Git, GPU DEV karma ve SKY Git adaylarında toplam 373 açık yapısal DB kaydı çözüldü. Önceki nesne, ilişki ve kanıtlar korundu. 180.411 vektör yeniden kullanıldı. Geniş yayın için GPU'da altı, SKY'da üç zorunlu kaynak engeli sürüyor.
 
-V16 gerçek hibrit koşumu üç ardışık tekrarda 12/12 olumlu ve 4/4 olumsuz vaka verdi. Üç Oracle DEV vakası dahil Aşama 05'in ilk beş ve kaynak kanıtı ölçütleri 24/24, exact ilk sıra 8/8 ve olumsuz 4/4. [Kurumdan gereken girdiler](16_DOGRULAMA_SONUCLARI.md#kurumdan-gereken-girdiler)
+V16 gerçek hibrit koşumu üç ardışık tekrarda 12/12 olumlu ve 4/4 olumsuz vaka verdi. Üç Oracle DEV vakası dahil Aşama 05'in ilk beş ve kaynak kanıtı ölçütleri 24/24, exact ilk sıra 8/8 ve olumsuz 4/4. [Eksik kanıtlar](16_DOGRULAMA_SONUCLARI.md#eksik-kanıtlar)
 
 ## 1. Amaç ve yetki
 
@@ -17,7 +17,7 @@ Bu, Aşama 08'in nihai devam görevidir. Yeni aşama veya özellik açma. Mevcut
 
 Kullanıcının 17.12.2026 tarihli kararıyla **SKY ODI ilk teslimin zorunlu kapsamından çıkarılmıştır**. SKY ODI desteği kodda korunur; eksik SKY ODI girdisi `OUT_OF_SCOPE` olarak kaydedilir, yayın/kabul engeli sayılmaz. Bu tek kaynak kapsamı değişikliğidir. GPU ODI zorunludur. Önceden kapsam dışına alınan 07, canlı ODI repository, LDAP/SSO geliştirmesi ve PROD yayını yeniden açılmaz. 02C'nin açık uçlu model kalibrasyonu `PAUSED_BY_USER` kalır; nihai anlamsal kabul için gerekli sabit gerçek vakaların hedefli tamamlanması bu görevdedir.
 
-Doğrulanmış her iç adımın kodunu, testini ve kanıt kaydını TLCSKY-11585 önekli commit ile yalnız Cortex `origin/main` hedefine normal push yap. Kullanıcıdan her adımda onay isteme. Mevcut yerel değişiklikleri ve diğer projeleri koru; force push, dış repo push, PROD, kurum güvenlik onayı verme, uygulama DB'sinde işlem yapma ve yetki genişletme yasaktır. Gerçek kurum onayı veya eksik kaynak sahibinden bilgi gerekiyorsa bağımsız işleri bitir, tek toplu engel kaydı bırak; sahte kabul üretme.
+Doğrulanmış her iç adımın kodunu, testini ve kanıt kaydını TLCSKY-11585 önekli commit ile yalnız Cortex `origin/main` hedefine normal push yap. Mevcut yerel değişiklikleri ve diğer projeleri koru. Force push, dış repo push, PROD, kurum güvenlik onayı verme, uygulama DB'sinde işlem yapma ve yetki genişletme yasaktır. Mevcut depo ve dağıtım kayıtlarını kullan. Doğrulanamayan kanıtları nihai raporda tek listede kaydet.
 
 ## 2. Başlangıç ve sabit kapsam
 
@@ -93,7 +93,7 @@ Aşağıdaki belgeleri güncelle: AI/AKTIF_GOREV.md, AI/13_GELISTIRME_PLANI.md, 
 
 Son raporda F01–F05'in her biri için PASS/BLOCKED/NOT_RUN/OUT_OF_SCOPE ve somut kanıt; GPU/SKY kapsam ve yayın engellerinin önce/sonrası; gerçek model ve embedding muhasebesi; üç ardışık kabul tablosu; bağımsız runtime/UI/güvenlik testleri; son commit/push ve çalıştırma komutları bulunmalı.
 
-**Duruş kuralı:** Kullanıcı yalnız SKY ODI'yi kapsam dışı bırakmıştır; önceki güvenlik ve yayın kapılarını atlama. Teknik olarak tamamlanabilen her işi bitir. Tüm zorunlu teknik kabul geçerse teknik teslimi tamamlandı olarak kaydet. Gerçek kurum güvenlik kararı veya güvenilir non-PROD makbuzu gibi dış yetkili kanıtlar yoksa bunları `BLOCKED/NOT_RUN` bırak; teknik teslim ile kurum onayını karıştırma ve tüm F01–F05 tamamlanmadan Aşama 08'e `COMPLETED` yazma. Teknik engel kalırsa da nedenini ve çözüm için tam olarak kimin/ne sağlaması gerektiğini tek son raporda göster; yerel bağımsız işleri eksik bırakma. Son doğrulanmış commit'i normal push ile teyit et. Yeni aşama başlatma.
+**Duruş kuralı.** SKY ODI kapsam dışıdır. Güvenlik ve yayın kontrollerini koru. Teknik olarak tamamlanabilen her işi bitir. Tüm zorunlu teknik kabul geçerse teknik teslimi tamamlandı olarak kaydet. Eksik güvenlik kararı ve güvenilir non-PROD makbuzu gibi kanıtları `BLOCKED/NOT_RUN` olarak kaydet. Aşama 08 için `COMPLETED` yalnız F01–F05 geçtiğinde kullanılır. Açık teknik koşulların nedenini ve eksik kanıtı tek son raporda göster. Son doğrulanmış commit'i normal push ile teyit et. Yeni aşama başlatma.
 
 ## 6. Doğrulanmış adımlar
 
