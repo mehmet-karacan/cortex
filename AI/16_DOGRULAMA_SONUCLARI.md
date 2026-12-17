@@ -34,6 +34,8 @@ Oracle ayrıştırıcısı `COUNT(*)` için tablo okumasını ve hesaplama kanı
 
 GPU DEV v16 karma adayında mevcut onaylı snapshot yeniden kullanıldı. Açık yapısal kayıt sayısı 12.416'dan 12.360'a indi. Nesne, ilişki ve kanıt kaybı 0. Uygun 63.126 vektörün tamamı v15 adayından geldi. Yeni model isteği 0. Altı zorunlu kaynak yayın engeli kaldı. Repo dışı ölçümler `oracle-vektor-v16.local.json` ve `v16-oracle-yayin-kapsami.local.json`.
 
+Üç tarihsel Oracle DEV vakası v16 doğrulanmış karma adayında üç tekrarın her birinde ilk sırada ve beklenen kaynak kanıtıyla geçti. Önceki doğrulanmış üç sorgu vektörü yeniden kullanıldı. Yeni sorgu embedding isteği 0. Repo dışı kanıt `stage05-oracle-hibrit-v16.local.json`.
+
 | Değişmez kaynak kapsamı | v15 açık yapısal DB kaydı | v16 açık yapısal DB kaydı | Çözülen | Tam v16 vektörü |
 |---|---:|---:|---:|---:|
 | GPU Git | 9.071 | 9.035 | 36 | 64.479 / 64.479 |

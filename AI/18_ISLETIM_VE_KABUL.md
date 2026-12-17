@@ -20,6 +20,8 @@ Sabit gerçek vaka tekrarında doğrulanmış yerel kabul dizinini kullanın. Be
 
 v16 dar yerel yayın pilotunda normal API onayı, etkinleştirme ve geri dönüş her iki projede doğrulandı. Kapsama tam uyan yerel deneme makbuzu kullanıldı. Geniş aday için kurum makbuzu ve normal yayın kapısı uygulanır.
 
+v16 kaynak paketi veya embedding dağıtımı değiştiğinde yalnız etkilenen kabulü tekrar çalıştırın. Son adayların kapı sonucu ve Oracle/Git kanıt eşliği için repo dışı `v16-kabul-calistir.py`, yerel imzalı pilot için `v16-imzali-yerel-yayin.py` kullanıldı.
+
 ```powershell
 $env:PYTHONPATH = (Get-Location).Path
 $cortexEvidence = Join-Path $env:LOCALAPPDATA 'cortex/kanit/08-final-20261217'
