@@ -65,9 +65,6 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
 }) {
   const [result, setResult] = useState<Analysis>()
   const [error, setError] = useState('')
-  const [resumeError, setResumeError] = useState('')
-  const [resuming, setResuming] = useState(false)
-  const [refresh, setRefresh] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
@@ -85,30 +82,13 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
     }
     void load()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [job, project, reload, refresh])
-  async function resume() {
-    setResumeError('')
-    setResuming(true)
-    try {
-      await api(`/jobs/${encodeURIComponent(job)}/resume?continue_budget=true`, { method: 'POST' })
-      setRefresh(value => value + 1)
-    } catch (reason) {
-      setResumeError((reason as Error).message)
-    } finally {
-      setResuming(false)
-    }
-  }
+  }, [job, project, reload])
   if (error) return <Alert type="error" title={error} role="alert" />
   if (!result) return null
   return <>
     {!usageOnly && result.plan && <PlanSummary plan={result.plan} />}
-    {!usageOnly && result.continuation.status !== 'NONE' &&
-      <ContinuationSummary state={result.continuation} resume={resume} resuming={resuming} error={resumeError} />}
     {!usageOnly && (result.tasks.length > 0 || result.plan?.specialist_units) &&
       <RoleProgress tasks={result.tasks} plan={result.plan} workers={result.active_workers} />}
-    {result.usage?.budget && <details className="overview-panel">
-      <summary>Tarihsel Bütçe Kaydı</summary><LedgerSummary budget={result.usage.budget} />
-    </details>}
     {usageOnly && result.usage != null && result.usage.totals.attempts > 0 &&
       <UsageSummary totals={result.usage.totals} roles={result.usage.roles} showChart={usageOnly} />}
   </>
@@ -149,9 +129,9 @@ export function JobOutcome({ row, project, openKnowledge, openUsage }: {
     { label: 'Doğrulanmış İlişki', value: verified, field: 'relation' },
     { label: 'Aday İlişki', value: candidate, field: 'relation' },
   ]
-  return <section className="job-outcome" aria-label="Derleme Sonucu">
+  return <section className="job-outcome" aria-label="Tarama Sonucu">
     <div className="graph-heading">
-      <h2>Derleme Sonucu</h2><Semantic field={String(row.status)} status />
+      <h2>Tarama Sonucu</h2><Semantic field={String(row.status)} status />
     </div>
     <dl className="catalog-summary">
       <div><dt>Tarih ve Saat</dt><dd>{typeof row.created_at === 'string' ? formatDateTime(row.created_at) : 'Bilinmiyor'}</dd></div>
@@ -162,7 +142,7 @@ export function JobOutcome({ row, project, openKnowledge, openUsage }: {
         <div data-field="total_units"><dt>Planlanan İş Birimi</dt><dd>{amount(row.total_units as number | null)}</dd></div></>}
     </dl>
     {ready && <section aria-label="Seçili Paketin Dağılımı">
-      <h3>Paket Dağılımı</h3>
+      <h3>SQLite İçeriği</h3>
       {error ? <Alert type="error" title={error} role="alert" /> : !output ? <p role="status">Paket sonuçları yükleniyor.</p> :
         output.data_status === 'empty' ? <p>Bu derlemeye ait incelenebilir paket bulunamadı.</p> :
         <ul className="coverage-bars">{items.map(item => <li key={item.label}>
@@ -243,9 +223,6 @@ function PlanSummary({ plan }: { plan: Plan }) {
     </section>}
     {(states.OPEN > 0 || states.BLOCKED > 0 || states.DEFERRED > 0 || (plan.synthesis_states?.OPEN ?? 0) > 0) && plan.finished &&
       <Alert type="warning" title="Analiz kapsamı kısmi" showIcon />}
-    {plan.budget_plan && <details className="job-diagnostics"><summary>Tarihsel Bütçe Planı</summary>
-      <BudgetSummary plan={plan.budget_plan} />
-    </details>}
     {Object.keys(plan.reasons).length > 0 && <details className="job-diagnostics">
       <summary>Analiz Teşhisi</summary>
       <ul className="job-events">{Object.entries(plan.reasons).map(([reason, count]) => <li key={reason}>
@@ -257,57 +234,6 @@ function PlanSummary({ plan }: { plan: Plan }) {
         rows={plan.sources.map(row => ({ ...row, id: row.key, source_key: row.key, total_units: row.units }))} />
     </details>}
   </section>
-}
-
-function ContinuationSummary({ state, resume, resuming, error }: {
-  state: Continuation; resume: () => Promise<void>; resuming: boolean; error: string
-}) {
-  return <section className="overview-panel" aria-label="Derlemeye Devam">
-    <h2>Derlemeye Devam</h2>
-    <p role="status">{continuationLabels[state.status]}</p>
-    {Object.keys(state.deferred_roles).length > 0 && <ul className="job-source-list">
-      {Object.entries(state.deferred_roles).map(([role, count]) => <li key={role}>
-        {roleLabel(role)} · {amount(count)} ertelenen iş
-      </li>)}
-    </ul>}
-    {state.status === 'READY' && <Button loading={resuming} onClick={() => void resume()}>Derlemeye Devam Et</Button>}
-    {error && <Alert type="error" title={error} role="alert" showIcon />}
-  </section>
-}
-
-function LedgerSummary({ budget }: { budget: BudgetUsage }) {
-  return <section className="overview-panel" aria-label="Gerçek Bütçe Durumu">
-    <h2>Gerçek Bütçe Durumu</h2>
-    <div className="overview-totals usage-totals">
-      <div><Semantic field="cost_nano_usd" label="Ölçülen Tutar" /><strong>{money(budget.measured_nano_usd)}</strong>
-        {budget.measured_is_capped && <small>Sağlayıcı bildirimine üst sınır uygulandı.</small>}</div>
-      <div><Semantic field="cost_nano_usd" label="Etkin Rezervasyon" /><strong>{money(budget.reserved_nano_usd)}</strong></div>
-      <div><Semantic field="cost_nano_usd" label="Belirsiz Çağrı Karşılığı" /><strong>{money(budget.unresolved_nano_usd)}</strong>
-        {budget.unresolved_attempts > 0 && <small>{amount(budget.unresolved_attempts)} belirsiz deneme hesaba katılıyor.</small>}</div>
-      <div><Semantic field="cost_nano_usd" label="Kalan Bütçe" /><strong>{money(budget.remaining_nano_usd)}</strong>
-        <small>{amount(budget.remaining_attempts)} istek kaldı · {amount(budget.approved_attempts)} istek ve {money(budget.approved_nano_usd)} onaylı</small></div>
-    </div>
-  </section>
-}
-
-function BudgetSummary({ plan }: { plan: BudgetPlan }) {
-  return <details>
-    <summary>Tahmini Çağrı ve Bütçe Planı</summary>
-    <p>{amount(plan.planned_attempts)} tahmini istek · {usd.format(plan.planned_nano_usd / 1e9)} USD</p>
-    <p>{amount(plan.approved_attempts)} onaylı istek · {usd.format(plan.approved_nano_usd / 1e9)} USD</p>
-    {(plan.additional_attempts_on_estimate > 0 || plan.additional_nano_usd_on_estimate > 0) &&
-      <p>Tahmini ek ihtiyaç {amount(plan.additional_attempts_on_estimate)} istek · {usd.format(plan.additional_nano_usd_on_estimate / 1e9)} USD</p>}
-    {plan.retry_attempts_upper > 0 && <p>Tekrarlar için üst sınır {amount(plan.retry_attempts_upper)} istek · {usd.format(plan.retry_nano_usd_upper / 1e9)} USD</p>}
-    <DataGrid label="Rol Bazında Çağrı Planı" keys={['task_role', 'model_alias', 'attempt_no', 'estimated_input_tokens',
-      'output_tokens', 'cost_nano_usd']}
-      rows={Object.entries(plan.roles).map(([role, row]) => ({ ...row, id: role, task_role: roleLabel(role),
-        attempt_no: row.attempts, output_tokens: row.requested_output_tokens, cost_nano_usd: row.estimated_nano_usd }))} />
-    {Object.keys(plan.rejections).length > 0 && <ul aria-label="Yanıt ve Yürütme Durumları" className="job-source-list">
-      {Object.entries(plan.rejections).map(([reason, count]) => <li key={reason}>
-        {reasons[reason] ?? reason} · {amount(count)}
-      </li>)}
-    </ul>}
-  </details>
 }
 
 function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: RoleUsage[]; showChart: boolean }) {

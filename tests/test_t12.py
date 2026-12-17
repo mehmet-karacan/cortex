@@ -81,7 +81,7 @@ class VectorTests(unittest.TestCase):
         background = [0.0, 1.0] + [0.0] * 1022
         catalog = Mock()
         catalog.manifest = {"provenance": {"model_profile": {"embedding": {
-            "enabled": True, "model_revision": profile.fingerprint,
+            "enabled": True, "model_id": profile.alias, "model_revision": profile.fingerprint,
             "preprocessing_version": profile.preprocessing, "dimensions": profile.dimensions,
         }}}}
         catalog.parameters = {}

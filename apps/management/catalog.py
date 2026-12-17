@@ -63,10 +63,10 @@ def _source_proof(row, oracle_sources):
 
 
 def read_catalog(package, user, state, *, query=None, identifiers=None, component=None, kinds=None, summary=False,
-                 entity=None, direction="both", depth=1, offset=0, preferred=None):
+                 entity=None, direction="both", depth=1, offset=0, preferred=None, include_readiness=True):
     with closing(package[1]):
         catalog = Catalog(*package, user.scopes)
-        with catalog.time_limit():
+        with catalog.time_limit(10 if summary else 4):
             overview = dict(data_status=state, updated_at=package[0]["built_at"])
             oracle_sources = {item["source_key"]: item["oracle_metadata"] for item in package[0]["source_snapshot"]["items"]
                               if "oracle_metadata" in item}
@@ -86,7 +86,7 @@ def read_catalog(package, user, state, *, query=None, identifiers=None, componen
                                  for row in inventory["kinds"] if row["component_id"] in labels}
                 if scoped_labels:
                     overview["component_labels"] = scoped_labels
-                return overview | inventory | {"readiness": catalog.inventory_readiness()}
+                return overview | inventory | ({"readiness": catalog.inventory_readiness()} if include_readiness else {})
             if entity is not None:
                 return _relation_graph(catalog, entity, direction, depth, "catalog:source.read" in user.scopes, preferred)
             if identifiers is not None:

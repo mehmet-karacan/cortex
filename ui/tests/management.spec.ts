@@ -14,28 +14,22 @@ test('artımlı güncelleme değişiklik yokken önceki aday paketi açar', asyn
   const job = (await baseline.json()).id
   await expect.poll(async () => (await (await page.request.get('/api/v1/jobs/' + job)).json()).status).toBe('SUCCEEDED')
 
-  await page.getByRole('button', { name: 'Derle', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Taramayı Başlat' })
-  await dialog.getByRole('combobox', { name: 'Kaynaklar' }).click()
-  await page.getByText('ddl.sql · DDL Export', { exact: true }).click()
-  const mode = dialog.getByRole('combobox', { name: 'Derleme Türü' })
-  await mode.click()
-  await page.getByText('Artımlı Güncelle', { exact: true }).click()
-  await dialog.getByRole('combobox', { name: 'Analiz Modu' }).click()
-  await page.getByText('Yapısal derleme', { exact: true }).click()
-  const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/jobs')
-  await dialog.getByRole('button', { name: 'Taramayı Başlat' }).click()
-  expect((await posted).postDataJSON().build_mode).toBe('incremental')
+  const unchanged = await page.request.post('/api/v1/jobs', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { project_id: project.id, selection: 'all', build_mode: 'incremental', structural_only: true },
+  })
+  expect(unchanged.status()).toBe(202)
+  await page.goto('/#jobs?job=' + (await unchanged.json()).id)
   const report = page.getByRole('region', { name: 'Artımlı Güncelleme' })
   await expect(report).toContainText('Kaynak ve iş politikası değişmedi.')
   await report.getByRole('button', { name: 'Önceki Paketi İncele' }).click()
-  await expect(page).toHaveURL(new RegExp('#catalog\\?job=' + job))
+  await expect(page).toHaveURL(new RegExp('#overview\\?job=' + job))
 })
 
 test('dört iş ekranı, sol menüde ayarlar ve ayrıntıda dört audit alanı', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(5)
-  for (const title of ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']) {
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(4)
+  for (const title of ['Genel Bakış', 'Kaynaklar', 'Taramalar', 'Ayarlar']) {
     await page.getByRole('navigation').getByRole('link', { name: title }).click()
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
@@ -62,11 +56,8 @@ test('dört iş ekranı, sol menüde ayarlar ve ayrıntıda dört audit alanı',
 test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page }, info) => {
   test.setTimeout(90_000)
   await page.goto('/#jobs')
-  await page.getByRole('button', { name: 'Derle', exact: true }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox', { name: 'Kaynaklar' }).click()
-  await page.getByText('ddl.sql · DDL Export', { exact: true }).click()
-  await dialog.getByRole('button', { name: 'Taramayı Başlat' }).click()
+  await page.getByRole('button', { name: 'Taramayı Başlat', exact: true }).click()
+  await page.getByRole('row', { name: /ddl[.]sql/ }).getByRole('button', { name: 'Tara', exact: true }).click()
   await expect(page).toHaveURL(/#jobs\?job=/)
   const gpuJob = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('job')
   expect(gpuJob).toBeTruthy()
@@ -94,9 +85,6 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await expect(page.getByRole('region', { name: 'Teknoloji Dağılımı' })).toBeVisible()
   await page.getByText('İlişki Türleri', { exact: true }).click()
   await expect(page.getByRole('region', { name: 'İlişki Dağılımı' })).toContainText('İçerir 1')
-  const readiness = page.getByRole('region', { name: 'Bilgi Hazırlığı' })
-  await expect(readiness.locator('.readiness-grid > li')).toHaveCount(4)
-  await expect(readiness).toContainText('1 / 1 dosya')
   const expand = page.getByRole('button', { name: 'Haritayı Genişlet' })
   await expand.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Mimari Harita' }).locator('[data-graph]')).toBeVisible()
@@ -111,16 +99,15 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await page.setViewportSize({ width: 1280, height: 900 })
   const edge = page.getByRole('region', { name: 'Mimari Harita' }).locator('.graph-edge-control').first()
   await edge.press('Enter')
-  await page.getByRole('button', { name: 'Kanıtı İncele' }).click()
   const relation = page.getByRole('region', { name: 'Seçili İlişki' })
   await expect(relation).toContainText('İçerir')
   await expect(page.getByRole('textbox', { name: 'Arama Metni' })).toHaveValue('GPU.DEMO')
   await relation.getByRole('button', { name: 'İlişki Kaynak Kanıtları' }).click()
   await expect(page.getByRole('dialog', { name: 'İlişki Kaynak Kanıtları' }).locator('pre')).toHaveCount(1)
   await page.keyboard.press('Escape')
-  await page.getByRole('link', { name: 'Genel Bakış' }).click()
-  await page.getByRole('button', { name: 'Bilgi Keşfinde Aç' }).click()
-  await expect(page).toHaveURL(/#catalog\?component=db$/)
+  await page.getByRole('dialog', { name: 'Nesneler ve İlişkiler' }).getByRole('button', { name: 'Kapat' }).click()
+  await page.getByRole('region', { name: 'Mimari Harita' }).locator('.graph-node').first().click()
+  await expect(page).toHaveURL(/#overview\?component=db&detail=1$/)
   const matches = page.getByRole('region', { name: 'Arama Sonuçları' })
   await matches.getByRole('button', { name: /^GPU[.]DEMO / }).click()
   await expect(page.getByRole('region', { name: 'Doğrudan ilişkiler' })).toContainText('GPU.DEMO.ID')
@@ -133,13 +120,14 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await page.keyboard.press('Escape')
   await expect(proof).toHaveCount(0)
   await expect(openProof).toBeFocused()
+  await page.getByRole('dialog', { name: 'Nesneler ve İlişkiler' }).getByRole('button', { name: 'Kapat' }).click()
   await page.getByRole('button', { name: 'Proje Seç' }).click()
   await page.getByRole('menuitem', { name: 'SKY' }).click()
-  await expect(page).toHaveURL(/#catalog$/)
-  await expect(page.getByText('İncelenebilir bilgi paketi bulunamadı.')).toBeVisible()
+  await expect(page).toHaveURL(/#overview$/)
+  await expect(page.getByText('Proje için incelenebilir bir bilgi paketi henüz hazır değil.')).toBeVisible()
   await expect(page.getByText('GPU.DEMO', { exact: true })).toHaveCount(0)
   await page.goto('/#jobs/usage?job=' + gpuJob)
-  await expect(page.getByRole('alert')).toContainText('Bu işlem için yetkiniz yok.')
+  await expect(page.getByRole('alert')).toContainText('Yerel istek doğrulanamadı.')
   await expect(page.getByRole('region', { name: 'Model Kullanımı Özeti' })).toHaveCount(0)
 })
 
@@ -216,7 +204,7 @@ test('yetkili proje üst menüden eklenir ve tek proje seçicide açılır', asy
   await page.getByRole('menuitem', { name: 'Yeni Proje' }).click()
   const form = page.getByRole('dialog', { name: 'Yeni Proje' })
   await form.getByLabel('Proje Adı').fill('Deneme Projesi')
-  await form.getByLabel('Yetkili Proje Kodu').fill('sandbox')
+  await form.getByLabel('Proje Kodu').fill('sandbox')
   await form.getByRole('button', { name: 'Kaydet' }).click()
   await expect(form).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Proje Seç' })).toHaveCount(1)
@@ -247,7 +235,7 @@ test('proje okuyucusu yönetim aksiyonlarını görmez ve API istekleri reddedil
 
 test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişilebilir kalır', async ({ page }) => {
   test.setTimeout(90_000)
-  const screens = ['Genel Bakış', 'Kaynaklar', 'Derlemeler', 'Bilgi Keşfi']
+  const screens = ['Genel Bakış', 'Kaynaklar', 'Taramalar', 'Ayarlar']
   await page.goto('/')
   for (const width of [320, 390, 768, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
@@ -294,7 +282,7 @@ test('beş kaynak ekleme ile tekli, seçili ve tam tarama gerçek worker ve kata
   const path = '/api/v1/catalog/overview?project_id=' + project.id
   let baseline = await (await page.request.get(path)).json()
   if (baseline.data_status === 'empty') {
-    await page.getByRole('button', { name: 'Tümünü Tara', exact: true }).click()
+    await page.getByRole('button', { name: 'Taramayı Başlat', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Üretilen Bilgileri İncele' })).toBeVisible({ timeout: 60_000 })
     baseline = await (await page.request.get(path)).json()
     await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
@@ -338,6 +326,7 @@ test('beş kaynak ekleme ile tekli, seçili ve tam tarama gerçek worker ve kata
       expect(current.kinds).toEqual(baseline.kinds)
       await page.getByRole('button', { name: 'Üretilen Bilgileri İncele' }).click()
       await expect(page.getByText('Yalnız bu tarama işinin kapsadığı kaynaklar gösteriliyor.')).toBeVisible()
+      await page.getByRole('dialog', { name: 'Tarama Sonucu' }).getByRole('button', { name: 'Kapat' }).click()
     }
     await page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' }).click()
     return result.id as string
@@ -347,7 +336,7 @@ test('beş kaynak ekleme ile tekli, seçili ve tam tarama gerçek worker ve kata
   await page.getByRole('checkbox', { name: 'Tarama Kaynağı 3', exact: true }).check()
   await runScan(() => page.getByRole('button', { name: 'Seçilenleri Tara (2)', exact: true }).click(), 2, true)
   const total = (await (await page.request.get('/api/v1/sources?project_id=' + project.id)).json()).items.length
-  await runScan(() => page.getByRole('button', { name: 'Tümünü Tara', exact: true }).click(), total, false)
+  await runScan(() => page.getByRole('button', { name: 'Taramayı Başlat', exact: true }).click(), total, false)
   await page.goto('/#jobs?job=' + firstJob)
   const old = await (await page.request.get(path + '&job_id=' + firstJob)).json()
   const latest = await (await page.request.get(path)).json()
@@ -412,7 +401,8 @@ test('bağlantı formları maskeli yazar ve yeni oturumda güvenli ayarları oku
 
 test('yetkili proje talimatı yeni sürüm oluşturur ve önceki sürümü geri yükler', async ({ page }) => {
   await page.goto('/#settings')
-  await page.getByRole('tab', { name: 'Talimatlar' }).click()
+  await page.getByRole('tab', { name: 'Uzman Ajanlar' }).click()
+  await page.getByRole('button', { name: 'Talimat', exact: true }).first().click()
   await page.getByRole('button', { name: 'Proje Talimatı' }).click()
   const field = page.getByRole('textbox', { name: 'Analiz Talimatı' })
   const save = page.getByRole('button', { name: 'Yeni Sürüm Kaydet' })

@@ -49,6 +49,9 @@ def connect_readonly(path, manifest, project):
     try:
         database.execute("PRAGMA query_only=ON")
         database.execute("PRAGMA trusted_schema=OFF")
+        database.execute("PRAGMA cache_size=-32768")
+        database.execute("PRAGMA mmap_size=268435456")
+        database.execute("PRAGMA temp_store=MEMORY")
         if database.execute("PRAGMA user_version").fetchone() != (SCHEMA_VERSION,):
             raise ValueError("PACKAGE_SCHEMA_MISMATCH")
         metadata = database.execute(

@@ -1,103 +1,32 @@
-import { Alert, App as AntApp, Button, ConfigProvider, Checkbox, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
+import { Alert, App as AntApp, Button, ConfigProvider, Drawer, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
 import type { MenuProps } from 'antd'
 import trTR from 'antd/locale/tr_TR'
-import { ChevronDown, ChevronUp, Moon, Plus, RefreshCw, Sun } from 'lucide-react'
+import { ChevronDown, ChevronUp, Moon, RefreshCw, Sun } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, queryPath, type Listing } from './api'
-import { audit, DataGrid, formatDateTime, type Row } from './grid'
+import { api, queryPath } from './api'
+import { DataGrid, formatDateTime, type Row } from './grid'
 import { JobProgress, type JobProgressUpdate } from './job-progress'
 import { JobAnalysis, JobOutcome } from './job-analysis'
 import { Overview } from './overview'
 import { CatalogPage } from './catalog-page'
-import { Semantic, jobStages, sourceKinds } from './semantic'
+import { Semantic, jobStages } from './semantic'
 import { SettingsPage } from './settings-page'
 import { SourcesPage } from './sources-page'
 import { useList } from './use-list'
 import './styles.css'
 
-const pages = ['overview', 'sources', 'jobs', 'usage', 'packages', 'catalog', 'settings'] as const
-const menu = ['overview', 'sources', 'jobs', 'catalog', 'settings'] as const
-const buildTabs = ['jobs', 'usage', 'packages'] as const
+const pages = ['overview', 'sources', 'jobs', 'usage', 'catalog', 'settings'] as const
+const menu = ['overview', 'sources', 'jobs', 'settings'] as const
+const buildTabs = ['jobs', 'usage'] as const
 type Page = typeof pages[number]
 type PackageDifference = { available: boolean; baseline_at?: string; added?: number; updated?: number; removed?: number }
-const titles: Record<Page, string[]> = {
-  overview: ['id', 'stage', 'status', 'completed_units', ...audit],
-  sources: ['source_name', 'component_id', 'kind', 'subpath', 'default_branch', 'updated_at'],
-  jobs: ['created_at', 'source_scope_label', 'duration_ms', 'status'],
+const titles = {
+  jobs: ['created_at', 'source_scope_label', 'duration_ms', 'status', 'sqlite_status'],
   usage: ['model_alias', 'task_role', 'operation', 'attempt_no', 'status', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_tokens',
     'cost_nano_usd', 'usage_status', 'cost_status', 'duration_ms', 'started_at', 'finished_at'],
-  packages: ['status', 'source_scope_label', 'production_status', 'activation_allowed', 'blocking_issues', 'created_at'],
-  catalog: ['display_name', 'qualified_name', 'kind', 'verification_status'],
-  settings: ['label', 'server_profile', 'authentication', 'last_test_status'],
-}
-const endpoints: Record<Exclude<Page, 'usage'>, string> = {
-  overview: '/jobs', sources: '/sources', jobs: '/jobs', packages: '/packages',
-  catalog: '/catalog', settings: '/connections',
 }
 type Navigation = (page: Page, component?: string, kind?: string, job?: string, entity?: string, relation?: string) => void
-
-function BuildDialog({ project, close, onJobStarted }: {
-  project: string; close: () => void; onJobStarted: (job: Row) => void
-}) {
-  const [form] = Form.useForm()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const submitting = useRef(false)
-  const mounted = useRef(true)
-  const requestKey = useRef<string | undefined>(undefined)
-  const sources = useList(queryPath('/sources', { project_id: project, limit: '100' }), 0)
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  const selectedSources = Form.useWatch('source_ids', form) as string[] | undefined
-  const withOracle = sources.data?.items.some(row => row.kind === 'oracle_metadata' && selectedSources?.includes(String(row.id)))
-  useEffect(() => {
-    if (!form.isFieldTouched('analysis_mode')) {
-      form.setFieldValue('analysis_mode', withOracle ? 'structural' : 'configured')
-    }
-  }, [form, withOracle])
-  const submit = async (values: {
-    source_ids: string[]; build_mode: string; analysis_mode: 'structural' | 'configured' | 'embedding'; reuse_oracle_snapshot?: boolean
-  }) => {
-    if (submitting.current) return
-    submitting.current = true
-    setBusy(true); setError('')
-    try {
-      requestKey.current ??= crypto.randomUUID()
-      const { analysis_mode, reuse_oracle_snapshot, ...selection } = values
-      const row = await api<Row>('/jobs', { method: 'POST', headers: { 'Idempotency-Key': requestKey.current },
-        body: JSON.stringify({ project_id: project, ...selection, structural_only: analysis_mode === 'structural',
-          embedding_only: analysis_mode === 'embedding', reuse_oracle_snapshot: Boolean(withOracle && reuse_oracle_snapshot) }),
-      })
-      if (mounted.current && row.project_id === project) { close(); onJobStarted(row) }
-    } catch (reason) { setError((reason as Error).message) }
-    finally { submitting.current = false; setBusy(false) }
-  }
-  return <Modal open title="Taramayı Başlat" okText="Taramayı Başlat" cancelText="Vazgeç"
-    onCancel={busy ? undefined : close} onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden>
-    {(error || sources.error) && <Alert type="error" title={error || sources.error} role="alert" />}
-    <Form form={form} layout="vertical" onFinish={submit} onValuesChange={() => { requestKey.current = undefined }}
-      initialValues={{ build_mode: 'reuse_validated_cache', analysis_mode: 'configured' }}>
-      <Form.Item name="source_ids" label="Kaynaklar" rules={[{ required: true, message: 'En az bir kaynak seçin.' }]}>
-        <Select mode="multiple" listHeight={112} optionFilterProp="label" options={sources.data?.items.map(row => ({
-          value: String(row.id), label: `${row.source_name} · ${sourceKinds[String(row.kind)] ?? row.kind}`,
-        }))} />
-      </Form.Item>
-      {sources.data?.next_cursor && <Button onClick={sources.more} loading={sources.loading}>Daha Fazla Kaynak Yükle</Button>}
-      <Form.Item name="build_mode" label="Derleme Türü"><Select options={[
-        { value: 'full', label: 'Tam Derleme' }, { value: 'reuse_validated_cache', label: 'Doğrulanmış Sonuçları Kullan' },
-        { value: 'incremental', label: 'Artımlı Güncelle' },
-      ]} /></Form.Item>
-      <Form.Item name="analysis_mode" label="Analiz Modu"><Select options={[
-        { value: 'structural', label: 'Yapısal derleme' },
-        { value: 'embedding', label: 'Yapısal derleme ve embedding' },
-        { value: 'configured', label: 'Yapılandırılmış uzman analizi' },
-      ]} /></Form.Item>
-      {withOracle && <Form.Item name="reuse_oracle_snapshot" valuePropName="checked" preserve={false}>
-        <Checkbox>Son doğrulanmış Oracle snapshot’ını kullan</Checkbox>
-      </Form.Item>}
-    </Form>
-  </Modal>
-}
 
 type IncrementalReport = {
   status: string; previous_job?: string; added?: number; updated?: number; removed?: number
@@ -107,12 +36,12 @@ type IncrementalReport = {
 function IncrementalResult({ result, openPrevious }: { result: IncrementalReport; openPrevious: (id: string) => void }) {
   const status: Record<string, string> = {
     NO_CHANGE: 'Kaynak ve iş politikası değişmedi. Önceki paket kullanılabilir.',
-    BASELINE_REQUIRED: 'Önceki tam paket bulunamadı. İlk yapısal derleme çalıştı.',
-    BASELINE_UNAVAILABLE: 'Önceki paket doğrulanamadı. Yapısal derleme çalıştı.',
+    BASELINE_REQUIRED: 'Bu projenin ilk SQLite dosyası hazırlanıyor.',
+    BASELINE_UNAVAILABLE: 'Önceki SQLite dosyası doğrulanamadı.',
     PARTIAL_INPUT: 'Eksik kaynak nedeniyle etki kapsamı kısmi.',
-    COMPILER_CHANGED: 'Derleyici sürümü değişti. Yapısal temel yeniden üretildi.',
-    MODEL_POLICY_CHANGED: 'Model veya talimat ayarı değişti. Yapısal temel yeniden üretildi.',
-    IMPACT_LIMIT: 'Etki alanı güvenli sınırı aştı. Yapısal derleme tamamlandı.',
+    COMPILER_CHANGED: 'Derleyici sürümü değişti.',
+    MODEL_POLICY_CHANGED: 'Model veya talimat ayarı değişti.',
+    IMPACT_LIMIT: 'İlişki değişiklikleri artımlı karşılaştırma sınırını aştı.',
   }
   const metrics = [
     ['added', 'Eklenen', result.added], ['updated', 'Güncellenen', result.updated], ['removed', 'Kaldırılan', result.removed],
@@ -149,7 +78,7 @@ function ProjectDialog({ record, close, saved }: { record?: Row; close: () => vo
     {error && <Alert type="error" title={error} role="alert" />}
     <Form form={form} layout="vertical" initialValues={record} onFinish={submit}>
       <Form.Item name="display_name" label="Proje Adı" rules={[{ required: true, whitespace: true, max: 128 }]}><Input /></Form.Item>
-      <Form.Item name="code" label="Yetkili Proje Kodu" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{1,31}$/ }]}>
+      <Form.Item name="code" label="Proje Kodu" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{1,31}$/ }]}>
         <Input disabled={Boolean(record)} />
       </Form.Item>
     </Form>
@@ -164,7 +93,7 @@ function BuildTotals({ counts }: { counts: Record<string, number> }) {
     ['FAILED', 'Başarısız veya Kesintili', (counts.FAILED ?? 0) + (counts.INTERRUPTED ?? 0)],
     ['CANCELLED', 'İptal Edilen', counts.CANCELLED ?? 0],
   ] as const
-  return <section className="overview-totals job-totals" aria-label="Derleme Özeti">
+  return <section className="overview-totals job-totals" aria-label="Tarama Özeti">
     {values.map(([field, label, value]) => <div key={label}>
       <Semantic field={field} status={field !== 'jobs'} label={label} /><strong>{value.toLocaleString('tr-TR')}</strong>
     </div>)}
@@ -189,40 +118,7 @@ function BuildHistoryBars({ data, field, heading }: { data: Row[]; field: 'durat
   </section>
 }
 
-function ActivationDialog({ record, project, onClose, onDone }: {
-  record: Row; project: string; onClose: () => void; onDone: () => void
-}) {
-  const [form] = Form.useForm()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const submit = async (fields: Record<string, string>) => {
-    setBusy(true)
-    setError('')
-    try {
-      const activations = await api<Listing>(queryPath('/activations', { project_id: project, limit: '100' }))
-      const active = activations.items.find(row => row.environment_key === fields.environment_key && row.status === 'ACTIVATED')
-      if (!active && activations.next_cursor) throw new Error('Etkin yayın kaydı doğrulanamadı.')
-      await api('/activations', { method: 'POST', body: JSON.stringify({
-        ...fields, package_id: record.package_id, expected_active_package_id: active?.package_id ?? null,
-      }) })
-      onDone()
-    } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) }
-  }
-  return <Modal open title="Yayın Makbuzuyla Etkinleştir" okText="Etkinleştir" cancelText="Vazgeç"
-    onCancel={onClose} onOk={() => form.submit()} confirmLoading={busy}>
-    {error && <Alert title={error} type="error" role="alert" />}
-    <Form form={form} layout="vertical" onFinish={submit}>
-      {[
-        ['environment_key', 'Hedef Ortam'],
-        ['application_release_id', 'Uygulama Yayın Kimliği'],
-        ['deployment_manifest_handle', 'Dağıtım Makbuzu Kimliği'],
-      ].map(([key, label]) => <Form.Item key={key} name={key} label={label}
-        rules={[{ required: true, message: 'Bu alanı doldurun.' }]}><Input /></Form.Item>)}
-    </Form>
-  </Modal>
-}
-
-function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sources' | 'catalog' | 'settings'>;
+function Screen({ page, project, navigate, jobId }: { page: 'jobs' | 'usage';
   project: string; navigate: Navigation; jobId: string }) {
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -232,8 +128,6 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
   const [trackedJob, setTrackedJob] = useState<Row>()
   const [jobProgress, setJobProgress] = useState<JobProgressUpdate>()
   const [streamRun, setStreamRun] = useState(0)
-  const [dialog, setDialog] = useState(false)
-  const [publish, setPublish] = useState<Row>()
   const [actionError, setActionError] = useState('')
   const [difference, setDifference] = useState<PackageDifference>()
   const [technicalDetails, setTechnicalDetails] = useState(false)
@@ -262,17 +156,15 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
   const selectedJob = selectedJobId || (jobId ? '' : String(usageJobs[0]?.id ?? ''))
   const path = page === 'usage' ? (selectedJob ? queryPath('/jobs/' + encodeURIComponent(selectedJob) + '/model-calls',
     { limit: '100', project_id: project }) : undefined)
-    : page === 'overview' ? undefined : queryPath(endpoints[page], {
+    : queryPath('/jobs', {
       project_id: project, limit: '100',
     })
   const list = useList(path, reload)
   const buildMetrics = useList(page === 'jobs' ? queryPath('/build-metrics', { project_id: project }) : undefined, reload)
   const rows = list.data?.items.map(row => {
-    if (page === 'packages') return {
-      ...row, source_scope_label: row.source_scope === 'full' ? 'Tam Proje' : row.source_scope === 'partial' ? 'Kısmi Tarama' : null,
-    } as Row
     if (page === 'jobs') row = { ...row, source_scope_label: row.source_scope === 'partial' ? 'Kısmi Tarama' :
-      row.source_scope === 'full' ? 'Tam Proje' : null }
+      row.source_scope === 'full' ? 'Tam Proje' : null,
+      sqlite_status: row.current_sqlite ? 'Güncel' : row.sqlite_available ? 'Arşiv' : null }
     if (page === 'jobs' && jobProgress && row.id === jobProgress.jobId &&
       jobProgress.eventId > Number(row.last_event_id ?? 0)) return {
         ...row, stage: jobProgress.stage ?? row.stage, status: jobProgress.status ?? row.status,
@@ -299,20 +191,21 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
   }
   const jobActions = (row: Row, close: () => void) => <>
     <Button onClick={() => { close(); navigate('jobs', '', '', String(row.id)) }}>Akışı İzle</Button>
+    {row.sqlite_available === true && <Button href={'/api/v1/jobs/' + encodeURIComponent(String(row.id)) + '/sqlite'}>SQLite İndir</Button>}
+    {row.current_sqlite === true && <Semantic field="SUCCEEDED" label="Güncel SQLite" status />}
     {row.package_id ? <Button onClick={() => { close(); navigate('catalog', '', '', String(row.id)) }}>Üretilen Bilgileri İncele</Button> : null}
     {['QUEUED', 'RUNNING'].includes(String(row.status)) && <Button danger onClick={() => change('/jobs/' + row.id + '/cancel', close, true)}>İptal Et</Button>}
     {['FAILED', 'INTERRUPTED'].includes(String(row.status)) && <Button onClick={() => change('/jobs/' + row.id + '/resume', close, true)}>Devam Et</Button>}
   </>
   function openRecord(row: Row) {
     setActionError('')
-    if (page !== 'packages' && (page !== 'jobs' || !row.package_id)) return
+    if (page !== 'jobs' || !row.package_id) return
     const controller = new AbortController()
     setDetailController(controller)
     api<PackageDifference>('/packages/' + encodeURIComponent(String(row.package_id)) + '/difference', { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setDifference(result) })
       .catch(reason => { if (!controller.signal.aborted) setActionError((reason as Error).message) })
   }
-  const isBuild = page === 'jobs' || page === 'usage' || page === 'packages'
   const alert = list.error || jobOptions.error
   const usageEmpty = !selectedJob ? jobId || jobOptions.loading ? undefined : 'Bu projede derleme işi bulunamadı.'
     : list.data?.items.length === 0 ? 'Bu işte model çağrısı kaydedilmedi.' : undefined
@@ -329,19 +222,14 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
     return () => controller.abort()
   }, [observedJob, project, reload])
   const analysisJob = page === 'usage' ? selectedJob : page === 'jobs' && activeJob ? String(activeJob.id) : ''
-  if (page === 'overview') return <>
-    <header className="page-title"><h1><Semantic field="overview" /></h1></header>
-    <Overview project={project} showSources={() => navigate('sources')} showJobs={() => navigate('jobs')}
-      discover={(selected, selectedKind, entity, relation) => navigate('catalog', selected, selectedKind, jobId, entity, relation)} />
-  </>
   return <>
     <header className="page-title">
-      <h1><Semantic field={isBuild ? 'jobs' : page} /></h1>
-      {page === 'jobs' && <Button type="primary" onClick={() => setDialog(true)} icon={<Plus size={17} />}>Derle</Button>}
+      <h1><Semantic field="jobs" /></h1>
+      {page === 'jobs' && <Button type="primary" onClick={() => navigate('sources')}><Semantic field="scan" label="Taramayı Başlat" /></Button>}
     </header>
-    {isBuild && <Tabs activeKey={page} onChange={key => navigate(key as Page, '', '', key === 'usage' ? String(activeJob?.id ?? jobId) : '')} items={buildTabs.map(key => ({
-      key, label: <Semantic field={key} label={key === 'jobs' ? 'Derleme Geçmişi' : undefined} />,
-    }))} />}
+    <Tabs activeKey={page} onChange={key => navigate(key as Page, '', '', key === 'usage' ? String(activeJob?.id ?? jobId) : '')} items={buildTabs.map(key => ({
+      key, label: <Semantic field={key} label={key === 'jobs' ? 'Tarama Geçmişi' : undefined} />,
+    }))} />
     <section className="filters" aria-label="Filtreler">
       <div className="filter-heading">
         <button type="button" className="plain" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -383,7 +271,7 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
       <JobProgress key={"progress:" + String(activeJob.id) + ':' + streamRun} job={activeJob} onSettled={reset} onUpdate={setJobProgress} />}
     {analysisJob && <JobAnalysis key={"analysis:" + analysisJob} project={project} job={analysisJob} usageOnly={page === 'usage'} reload={reload} />}
     {page === 'jobs' && buildMetrics.data && <div className="overview-layout">
-      <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Derleme Süreleri" />
+      <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Tarama Süreleri" />
       <BuildHistoryBars data={buildMetrics.data.items} field="cost_nano_usd" heading="Model Maliyeti" />
     </div>}
     {page === 'usage' && usageEmpty && <Alert type="info" title={usageEmpty} role="status" />}
@@ -418,25 +306,17 @@ function Screen({ page, project, navigate, jobId }: { page: Exclude<Page, 'sourc
           </> : <p className="muted">Karşılaştırılacak önceki paket yok.</p>}
         </section>}
       </>}
-      actions={(row, close) => page === 'jobs' ? jobActions(row, close) :
-        page === 'packages' && row.source_scope === 'full' && row.blocking_issue_count === 0 && row.enrichment_blocked !== true
-          ? row.status === 'VALIDATED' ? <Button onClick={() => change('/packages/' + row.package_id + '/approve', close)}>Onayla</Button> :
-            row.status === 'APPROVED' ? <Button type="primary" onClick={() => { close(); setPublish(row) }}>Etkinleştir</Button> : undefined
-          : undefined}
+      actions={(row, close) => jobActions(row, close)}
     />}
     {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
-    {dialog && <BuildDialog project={project} onJobStarted={row => navigate('jobs', '', '', String(row.id))}
-      close={() => setDialog(false)} />}
-    {publish && <ActivationDialog record={publish} project={project} onClose={() => setPublish(undefined)}
-      onDone={() => { setPublish(undefined); reset() }} />}
   </>
 }
 
 function readLocation() {
   const [fragment, search] = window.location.hash.slice(1).split('?', 2)
-  const next = fragment === 'jobs/usage' ? 'usage' : fragment === 'jobs/packages' ? 'packages' : fragment
-  const page = pages.find(value => value === next) ?? 'overview'
   const filters = new URLSearchParams(search)
+  const next = fragment === 'jobs/usage' ? 'usage' : fragment === 'overview' && filters.has('detail') ? 'catalog' : fragment
+  const page = pages.find(value => value === next) ?? 'overview'
   return { page, component: filters.get('component') ?? '', kind: filters.get('kind') ?? '', jobId: filters.get('job') ?? '', entity: filters.get('entity') ?? '', relation: filters.get('relation') ?? '' }
 }
 
@@ -455,7 +335,7 @@ function Cortex() {
   useEffect(() => {
     const sync = () => {
       const legacy = window.location.hash
-      if (legacy === '#usage' || legacy === '#packages') history.replaceState(null, '', '#jobs/' + legacy.slice(1))
+      if (legacy === '#usage') history.replaceState(null, '', '#jobs/' + legacy.slice(1))
       setLocation(readLocation())
     }
     sync()
@@ -469,7 +349,8 @@ function Cortex() {
     if (selectedJob) params.set('job', selectedJob)
     if (selectedEntity) params.set('entity', selectedEntity)
     if (selectedRelation) params.set('relation', selectedRelation)
-    const fragment = next === 'usage' || next === 'packages' ? 'jobs/' + next : next
+    if (next === 'catalog') params.set('detail', '1')
+    const fragment = next === 'usage' ? 'jobs/usage' : next === 'catalog' ? 'overview' : next
     setLocation({ page: next, component: selectedComponent, kind: selectedKind, jobId: selectedJob, entity: selectedEntity, relation: selectedRelation })
     window.location.hash = fragment + (params.size ? '?' + params.toString() : '')
   }
@@ -499,7 +380,11 @@ function Cortex() {
 
   return <ConfigProvider locale={trTR} theme={{
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-    token: { colorPrimary: dark ? '#fa737e' : '#b91727', borderRadius: 8, fontFamily: '"Open Sans", Arial, sans-serif' },
+    token: {
+      colorPrimary: dark ? '#fa737e' : '#b91727', borderRadius: 8, fontFamily: '"Open Sans", Arial, sans-serif',
+      ...(dark ? { colorText: '#eef3fa', colorTextSecondary: '#a7b5c7', colorBorder: '#314057',
+        colorBgContainer: '#182235', colorBgElevated: '#182235', colorBgLayout: '#101828' } : {}),
+    },
   }}>
     <AntApp>
       <div className="shell" data-theme={dark ? 'dark' : 'light'}>
@@ -522,7 +407,7 @@ function Cortex() {
         </div>
         <nav className="rail" aria-label="Yönetim Menüleri">{menu.map(item => <a key={item} href={'#' + item}
           onClick={event => { event.preventDefault(); navigate(item) }}
-          aria-current={page === item || (item === 'jobs' && (page === 'usage' || page === 'packages')) ? 'page' : undefined}>
+          aria-current={page === item || (item === 'jobs' && page === 'usage') || (item === 'overview' && page === 'catalog') ? 'page' : undefined}>
           <Semantic field={item} /></a>)}</nav>
         <main id="main" ref={main} tabIndex={-1}>
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
@@ -532,12 +417,21 @@ function Cortex() {
             </> : availableProject ? (page === 'sources'
               ? <SourcesPage key={String(availableProject)} project={String(availableProject)}
                 openJob={row => navigate('jobs', '', '', String(row.id))} />
-              : page === 'catalog' ? <CatalogPage key={JSON.stringify([availableProject, component, kind, jobId, entity, relation])}
-                project={String(availableProject)} initialComponent={component} initialKind={kind} initialEntity={entity} initialRelation={relation} jobId={jobId}
-                fullContext={() => navigate('catalog')} />
-              : <Screen key={JSON.stringify([availableProject, page, component, kind, jobId])} page={page}
+              : page === 'overview' || page === 'catalog' ? <>
+                <header className="page-title"><h1><Semantic field="overview" /></h1>
+                  <Button onClick={() => navigate('catalog')}><Semantic field="catalog" label="Nesne Ara" /></Button>
+                </header>
+                <Overview project={String(availableProject)} showSources={() => navigate('sources')} showJobs={() => navigate('jobs')}
+                  discover={(component, kind, entity, relation) => navigate('catalog', component, kind, '', entity, relation)} />
+                <Drawer title={jobId ? 'Tarama Sonucu' : 'Nesneler ve İlişkiler'} open={page === 'catalog'}
+                  onClose={() => navigate('overview')} size="large" width="min(980px, 100vw)" destroyOnHidden>
+                  <CatalogPage key={JSON.stringify([availableProject, component, kind, jobId, entity, relation])}
+                    project={String(availableProject)} initialComponent={component} initialKind={kind} initialEntity={entity}
+                    initialRelation={relation} jobId={jobId} fullContext={() => navigate('catalog')} />
+                </Drawer>
+              </> : <Screen key={JSON.stringify([availableProject, page, jobId])} page={page}
                 project={String(availableProject)} navigate={navigate} jobId={jobId} />) :
-              <Alert type="info" title="Hesabınızla erişebileceğiniz bir proje bulunamadı."
+              <Alert type="info" title="Henüz proje oluşturulmadı."
                 action={<Button onClick={() => navigate('settings')}>Ayarlar</Button>} />}
           {canManageProjects && projectDialog && <ProjectDialog record={projectDialog === 'edit' ? projectRecord : undefined}
             close={() => setProjectDialog(undefined)} saved={row => {

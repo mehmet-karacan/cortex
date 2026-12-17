@@ -83,6 +83,12 @@ main > * + * { margin-top: 16px; }
 .grid-panel { min-width: 0; overflow: hidden; }
 .grid-bar { padding: 12px 16px; }
 .grid-row-actions { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.grid-row-actions.compact .ant-btn { padding-inline: 7px; }
+.grid-row-actions.compact .semantic > span {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:root[data-theme="dark"] .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(:disabled) { color: var(--ink); }
 .ant-table td, .ant-table th { font-size: .875rem; }
 .ant-table-cell { overflow-wrap: anywhere; }
 .record-fields { display: grid; gap: 6px; margin: 8px 0 16px; }

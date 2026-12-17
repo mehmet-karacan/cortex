@@ -20,6 +20,9 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
       MODEL_EFFORT_UNSUPPORTED: 'Seçili model bu efor düzeyini desteklemiyor.',
       BUILD_MODEL_ROLES_INVALID: 'Sentez ve bağımsız doğrulama için farklı modeller seçin.',
       BUILD_SOURCE_LIMIT: 'Tarama için projede 1 ile 512 etkin kaynak olmalı.',
+      BUILD_MODEL_POLICY_REQUIRED: 'Taramadan önce LiteLLM bağlantısını ve uzman model atamalarını Ayarlar’dan tamamlayın.',
+      SCAN_IN_PROGRESS: 'Bu projede bir tarama sürüyor. İlerlemeyi Taramalar ekranından izleyebilirsiniz.',
+      SCAN_RESUME_CONFLICT: 'Bu projede daha yeni bir tarama çalışıyor veya tamamlandı.',
       BUILD_IDEMPOTENCY_CONFLICT: 'Bu tarama isteği farklı bir kaynak seçimiyle zaten kaydedildi.',
       IMPORT_RESOURCE_LIMIT: 'Dosya izin verilen yükleme boyutunu aşıyor.',
       ORACLE_TARGET_REGISTRY_INVALID: 'Onaylı Oracle hedef yapılandırması okunamadı.',
@@ -46,9 +49,9 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
     }
     const code = await response.json().then(body => body?.error?.code).catch(() => undefined)
     const messages: Record<number, string> = {
-      401: 'Oturum gerekli. Kurum hesabınızla giriş yapın.',
-      403: 'Bu işlem için yetkiniz yok.',
-      409: 'Kayıt değişti veya gerekli yayın kanıtı eksik.',
+      401: 'Oturum doğrulanamadı.',
+      403: 'Yerel istek doğrulanamadı.',
+      409: 'Kayıt değişti. Ekranı yenileyip tekrar deneyin.',
       422: 'Girdi veya bağlantı doğrulanamadı.',
       503: 'Hizmet şu anda kullanılamıyor.',
     }

@@ -49,7 +49,6 @@ export function CatalogPage({ project, jobId, initialComponent, initialKind, ini
   const draftValue = draft ?? (linked ? String(linked.qualified_name) : '')
   const components = [...new Set(inventory?.kinds?.map(item => item.component_id) ?? (component ? [component] : []))].sort()
   return <>
-    <header className="page-title"><h1><Semantic field="catalog" /></h1></header>
     <section className="filters" aria-label="Arama ve Filtreler">
       <form onSubmit={event => { event.preventDefault(); setDraft(draftValue); setQuery(draftValue.trim()); setSelection(undefined) }}>
         <Input aria-label="Arama Metni" prefix={<Search size={17} />} value={draftValue}

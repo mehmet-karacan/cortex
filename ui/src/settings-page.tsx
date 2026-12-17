@@ -323,6 +323,7 @@ export function SettingsPage({ project }: { project?: string }) {
   const [active, setActive] = useState('litellm')
   const [instructionRole, setInstructionRole] = useState('common')
   const [instructionProfile, setInstructionProfile] = useState<string>()
+  const [instructionOpen, setInstructionOpen] = useState(false)
   const [settings, setSettings] = useState<Settings>()
   const [catalog, setCatalog] = useState<ModelSettings>()
   const [error, setError] = useState('')
@@ -369,13 +370,15 @@ export function SettingsPage({ project }: { project?: string }) {
         <LiteSettings config={settings.litellm} writable={settings.local_write_available} refresh={load}
           discover={discover} probe={probe} loading={discovering} catalog={catalog} /> },
       { key: 'agents', label: <Semantic field="agents" />, children: <RoleSettings catalog={catalog} saved={setCatalog}
-        onInstruction={(role, profile) => { setInstructionRole(role); setInstructionProfile(profile); setActive('instructions') }} /> },
-      { key: 'instructions', label: <Semantic field="instructions" />, children:
-        <InstructionsSettings project={project} role={instructionRole} labels={instructionLabels}
-          profile={instructionProfile} onSelect={role => {
-            setInstructionRole(role)
-            setInstructionProfile(catalog.specialist_profiles.find(item => item.key === role && item.enabled)?.key)
-          }} /> },
+        onInstruction={(role, profile) => { setInstructionRole(role); setInstructionProfile(profile); setInstructionOpen(true) }} /> },
     ]} />
+    <Modal open={instructionOpen} title="Uzman Talimatları" footer={null} destroyOnHidden width={760}
+      onCancel={() => setInstructionOpen(false)}>
+      <InstructionsSettings project={project} role={instructionRole} labels={instructionLabels}
+        profile={instructionProfile} onSelect={role => {
+          setInstructionRole(role)
+          setInstructionProfile(catalog.specialist_profiles.find(item => item.key === role && item.enabled)?.key)
+        }} />
+    </Modal>
   </>
 }

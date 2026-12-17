@@ -2926,6 +2926,8 @@
           "finished_at": {"type": ["string", "null"], "format": "date-time"},
           "duration_ms": {"type": ["integer", "null"], "minimum": 0},
           "package_id": { "type": ["string", "null"] },
+          "sqlite_available": { "type": "boolean" },
+          "current_sqlite": { "type": "boolean" },
           "status": {
             "enum": [
               "QUEUED",

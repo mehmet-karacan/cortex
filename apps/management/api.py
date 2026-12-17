@@ -48,7 +48,8 @@ SCHEMAS = CONTRACT["components"]["schemas"]
 AUDIT = "created_by,created_at,updated_by,updated_at"
 SOURCE_CATEGORY = (
     "CASE WHEN json_type(s.config_json,'$.folder_path')='text' THEN "
-    "COALESCE(json_extract(s.config_json,'$.source_category'),'application') ELSE "
+    "COALESCE(json_extract(s.config_json,'$.source_category'),"
+    "CASE WHEN s.component_id IN ('db','database','oracle') THEN 'database' ELSE 'application' END) ELSE "
     "CASE s.kind WHEN 'ddl_export' THEN 'database' WHEN 'odi_export' THEN 'odi' "
     "WHEN 'git' THEN COALESCE(json_extract(s.config_json,'$.source_category'),"
     "CASE WHEN s.component_id IN ('db','database','oracle') THEN 'database' ELSE 'application' END) "
@@ -250,10 +251,12 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
                          blocking_issue_count=manifest["coverage"]["blocking_issue_count"],
                          blocking_issues=manifest["coverage"]["known_limitations"],
                          enrichment_blocked=bool(PACKAGE_ENRICHMENT_BLOCKERS.intersection(manifest["coverage"]["known_limitations"])))
-        if resource == "jobs" and local:
-            package = value.get("package_id")
-            value["sqlite_available"] = bool(package and not (workspace / "packages" / package / "manifest.json").exists())
-            value["current_sqlite"] = bool(value["sqlite_available"] and value["current_sqlite"])
+        if resource == "jobs":
+            current = value.pop("current_sqlite", None)
+            if local:
+                package = value.get("package_id")
+                value["sqlite_available"] = bool(package and not (workspace / "packages" / package / "manifest.json").exists())
+                value["current_sqlite"] = bool(value["sqlite_available"] and current)
         return value
 
     @app.get("/api/v1/projects")
@@ -1009,12 +1012,13 @@ def create_app(path, workspace, authenticate, *, origin, assets=None, current_ca
             else:
                 selected, status = active, "active"
             if selected:
-                result = read_catalog(selected, user, status, summary=summary, **options)
+                result = read_catalog(selected, user, status, summary=summary, include_readiness=not local, **options)
                 if local and summary:
                     result["catalog_warnings"] = selected[0]["coverage"]["known_limitations"]
+                    result["analysis_applied"] = selected[0]["provenance"]["model_profile"]["reasoning_model_id"] is not None
                 complete_visibility = all(set(policy["requires_all"]) <= user.scopes
                                           for policy in selected[0]["security"]["visibility_policies"])
-                if summary and candidate and complete_visibility and {"job:read", "catalog:source.read"} <= user.scopes:
+                if not local and summary and candidate and complete_visibility and {"job:read", "catalog:source.read"} <= user.scopes:
                     with read_db() as db:
                         plan = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-plan'",
                                           (candidate["job_id"],)).fetchone()

@@ -293,16 +293,18 @@ class Catalog:
             GROUP BY s.component_id,technology ORDER BY s.component_id,technology
         """)
         links = self._all(f"""
-            WITH grouped AS (
-            SELECT sf.component_id AS origin,st.component_id AS target,r.kind,r.verification_status,
+            WITH visible_entity AS MATERIALIZED (
+                SELECT e.id,s.component_id FROM entity e
+                JOIN source_file f ON e.source_file_id=f.id
+                JOIN source_snapshot_item s ON f.source_snapshot_item_id=s.id
+                WHERE e.visibility_scope IN {ACL} AND f.visibility_scope IN {ACL}
+            ), grouped AS (
+            SELECT a.component_id AS origin,b.component_id AS target,r.kind,r.verification_status,
                    count(*) AS count,min(r.id) AS sample_relation
-            FROM relation r JOIN entity a ON r.from_entity_id=a.id JOIN entity b ON r.to_entity_id=b.id
-            JOIN source_file fa ON a.source_file_id=fa.id JOIN source_file fb ON b.source_file_id=fb.id
-            JOIN source_snapshot_item sf ON fa.source_snapshot_item_id=sf.id
-            JOIN source_snapshot_item st ON fb.source_snapshot_item_id=st.id
-            WHERE r.visibility_scope IN {ACL} AND a.visibility_scope IN {ACL} AND b.visibility_scope IN {ACL}
-            AND fa.visibility_scope IN {ACL} AND fb.visibility_scope IN {ACL}
-            GROUP BY sf.component_id,st.component_id,r.kind,r.verification_status
+            FROM relation r JOIN visible_entity a ON r.from_entity_id=a.id
+            JOIN visible_entity b ON r.to_entity_id=b.id
+            WHERE r.visibility_scope IN {ACL}
+            GROUP BY a.component_id,b.component_id,r.kind,r.verification_status
             )
             SELECT grouped.*,r.from_entity_id AS sample_entity FROM grouped JOIN relation r ON r.id=grouped.sample_relation
             ORDER BY grouped.origin,grouped.target,grouped.kind,grouped.verification_status

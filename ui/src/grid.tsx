@@ -1,4 +1,4 @@
-import { Button, Empty, Modal, Table } from 'antd'
+import { Button, Empty, Grid, Modal, Table } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { Key } from 'react'
 import { useMemo, useState } from 'react'
@@ -61,18 +61,20 @@ type Props = {
 export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose,
   detailContent, rowAction, selectedKeys, onSelectionChange }: Props) {
   const [detail, setDetail] = useState<Row | null>(null)
+  const screens = Grid.useBreakpoint()
+  const compactActions = Boolean(onSelectionChange && rowAction) && screens.sm === false
   const close = () => { setDetail(null); onClose?.() }
   const show = (row: Row) => { setDetail(row); onOpen?.(row) }
   const rowKey = (row: Row) => String(row.id ?? row.entity_id ?? row.model_alias)
   const columns: TableColumnsType<Row> = useMemo(() => [
     { key: 'actions', title: <Semantic field={rowAction ? 'actions' : 'view'} />, align: 'center',
-      fixed: rowAction ? undefined : 'left', width: rowAction ? 202 : 116,
-      render: (_, row) => <div className="grid-row-actions">
+      fixed: rowAction ? undefined : 'left', width: compactActions ? 86 : rowAction ? 202 : 116,
+      render: (_, row) => <div className={'grid-row-actions' + (compactActions ? ' compact' : '')}>
         <Button type="text" onClick={() => show(row)}><Semantic field="view" /></Button>{rowAction?.(row)}
       </div> },
     ...keys.map(key => ({
       key, dataIndex: key, title: <Semantic field={key} />, align: fields[key]?.align ?? 'left' as const,
-      width: key === 'id' ? 174 : fields[key]?.align === 'right' ? 145 : 180,
+      width: key === 'source_name' && compactActions ? 150 : key === 'id' ? 174 : fields[key]?.align === 'right' ? 145 : 180,
       sorter: (first: Row, second: Row) => typeof first[key] === 'number' && typeof second[key] === 'number'
         ? Number(first[key]) - Number(second[key])
         : String(first[key] ?? '').localeCompare(String(second[key] ?? ''), 'tr'),
@@ -80,7 +82,7 @@ export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, 
     })),
   // The row handler keeps the selected record within the current grid.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [keys, onOpen, rowAction])
+  ], [keys, onOpen, rowAction, compactActions])
   return <section className="grid-panel" aria-label={label}>
     <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
       rowSelection={onSelectionChange ? { selectedRowKeys: selectedKeys, onChange: onSelectionChange, preserveSelectedRowKeys: true,

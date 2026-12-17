@@ -142,8 +142,13 @@ export function JobProgress({ job, onSettled, onUpdate }: {
     return { key, label, state }
   })
   const activeLabel = stageStates.find(item => item.state === 'RUNNING')?.label
-  const failure = status === 'FAILED' && job.error_code === 'MODEL_RATE_LIMITED'
-    ? 'Model geçidi istek sınırına ulaştı.' : ''
+  const failures: Record<string, string> = {
+    MODEL_RATE_LIMITED: 'Model geçidi istek sınırına ulaştı.',
+    BUILD_MANAGEMENT_CONNECTION_UNAVAILABLE: 'LiteLLM bağlantısı kurulamadı.',
+    SCAN_ANALYSIS_INCOMPLETE: 'Model işlemi tamamlanamadı. Başarılı iş birimleri devam etmek üzere saklandı.',
+    SCAN_SOURCE_UNAVAILABLE: 'Kaynaklardan biri okunamadı. Kaynaklar ekranından bağlantıyı kontrol edin.',
+  }
+  const failure = status === 'FAILED' ? failures[String(job.error_code)] : undefined
   return <section className="job-progress" aria-labelledby="job-progress-title">
     <div className="job-progress-heading">
       <h2 id="job-progress-title"><Semantic field="stage" label="Tarama Akışı" /></h2>

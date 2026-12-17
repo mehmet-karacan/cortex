@@ -13,6 +13,7 @@ const details = [...columns, 'last_scan_status', 'checked_at', 'next_check_at', 
 const sourceOptions = [
   { value: 'git', label: 'Bitbucket Deposu' }, { value: 'ddl_export', label: 'Veritabanı' },
   { value: 'odi_export', label: 'ODI' }, { value: 'document', label: 'Belge' },
+  { value: 'local_folder', label: 'Yerel Klasör' },
 ]
 const sourceCategories = ['application', 'database', 'odi', 'document']
 const intervals = [10, 15, 30, 60].map(value => ({ value, label: value + ' Dakika' }))
@@ -109,7 +110,7 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
       repository_ref: values.repository_ref?.trim(),
       default_branch: values.default_branch?.trim() || null,
       subpath: values.directory_mode === 'subpath' ? values.subpath?.trim() : '.',
-    } : values.kind === 'local_folder' ? { folder_path: String(edit?.folder_path ?? '') } : {}),
+    } : values.kind === 'local_folder' ? { folder_path: values.folder_path?.trim() } : {}),
     }
   }
   const check = async (more = false) => {
@@ -153,8 +154,9 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
             ...input, display_name: multiple ? undefined : values.display_name?.trim() || undefined,
             auto_build: edit?.auto_build === true,
             check_minutes: typeof values.check_minutes === 'number' ? values.check_minutes : null,
-            ...(input.kind === 'git' && { source_category: values.kind === 'ddl_export' ? 'database' : values.source_category }),
-            required_for_publish: edit?.required_for_publish ?? true,
+            ...(['git', 'local_folder'].includes(input.kind) && {
+              source_category: values.kind === 'ddl_export' ? 'database' : values.source_category,
+            }),
             ...(upload ? { input_handle: handle, subpath: '.' } : {}),
           }),
         })
@@ -186,7 +188,7 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
       acquisition: 'file', check_minutes: edit?.check_minutes ?? 'manual',
     }}>
       <Form.Item name="kind" label="Kaynak Türü" rules={[{ required: true }]}>
-        <Select disabled={Boolean(edit)} options={folder ? [{ value: 'local_folder', label: 'Yerel Klasör' }] : sourceOptions} virtual={false} />
+        <Select disabled={Boolean(edit)} options={sourceOptions} virtual={false} />
       </Form.Item>
       <Form.Item name="display_name" label="Kaynak Adı (isteğe bağlı)" rules={[{ max: 128 }]}>
         <Input disabled={files.length > 1} placeholder="Dosya veya depo adı kullanılır" />
@@ -200,7 +202,7 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
           ]} />
         </Form.Item>}
       </>}
-      {kind === 'git' && <Form.Item name="source_category" label="Depo İçeriği">
+      {(kind === 'git' || folder) && <Form.Item name="source_category" label="Kaynak İçeriği">
         <Select options={[{ value: 'application', label: 'Uygulama Kodu' }, { value: 'database', label: 'Veritabanı DDL' }]} />
       </Form.Item>}
       {git ? <>
@@ -227,17 +229,19 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
         {directory === 'subpath' && <Form.Item name="subpath" label="Depodaki Alt Klasör" rules={[{ required: true, whitespace: true }]}>
           <Input placeholder="src/main" />
         </Form.Item>}
-      </> : folder ? <p className="muted">Kayıtlı yerel kaynak · {sourceLocation(edit ?? {})}</p> : <>
+      </> : folder ? <Form.Item name="folder_path" label="Yerel Klasör Yolu" rules={[{ required: true, whitespace: true }]}>
+        <Input />
+      </Form.Item> : <>
         <label className="upload"><Upload size={17} />Kaynak Dosyası
-          <input type="file" multiple={!edit} accept={kind === 'ddl_export' ? '.zip,.sql,.ddl' : kind === 'odi_export' ? '.xml,.zip' : '.zip,.sql,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf'}
+          <input type="file" multiple={!edit} accept={kind === 'ddl_export' ? '.zip,.sql,.ddl' : kind === 'odi_export' ? '.xml,.zip,.7z' : '.zip,.sql,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf'}
             disabled={busy} onChange={event => setFiles(Array.from(event.target.files ?? []))} />
         </label>
-        {kind === 'odi_export' && <p className="muted">ODI 11g veya 12c Smart Export XML ya da ZIP dosyası seçin.</p>}
+        {kind === 'odi_export' && <p className="muted">ODI 11g Smart Export için XML, ZIP veya 7z seçin.</p>}
         {files.length > 0 && <ul className="source-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
         {edit && !files.length && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
       </>}
-      {git && <Space wrap className="source-controls">
-        <Button loading={checking} onClick={() => check()}>Depo ve Dalları Kontrol Et</Button>
+      {(git || folder) && <Space wrap className="source-controls">
+        <Button loading={checking} onClick={() => check()}>{git ? 'Depo ve Dalları Kontrol Et' : 'Klasörü Kontrol Et'}</Button>
         {git && preview?.next_cursor && <Button onClick={() => check(true)} loading={checking}>Daha Fazla Dal</Button>}
       </Space>}
       {preview ? <Alert type={successful.has(preview.status) ? 'success' : 'warning'}
@@ -294,7 +298,7 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() }
     try {
       const row = await api<Row>('/jobs', { method: 'POST', headers: { 'Idempotency-Key': pending.current.key },
-        body: JSON.stringify({ project_id: project, build_mode: 'reuse_validated_cache', ...scope }),
+        body: JSON.stringify({ project_id: project, ...scope }),
       })
       pending.current = undefined
       if (mounted.current && row.project_id === project) openJob(row)
@@ -320,7 +324,7 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
     <header className="page-title">
       <h1><Semantic field="sources" /></h1>
       <Space wrap>
-        <Button disabled={!list.data?.items.length || busy} onClick={() => scan()}><Semantic field="scan" label="Tümünü Tara" /></Button>
+        <Button disabled={!list.data?.items.length || busy} onClick={() => scan()}><Semantic field="scan" label="Taramayı Başlat" /></Button>
         <Button type="primary" icon={<Plus size={17} />} onClick={() => setDialog('add')}>Kaynak Ekle</Button>
       </Space>
     </header>

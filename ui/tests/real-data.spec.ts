@@ -39,7 +39,8 @@ test('GPU ve SKY gerçek paket toplamları, mimari ve nesne ilişkisi', async ({
     await page.getByRole('button', { name: 'Açık Temaya Geç' }).click()
     await page.setViewportSize({ width: 1280, height: 880 })
     const nav = page.getByRole('navigation', { name: 'Yönetim Menüleri' })
-    await nav.getByRole('link', { name: 'Bilgi Keşfi' }).click()
+    await nav.getByRole('link', { name: 'Genel Bakış' }).click()
+    await page.getByRole('button', { name: 'Nesne Ara' }).click()
     const data = await (await page.request.get('/api/v1/catalog?project_id=' + project.id + '&kind=table&limit=16')).json()
     let sample: { entity_id: string; qualified_name: string } | undefined
     for (const item of data.items) {
@@ -118,7 +119,7 @@ test('GPU gerçek ODI 11g exportu paket ve yetkili kanıt üretir', async ({ pag
   }
   if (!sample) throw new Error('Doğrulanmış fiziksel ODI okuması bulunamadı.')
 
-  await page.goto('/#catalog?component=odi&kind=odi_mapping&entity=' + sample.entity + '&relation=' + sample.relation)
+  await page.goto('/#overview?detail=1&component=odi&kind=odi_mapping&entity=' + sample.entity + '&relation=' + sample.relation)
   const graph = page.getByRole('article', { name: 'Seçili Nesne' })
   await expect(graph.locator('[data-graph]')).toBeVisible()
   const proofId = sample.evidence
