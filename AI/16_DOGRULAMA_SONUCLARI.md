@@ -41,6 +41,12 @@ GPU Git, GPU DEV karma ve SKY Git işleri ayrı yerel çalışma dizinlerinde no
 
 Gerçek uzman çağrılarında bazı çok birimli ODI ve Oracle grupları `ANALYSIS_REASONING_EXHAUSTED`, `ANALYSIS_OUTPUT_INCOMPLETE` veya `ANALYSIS_OUTPUT_SHAPE` ile açık kaldı. Mevcut SQL ifade takibi ODI gruplarında kullanılabilir SQL kanıtı bulamadı. Bu durumdaki grup, aynı uzman profiliyle en fazla iki küçük kanıt penceresinde yeniden denenir. Pencereler yalnız kendi birimlerinin kanıtlarını ve bu birimlere bağlı hedef kanıtlarını taşır. Bağımsız inceleme sözleşmesi uygulanır ve sonuç alınamayan birim açık kalır. Uzman sözleşmesi, worker ve entegrasyon regresyonları 50/50 geçti.
 
+Üç geniş iş, açık model çağrısı sayısı sıfırken güncel worker'a devredildi. GPU Git'te 50, GPU DEV karmada 60 ve SKY Git'te 47 başarılı uzman checkpoint'i ile beş keşif checkpoint'i aynı iş kimlikleriyle korundu. Devam denetiminde önceden başarılı olmuş görevlere yinelenen model isteği sayısı 0. Yönetim regresyonunun 236 koşumunda 226 başarı ve ayrı runtime'a ait 10 atlama kaydedildi.
+
+GPU Git'in önceki `ANALYSIS_REASONING_EXHAUSTED` sonucunu kullanan dört birimli gerçek ODI grubunda iki dar uzman isteği dokuz iddia üretti. Dört başarılı sentez isteğinden sonra üç sentez düğümü tamamlandı, iki düğüm açık kaldı. Bağımsız inceleme 30/30 iddiaya karar verdi. 27 destek, bir çelişki ve iki yetersiz kanıt kaydedildi. Bir eşleme birimi tamamlandı. Hedef bağı, kaynak kanıtı ve model çıktı biçimi nedeniyle üç birim açık kaldı. Odak adayına 15 `CANDIDATE` kayıt eklendi. Yeni `VERIFIED` kayıt sayısı 0.
+
+Odak adayında 64.479 mevcut vektör bire bir aynı baytlarla korundu. Bir embedding isteği 15 yeni vektör üretti. Toplam kapsam 64.494/64.494 ve önceki nesne, kanıt ve ilişki kaybı 0. Model defterinde 20 deneme ve 0,072100535 USD hesaplanan maliyet var. Odak adayının normal yayın kapsamı `PACKAGE_COVERAGE_BLOCKED`. Repo dışı kanıt `08-f02-20261217/gpu-odi-kurtarma/kurtarma-sonucu.local.json` ve `reuse-verified.local.json`.
+
 ### GPU-03 uzman kurtarması
 
 GPU-03'ün dondurulmuş kaynak satırı ve hedefi yapısal pakette tek `reads` kanıtına bağlandı. Önceki uzman çağrısı `ANALYSIS_OUTPUT_INCOMPLETE` ile kesilmişti. Bu hata derin akıl yürütme kesintisinde kullanılan dar SQL takibine girmiyordu. Yeni işler kesik çıktı aldığında en fazla iki kaynak penceresinde yalnız mevcut okuma, yazma veya çağırma bağlarını yeniden inceler. İstenen bağ ve SQL penceresinin kanıtı eşleştiğinde sonuç bağımsız doğrulamaya gider. Kesik yanıtın içeriği aktarılmaz. Eski işler kayıtlı devam davranışıyla yürür.
