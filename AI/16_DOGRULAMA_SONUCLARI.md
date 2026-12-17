@@ -14,6 +14,13 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 | F04 | BLOCKED | Ayrı imzalı yerel pilotlar ve yayın geri dönüş testi geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş etkinleştirme ve geri dönüş kapsam nedeniyle engelli. Güvenilir kurum non-PROD makbuzu ve kurum güvenlik kararı mevcut kabulde doğrulanamadı. |
 | F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
 
+### Kapanış için gereken girdiler
+
+- GPU/SKY kaynak sahipleri karantinaya giren dosyaların temiz karşılığını veya güvenlik sahibinin dosyaya bağlı dışlama kararını sağlar. GPU/SKY veri kaynağı sahipleri dinamik SQL hedeflerini, eksik paket gövdelerini ve çapraz şema bağlarını sürümlü metadata veya kaynak kanıtıyla tamamlar.
+- GPU ODI sahibi 11g ve 12c için seçili revizyonlarla eşleşen tamamlayıcı Smart Export sağlar. GPU, Partner ve SKY dağıtım sahipleri frontend yolları, servis ve proxy hedefleri için aynı uygulama sürümünün eşlemesini sağlar.
+- Tam kaynak girdileriyle etkilenen uzman birimleri normal hattın kanıt, sentez ve bağımsız inceleme denetimlerinden geçirilir. Sürüm ve mevcut doğrulanmış girdi önbelleği yeniden kullanılır.
+- Kurum yayın sahibi geçerli non-PROD uygulama sürümü ve kaynak kümesi için imzalı makbuz, güvenlik sahibi karar kaydı sağlar. Kurum CI ortamında container derleme ve yürütme kanıtı alınır. Normal geniş paket onayı ve yerel etkinleştirme/geri dönüş bu paketlerle doğrulanır.
+
 ### Üç ardışık nihai gerçek hibrit koşumu
 
 | Tekrar | GPU olumlu | SKY olumlu | 08 olumsuz | Kritik hata | 05 ilk beş | 05 kanıt | 05 exact ilk sıra | 05 olumsuz | 05 p95 |
@@ -106,7 +113,11 @@ On açık GPU vakasının birleşik gerçek uzman koşumunda `GPU-04`–`GPU-11`
 
 Birleşik GPU işi, ayrı GPU namespace işi ve SKY Java işi aday üretimini tamamladı. Üç adayın manifesti de `ANALYSIS_INCOMPLETE` sınırlamasını korudu. Vaka düzeyindeki gerçek model başarısı ve paket düzeyindeki tam uzman kapsamı ayrı kabul ölçütleri olarak kaydedildi.
 
+Son açık `GPU-03` vakası aynı dondurulmuş hash'lere sahip iki dosyayla, yeni Qwen biçimi ve normal yönetim/worker üzerinden yeniden yürütüldü. İş aday üretti. Resmî vaka sonucu `FAIL_NO_MATCH`. Beklenen kaynak satırı ve hedef için yapısal `reads` bağı `CANDIDATE` olarak doğrulandı. Vakanın ilgili uzman birimi `ANALYSIS_OUTPUT_INCOMPLETE` ile açık kaldı ve bağımsız destekli beklenen model iddiası oluşmadı. 87 çağrının 29'u reddedildi. 273.020 giriş ve 203.223 çıktı tokenı, 802.262 ms toplam çağrı süresi ve 0,663827455 USD hesaplanan maliyet kaydedildi. Cache tokenı bildirilmedi. Önceki başarılı ve yeni hedefli sonuçların vaka bazında birleşimi GPU 13/14, SKY 15/15 ve toplam 28/29 kanıt verir. Tek sürümde birleşik panel kabulü beklemede. Repo dışı kanıtlar `02c-odak-gpu03-sonuc.local.json` ve `02c-gpu03-son-tani.local.json`.
+
 Codex ve OpenCode, GPU Git manifesti `f9498818e8587413a68aa59f3126332559ce29d2388f42870570befab7c85dcd` ve SKY Git manifesti `edd79f940cda2913414a2cd130bef1bf3e9593e3d928577a659a095729bdcf37` ile doğrulandı. İki ayrı salt okunur yerel aday sürecinde Codex, beş aracı başarılı çağırdı ve gerçek hibrit aramada exact ilk sırayı doğruladı. OpenCode iki aday bağlantısını hem sunucu durumunda hem CLI listesinde gördü. İstemci temizlik adımında Windows geçici dizininin silinmesi engellendi. Test süreçleri sonlandı. Kanıt `mcp-son-aday-gercek-istemci.local.json`.
+
+Doğrulanan her adım `TLCSKY-11585` önekiyle Cortex `origin/main` hedefine normal push ile iletildi. F03 kabulü `4eae6b0` ile gönderildi. Son kabul kaydı gönderiminden sonra yerel ve uzak commit eşliği `git-teslim.local.json` ile kaydedildi. Kullanıcının ana çalışma ağacındaki aktif görev düzenlemesi ve IDE dizini korundu.
 
 ## 17 Aralık · Veri çıkışı ve yerel yayın dayanıklılığı
 

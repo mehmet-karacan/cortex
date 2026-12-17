@@ -3,6 +3,8 @@
 **Aşama 08 | TLCSKY-11585 | AÇIK | 17.12.2026**
 **Başlangıç:** `dd5326cfcbe5d179e66c8df6a2ea2bd107b2ac9a` (14.12.2026, doğrulanmış Cortex `origin/main`).
 
+F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Kalan zorunlu kaynak, uzman kapsamı ve kurum yayın/güvenlik kanıtları [nihai kabul raporunda](16_DOGRULAMA_SONUCLARI.md#aşama-08--nihai-teknik-kabul) kayıtlıdır.
+
 ## 1. Amaç ve yetki
 
 Bu, Aşama 08'in nihai devam görevidir. Yeni aşama veya özellik açma. Mevcut Cortex'i gerçek GPU ve SKY kaynakları üzerinde doğrulanmış, güvenli, güncel bilgi paketi üreten ve ayrı MCP servislerinden kullanılabilen son teknik teslim durumuna getir. Önceki tamamlanmış aşamaları yeniden başlatma. Açık teknik sorunları sadece raporlamakla kalma; kök nedenlerini gider, test et ve aynı görevde devam et.
@@ -97,7 +99,7 @@ Son ürün davranışı ve v15 adaylarında üç ardışık Git/ODI koşumu 12/1
 
 Codex, son GPU ve SKY Git v15 adaylarını iki ayrı salt okunur yerel MCP sürecinde açtı. Her iki adayda beş araç, hibrit ilk sıra, kaynak kanıtı ve paket sabitleme geçti. OpenCode 2.5.1 aynı iki aday bağlantısını doğruladı. Adaylar etkinleştirilmedi.
 
-Önceki GPU panelinde açık olan on vaka gerçek kaynak hash'i ve normal uzman hattıyla tekrar değerlendirildi. `GPU-04`–`GPU-11` geçti. `GPU-NAMESPACE-01` önceki tek vaka koşumunda yeni Qwen sözleşmesiyle geçti. Birleşik GPU işinde `GPU-03` ve `GPU-NAMESPACE-01` eşleşmesi bulunamadı. `GPU-03` iki sabit kaynak dosyasında ayrı hedefli işte tekrar inceleniyor. Tam 29 ve geniş uzman kapsamı açık.
+Önceki GPU panelinde açık olan on vaka gerçek kaynak hash'i ve normal uzman hattıyla tekrar değerlendirildi. `GPU-04`–`GPU-11` geçti. `GPU-NAMESPACE-01` önceki tek vaka koşumunda yeni Qwen sözleşmesiyle geçti. Birleşik GPU işinde `GPU-03` ve `GPU-NAMESPACE-01` eşleşmesi bulunamadı. `GPU-03` iki sabit kaynak dosyasındaki ayrı gerçek hedefli işte de `FAIL_NO_MATCH` verdi. Beklenen yapısal okuma ve kaynak kanıtı `CANDIDATE` olarak korundu. Vaka bazında tarihsel ve güncel kanıt 28/29. Tam panel ve geniş uzman kapsamı açık.
 
 ### 17.12.2026 · Son GPU DEV karma paketi
 
