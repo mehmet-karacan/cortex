@@ -10,7 +10,7 @@ Bu kayıtta güncel sonuçlar yer alır. Aralık ayındaki önceki ölçümler k
 |---|---|---|
 | F01 | BLOCKED | v16 üç kaynak kapsamında 373 yapısal kapsam bulgusunu çözdü. GPU Git ve GPU DEV adaylarında altışar, SKY Git adayında üç zorunlu kaynak yayın engeli kaldı. Kaynak sahiplerinin temiz kaynak, sürümlü DB ve yönlendirme kanıtı ile eksiksiz GPU ODI exportu sağlaması gerekiyor. |
 | F02 | BLOCKED | Üç v16 adayının uygun embedding kapsamı %100. Son açık sabit vaka GPU-03 gerçek uzman ve bağımsız incelemeyle geçti. Tarihsel ve hedefli kanıtlar vaka bazında 29/29. Üç geniş kapsamın tam uzman, sentez ve bağımsız doğrulama kabulü açık. |
-| F03 | PASS | Son v15 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Gerçek Codex/OpenCode, paket sabitleme, yetki ve fallback geçti. Üretken yanıtlar ayrı ilk koşum ve hedefli kontrollerle doğrulandı. |
+| F03 | PASS | Son v16 paketleriyle üç ardışık 12/12 olumlu, 4/4 olumsuz ve 0 kritik hata. 05'te üç ayrı DEV vakası dahil 24/24 ilk beş, 24/24 kaynak kanıtı, 8/8 exact ilk sıra ve 4/4 olumsuz. Son v16 tekrarında paket sabitleme, yetki ve kontrollü fallback geçti. Gerçek Codex/OpenCode ve üretken yanıtların v15 kanıtı korunuyor. |
 | F04 | BLOCKED | GPU ve SKY dar gerçek kaynak pilotları v16 ile normal onay, yerel imzalı etkinleştirme ve geri dönüşten geçti. Geniş adayların normal onayı `PACKAGE_COVERAGE_BLOCKED` verdi. Geniş yayın için kurum non-PROD makbuzu ve güvenlik kararı da bekleniyor. |
 | F05 | BLOCKED | Ayrı Python regresyonları, gerçek Edge, TLS, yerel güvenlik ve işletim kontrolleri kaydedildi. F01, F02 ve F04 açık. Güvenlik matrisinin platform ve tedarik zinciri koşullarında kurum CI/container yürütmesi `NOT_RUN`. |
 
@@ -46,11 +46,23 @@ Toplam 373 açık DB kaydı çözüldü. Üç adayda v15 ile aynı kaynak snapsh
 
 v16 yönetim regresyonu 234 koşumdan 224 başarı ve izole runtime bağımlılığına ait 10 atlama verdi. `CORTEX_PILOT_RUNTIME_PYTHON` ile ayrı runtime yayını da bu grupta çalıştı. İzole runtime 17/17, TypeScript/Vite ve Edge 14/14 genel, 2/2 uzman ve 1/1 Oracle fixture koşumu geçti. Yönetim ve runtime `pip check` temiz, UI `npm audit` toplam bulgu sayısı 0. Docker/Podman ve kayıtlı WSL dağıtımı bu ortamda bulunmadı. Kurum container ve CI yürütmesi `NOT_RUN`.
 
-İlk v16 geniş GPU tekrarlarında `HYBRID_SCAN_LIMIT` görüldü. Yerel ölçüm, v15 ve v16'nın 64.479 vektöründe aynı puan kümesini verdi. Beş saniyelik CPU sınırı ayrı izleniyor. Yerel vektör taramasının toplam süresi yedi saniye, genel katalog sorgu sınırı sekiz saniye. Vektör ve bileşen adet sınırları korunuyor. Yeni regresyon altı saniyelik disk beklemesine izin veriyor, CPU veya toplam süre sınırı aşıldığında kontrollü sonuç döndürüyor. Vektör testleri 5/5 ve izole runtime 17/17 geçti. Repo dışı ölçüm `v16-vektor-tarama-tani.local.json`.
+İlk v16 geniş GPU tekrarlarında `HYBRID_SCAN_LIMIT` görüldü. Yerel ölçüm, v15 ve v16'nın 64.479 vektöründe aynı puan kümesini verdi. Beş saniyelik CPU sınırı ayrı izleniyor. Yerel vektör taramasının toplam süresi yedi saniye, genel katalog sorgu sınırı sekiz saniye. Vektör ve bileşen adet sınırları korunuyor. Yeni regresyon altı saniyelik toplam süre ile üç saniyelik CPU süresini kabul ediyor. CPU veya toplam süre sınırı aşıldığında kontrollü sonuç döndürüyor. Vektör testleri 5/5 ve izole runtime 17/17 geçti. Repo dışı ölçüm `v16-vektor-tarama-tani.local.json`.
+
+Bu devamın doğrulanmış adımları `TLCSKY-11585` önekiyle Cortex `origin/main` hedefine normal push ile gönderildi. Kapanış commit'i yerel ve uzak uç eşliğiyle `git-teslim-f01-f05-devam.local.json` dosyasında doğrulandı.
 
 GPU ve SKY için önceki dar gerçek kaynak kapsamı, yerel imzalı yayın pilotunda yeniden kullanıldı. Normal yönetim API'si v16 adayını onayladı ve etkinleştirdi. Runtime iki ayrı kökten geçerli paketi okudu. Aynı API ile eski geçerli pakete dönüldü. İki projede de kaynak kapsamı eşleşti. Bu çalışma `local-test` ortamına ait ve kanıtı `v16-imzali-yerel-yayin.local.json` dosyasında.
 
-### Üç ardışık nihai gerçek hibrit koşumu
+### v16 · Üç ardışık gerçek hibrit koşumu
+
+| Tekrar | 08 olumlu / olumsuz | Kritik hata | 05 ilk beş / kanıt | 05 exact ilk sıra / olumsuz | 05 p95 |
+|---|---:|---:|---:|---:|---:|
+| 1 | 12/12 · 4/4 | 0 | 24/24 · 24/24 | 8/8 · 4/4 | 2.420,66 ms |
+| 2 | 12/12 · 4/4 | 0 | 24/24 · 24/24 | 8/8 · 4/4 | 2.412,79 ms |
+| 3 | 12/12 · 4/4 | 0 | 24/24 · 24/24 | 8/8 · 4/4 | 2.539,45 ms |
+
+Her tekrarda GPU ve SKY 6/6 olumlu ve 2/2 olumsuz vaka verdi. GPU DEV karma adayındaki üç tarihsel ilişki ilk sırada ve kanıtıyla bulundu. Git/ODI'de 37, DEV'de üç doğrulanmış sorgu vektörü yeniden kullanıldı. Beklenmeyen fallback ve yeni embedding isteği 0. Git, DEV ve onay raporlarını bağlayan repo dışı kanıt `mcp-hibrit-nihai-birlesik-v16.local.json`.
+
+### v15 · Üç ardışık gerçek hibrit koşumu
 
 | Tekrar | GPU olumlu | SKY olumlu | 08 olumsuz | Kritik hata | 05 ilk beş | 05 kanıt | 05 exact ilk sıra | 05 olumsuz | 05 p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

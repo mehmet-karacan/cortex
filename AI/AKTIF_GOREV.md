@@ -9,6 +9,8 @@ F03 `PASS`. F01, F02, F04 ve F05 `BLOCKED`. SKY ODI `OUT_OF_SCOPE`. Kalan zorunl
 
 Oracle v16, `COUNT(*)` ve nitelemesiz `ROWNUM` için fiziksel kolon bağı aramıyor. GPU Git, GPU DEV karma ve SKY Git adaylarında toplam 373 açık yapısal DB kaydı çözüldü. Önceki nesne, ilişki ve kanıtlar korundu. 180.411 vektör yeniden kullanıldı. Geniş yayın için GPU'da altı, SKY'da üç zorunlu kaynak engeli sürüyor.
 
+V16 gerçek hibrit koşumu üç ardışık tekrarda 12/12 olumlu ve 4/4 olumsuz vaka verdi. Üç Oracle DEV vakası dahil Aşama 05'in ilk beş ve kaynak kanıtı ölçütleri 24/24, exact ilk sıra 8/8 ve olumsuz 4/4. [Kurumdan gereken girdiler](16_DOGRULAMA_SONUCLARI.md#kurumdan-gereken-girdiler)
+
 ## 1. Amaç ve yetki
 
 Bu, Aşama 08'in nihai devam görevidir. Yeni aşama veya özellik açma. Mevcut Cortex'i gerçek GPU ve SKY kaynakları üzerinde doğrulanmış, güvenli, güncel bilgi paketi üreten ve ayrı MCP servislerinden kullanılabilen son teknik teslim durumuna getir. Önceki tamamlanmış aşamaları yeniden başlatma. Açık teknik sorunları sadece raporlamakla kalma; kök nedenlerini gider, test et ve aynı görevde devam et.
