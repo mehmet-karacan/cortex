@@ -1,0 +1,48 @@
+name: Runtime container doğrulaması
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/runtime-container.yml'
+      - 'apps/runtime/**'
+      - 'packages/contracts/**'
+      - 'packages/knowledge/**'
+      - 'sozlesmeler/**'
+      - 'tests/fixture_package.py'
+      - 'tests/test_t01.py'
+      - 'tests/test_t10.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Runtime imajını derle
+        run: git archive HEAD | docker build --pull --file apps/runtime/Dockerfile --tag cortex-runtime:ci -
+      - name: İzole imajda paket ve MCP sözleşmelerini doğrula
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+            --mount "type=bind,source=$PWD/tests,target=/opt/cortex/tests,readonly" \
+            --mount "type=bind,source=$PWD/sozlesmeler/knowledge.sql,target=/opt/cortex/sozlesmeler/knowledge.sql,readonly" \
+            --mount "type=bind,source=$PWD/sozlesmeler/management.sql,target=/opt/cortex/sozlesmeler/management.sql,readonly" \
+            --mount "type=bind,source=$PWD/sozlesmeler/manifest.ornek.json,target=/opt/cortex/sozlesmeler/manifest.ornek.json,readonly" \
+            --entrypoint /bin/sh cortex-runtime:ci -ec '
+              test "$(id -u)" = 10001
+              python -m pip check
+              python -m unittest tests.test_t01 tests.test_t10 -v
+              python -m tests.fixture_package /tmp/cortex-fixture
+              python -m apps.runtime --project gpu --package /tmp/cortex-fixture
+              if python -m apps.runtime --project sky --package /tmp/cortex-fixture; then
+                echo "Başka projenin test paketi reddedilmedi." >&2
+                exit 1
+              fi
+            '
