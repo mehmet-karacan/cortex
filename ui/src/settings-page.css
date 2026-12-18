@@ -6,10 +6,6 @@
 }
 .cortex-settings-wide { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
 .cortex-settings-section {
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   padding: clamp(14px, 2vw, 22px);
   min-width: 0;
 }
@@ -39,7 +35,7 @@
 .cortex-connection-status {
   margin: 12px 0 16px;
   padding: 10px 12px;
-  border-radius: 7px;
+  border-radius: var(--cui-radius-control);
   background: var(--surface);
   border: 1px solid var(--line);
   font-size: .85rem;

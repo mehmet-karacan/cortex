@@ -1,11 +1,12 @@
+import { PageHeader, FilterSection, MetricGrid } from '@cortex/ui'
 import { Alert, AutoComplete, Button, Form, Input, Modal, Popconfirm, Radio, Select, Space } from 'antd'
-import { ChevronDown, ChevronUp, Plus, RefreshCw, Upload } from 'lucide-react'
+import { Plus, RefreshCw, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type Key } from 'react'
 import { api, queryPath } from './api'
 import { audit, DataGrid, type Row } from './grid'
 import { OracleSourceDialog } from './oracle-source'
 import { BitbucketConnection } from './bitbucket-profile'
-import { Semantic, sourceKinds } from './semantic'
+import { Semantic, SemanticMetric, sourceKinds } from './semantic'
 import { useList } from './use-list'
 
 const columns = ['source_name', 'source_category', 'acquisition', 'source_detail', 'freshness_status', 'last_scan_at']
@@ -321,37 +322,28 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
     } catch (error) { setMessage({ text: (error as Error).message, error: true }) }
   }
   return <>
-    <header className="page-title">
-      <h1><Semantic field="sources" /></h1>
-      <Space wrap>
+    <PageHeader title={<Semantic field="sources" />} actions={<Space wrap>
         <Button disabled={!list.data?.items.length || busy} onClick={() => scan()}><Semantic field="scan" label="Taramayı Başlat" /></Button>
         <Button type="primary" icon={<Plus size={17} />} onClick={() => setDialog('add')}>Kaynak Ekle</Button>
-      </Space>
-    </header>
-    <section className="filters" aria-label="Filtreler">
-      <div className="filter-heading">
-        <button type="button" className="plain" aria-expanded={filter} aria-controls="source-filters" onClick={() => setFilter(!filter)}>
-          {filter ? <ChevronUp size={17} /> : <ChevronDown size={17} />} Filtreler
-        </button>
-        <Space wrap>
+      </Space>} />
+    <FilterSection className="filters" open={filter} onOpenChange={setFilter} actions={<Space wrap>
           {selected.length > 0 && <Button disabled={busy} onClick={() => scan(selected.map(String))}>
             <Semantic field="scan" label={`Seçilenleri Tara (${selected.length})`} />
           </Button>}
           <Button type="text" onClick={refresh} icon={<RefreshCw size={16} />}>Yenile</Button>
-        </Space>
-      </div>
-      {filter && <form id="source-filters" onSubmit={event => { event.preventDefault(); setQuery(draft.trim()) }}>
+        </Space>}>
+      <form onSubmit={event => { event.preventDefault(); setQuery(draft.trim()) }}>
         <Input aria-label="Arama Metni" value={draft} allowClear onChange={event => setDraft(event.target.value)} />
         <Button htmlType="submit">Sorgula</Button>
-      </form>}
-    </section>
+      </form>
+    </FilterSection>
     {(list.error || message) && <Alert type={list.error || message?.error ? 'error' : 'info'}
       title={list.error || message?.text} role={list.error || message?.error ? 'alert' : 'status'} />}
-    {list.data?.source_counts && <section className="overview-totals" aria-label="Kaynak dağılımı">
-      <div><Semantic field="sources" label="Toplam Kaynak" /><strong>{Object.values(list.data.source_counts).reduce((sum, n) => sum + n, 0)}</strong></div>
+    {list.data?.source_counts && <MetricGrid label="Kaynak dağılımı">
+      <SemanticMetric field="sources" label="Toplam Kaynak" value={Object.values(list.data.source_counts).reduce((sum, n) => sum + n, 0)} />
       {sourceCategories.filter(key => key !== 'document' || list.data?.source_counts?.[key]).map(key =>
-        <div key={key}><Semantic field={key} /><strong>{list.data?.source_counts?.[key] ?? 0}</strong></div>)}
-    </section>}
+        <SemanticMetric key={key} field={key} value={list.data?.source_counts?.[key] ?? 0} />)}
+    </MetricGrid>}
     <DataGrid rows={rows} keys={columns} detailKeys={details} loading={list.loading}
       selectedKeys={selected} onSelectionChange={setSelected} label="Proje Kaynakları"
       rowAction={row => <Button type="text" disabled={busy} onClick={() => scan([String(row.id)])}>

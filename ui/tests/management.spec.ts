@@ -93,7 +93,7 @@ test('tarama akışı, aday mimari haritası ve proje izolasyonu', async ({ page
   await page.screenshot({ path: info.outputPath('genel-bakis-1280.png'), fullPage: true })
   await page.setViewportSize({ width: 320, height: 900 })
   await page.getByRole('button', { name: 'Koyu Temaya Geç' }).click()
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' })).toHaveCSS('color', 'rgb(238, 243, 250)')
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Kaynaklar' })).toHaveCSS('color', 'rgb(237, 241, 248)')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.screenshot({ path: info.outputPath('genel-bakis-320-koyu.png'), fullPage: true, animations: 'disabled' })
   await page.setViewportSize({ width: 1280, height: 900 })

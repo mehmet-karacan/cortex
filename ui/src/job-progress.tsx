@@ -1,3 +1,4 @@
+import { Surface } from '@cortex/ui'
 import { useEffect, useState } from 'react'
 import { formatDateTime, type Row } from './grid'
 import { jobStages, Semantic, sourceKinds } from './semantic'
@@ -149,7 +150,7 @@ export function JobProgress({ job, onSettled, onUpdate }: {
     SCAN_SOURCE_UNAVAILABLE: 'Kaynaklardan biri okunamadı. Kaynaklar ekranından bağlantıyı kontrol edin.',
   }
   const failure = status === 'FAILED' ? failures[String(job.error_code)] : undefined
-  return <section className="job-progress" aria-labelledby="job-progress-title">
+  return <Surface className="job-progress" label="Tarama Akışı">
     <div className="job-progress-heading">
       <h2 id="job-progress-title"><Semantic field="stage" label="Tarama Akışı" /></h2>
       <Semantic status field={status} />
@@ -185,5 +186,5 @@ export function JobProgress({ job, onSettled, onUpdate }: {
         </li>)}
       </ol>
     </details>}
-  </section>
+  </Surface>
 }

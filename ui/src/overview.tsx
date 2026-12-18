@@ -1,3 +1,4 @@
+import { MetricGrid, Surface, PanelGrid } from '@cortex/ui'
 import { Alert, Button, Empty, Modal, Select, Spin } from 'antd'
 import { ArrowRight, ArrowUpRight, Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -5,7 +6,7 @@ import { api, queryPath } from './api'
 import { GraphCanvas, GraphLegend, countFormat as number, isDrawableStatus, objectField, objectLabel, relationLabel } from './graph'
 import type { GraphEdge } from './graph'
 import { formatDateTime } from './grid'
-import { Semantic, sourceKinds } from './semantic'
+import { Semantic, SemanticMetric, sourceKinds } from './semantic'
 
 type Source = { source_key: string; component_id: string; component_label?: string; kind: string; status: string; inspected_count: number | null;
   oracle_coverage?: { discovered: number; selected: number; acquired: number; unavailable: number; excluded: number }
@@ -115,9 +116,9 @@ function ArchitectureMap({ sources, labels, kinds, technologies, declarations, l
   const { components, groups } = useMemo(() => architecture(sources, kinds, technologies, declarations, links),
     [sources, kinds, technologies, declarations, links])
   const focused = components.find(row => row.id === selection) ?? components[0]
-  if (!focused) return <section className="overview-panel" aria-label="Mimari Harita">
+  if (!focused) return <Surface className="overview-panel" label="Mimari Harita">
     <h2>Mimari Harita</h2><p className="muted">Bu kapsamda görünür bileşen yok.</p>
-  </section>
+  </Surface>
 
   const touchesFocus = (group: LinkGroup) => group.from === focused.id || group.to === focused.id
   const connected = groups.filter(touchesFocus)
@@ -185,7 +186,7 @@ function ArchitectureMap({ sources, labels, kinds, technologies, declarations, l
       </li>)}</ul>
     </details>}
   </>
-  return <section className="overview-panel overview-architecture" aria-label="Mimari Harita">
+  return <Surface className="overview-panel overview-architecture" label="Mimari Harita">
     <div className="graph-heading"><h2>Mimari Harita</h2>
       <Button icon={<Maximize2 size={16} />} onClick={() => setExpanded(true)}>Haritayı Genişlet</Button>
     </div>
@@ -193,14 +194,14 @@ function ArchitectureMap({ sources, labels, kinds, technologies, declarations, l
     <Modal open={expanded} title="Mimari Harita" width={1180} footer={null} onCancel={() => setExpanded(false)}>
       {expanded && <div className="expanded-architecture">{content}</div>}
     </Modal>
-  </section>
+  </Surface>
 }
 
 function ObjectKinds({ kinds }: { kinds: Kind[] }) {
   const entries = distribution(kinds)
   const shown = entries.slice(0, 8)
   const max = Math.max(1, ...shown.map(item => item.count))
-  return <section className="overview-panel" aria-label="Nesne Türü Dağılımı">
+  return <Surface className="overview-panel" label="Nesne Türü Dağılımı">
     <h2>Nesne Türü Dağılımı</h2>
     <ul className="coverage-bars">{shown.map(item => <li key={item.kind}>
       <div><Semantic field={objectField(item.kind)} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b></div>
@@ -211,7 +212,7 @@ function ObjectKinds({ kinds }: { kinds: Kind[] }) {
         <Semantic field={objectField(item.kind)} label={objectLabel(item.kind)} /><b>{number.format(item.count)}</b>
       </li>)}</ul>
     </details>}
-  </section>
+  </Surface>
 }
 
 export function Overview(props: OverviewProps) {
@@ -231,38 +232,38 @@ function ProjectOverview({ project, jobId, showSources, showJobs, discover }: Ov
   }, [project, jobId])
   if (error) return <Alert title={error} type="error" role="alert" />
   if (!record) return <Spin aria-label="Paket özeti yükleniyor" />
-  if (record.data_status === 'empty') return <section className="overview-panel" aria-label="Bilgi Paketi">
+  if (record.data_status === 'empty') return <Surface className="overview-panel" label="Bilgi Paketi">
     <Empty description={jobId ? 'Bu iş için incelenebilir bir bilgi paketi bulunamadı.' : record.partial_available
       ? 'Tam proje paketi henüz hazır değil. Kısmi tarama sonuçlarını Taramalar ekranından açabilirsiniz.'
       : 'Proje için incelenebilir bir bilgi paketi henüz hazır değil.'}>
       <div className="overview-actions"><Button onClick={showSources}>Kaynakları Aç</Button>
         <Button type="primary" onClick={showJobs}>Taramaları Aç</Button></div>
     </Empty>
-  </section>
+  </Surface>
 
   const { sources = [], kinds = [], technologies = [], declared_technologies: declarations = [], links = [] } = record
   const objectCount = kinds.reduce((sum, row) => sum + row.count, 0)
   const linkCount = links.reduce((sum, row) => sum + row.count, 0)
   const candidateLinks = links.filter(row => row.verification_status === 'CANDIDATE').reduce((sum, row) => sum + row.count, 0)
   const rules = kinds.filter(row => row.kind === 'business_rule').reduce((sum, row) => sum + row.count, 0)
+  const sourceDistribution = distribution(sources.map(row => ({ kind: row.kind, count: 1 })))
   return <div className="project-overview">
     <section className="overview-summary" aria-label="Paket toplamları">
-      <div className="overview-panel overview-summary-status"><Semantic field="SUCCEEDED"
+      <Surface className="overview-panel overview-summary-status"><Semantic field="SUCCEEDED"
         label={record.sqlite_job_id ? jobId ? "Arşiv SQLite" : "Güncel SQLite" : "Katalog Özeti"} status />
         {record.source_scope === 'partial' && <Semantic field="PARTIAL" label="Kısmi Kaynak Kapsamı" status />}
         {record.updated_at && <time dateTime={record.updated_at}>{formatDateTime(record.updated_at)}</time>}
         {record.sqlite_job_id && <Button href={'/api/v1/jobs/' + encodeURIComponent(record.sqlite_job_id) + '/sqlite'}>SQLite İndir</Button>}
-      </div>
-      <dl className="overview-totals overview-stats">
-        <div><dt><Semantic field="sources" /></dt><dd>{number.format(sources.length)}</dd></div>
-        <div><dt><Semantic field="catalog" label="Teknik Nesne" /></dt><dd>{number.format(objectCount)}</dd></div>
-        <div><dt><Semantic field="relation" label="Teknik İlişki" /></dt><dd>{number.format(linkCount)}</dd>
-          {candidateLinks > 0 && <small className="muted">{number.format(candidateLinks)} aday ilişki</small>}</div>
-        <div><dt><Semantic field="verification_status" label="İş Kuralları" /></dt>
-          <dd>{record.analysis_applied === false && !rules ? '–' : number.format(rules)}</dd>
-          {record.analysis_applied === false && !rules && <small className="muted">Uzman taraması gerekli</small>}
-        </div>
-      </dl>
+      </Surface>
+      <MetricGrid label="Bilgi Paketi Özeti">
+        <SemanticMetric field="sources" value={sources.length} />
+        <SemanticMetric field="catalog" label="Teknik Nesne" value={objectCount} />
+        <SemanticMetric field="relation" label="Teknik İlişki" value={linkCount}
+          detail={candidateLinks > 0 ? number.format(candidateLinks) + ' aday ilişki' : undefined} />
+        <SemanticMetric field="verification_status" label="İş Kuralları"
+          value={record.analysis_applied === false && !rules ? null : rules}
+          detail={record.analysis_applied === false && !rules ? 'Uzman taraması gerekli' : undefined} />
+      </MetricGrid>
     </section>
     {record.sources_changed && <Alert type="warning" role="status" title="Paket güncel değil. Son taramadan sonra kaynak tanımları değişti." />}
     {record.source_scope === 'partial' && <Alert type="warning" role="status" title="Bazı proje kaynakları henüz taranmadı." />}
@@ -276,18 +277,26 @@ function ProjectOverview({ project, jobId, showSources, showJobs, discover }: Ov
         'Bazı kaynak kayıtlarının kapsamı kısmi.'
       } <small className="muted">({code})</small></li>)}</ul>
     </details>}
-    <div className="overview-main-grid">
+    <PanelGrid wideFirst>
       <ArchitectureMap sources={sources} labels={record.component_labels ?? {}} kinds={kinds} technologies={technologies} declarations={declarations} links={links} discover={discover} />
       <aside className="overview-side" aria-label="Katalog Dağılımları">
-        <div className="overview-panel overview-distributions">
+        <Surface className="overview-panel overview-distributions">
           <Donut title="Teknoloji Dağılımı" rows={technologies.map(item => ({ kind: item.language, count: item.count }))}
             label={name => name === 'unknown' ? 'Bilinmiyor' : name} unit="dosya" />
           <details className="job-diagnostics"><summary>İlişki Türleri</summary>
             <Donut title="İlişki Dağılımı" rows={links} label={relationLabel} unit="ilişki" />
           </details>
-        </div>
+        </Surface>
         <ObjectKinds kinds={kinds} />
       </aside>
-    </div>
+    </PanelGrid>
+    <Surface title="Paket Kaynak Kapsamı">
+      {sourceDistribution.length > 0 ? <ul className="coverage-bars">{sourceDistribution.map(row =>
+        <li key={row.kind}>
+          <div><Semantic field="source_key" label={sourceKinds[row.kind] ?? 'Diğer Kaynak'} />
+            <b>{number.format(row.count)}</b></div>
+          <progress value={row.count} max={sources.length} aria-label={sourceKinds[row.kind] ?? 'Diğer Kaynak'} />
+        </li>)}</ul> : <p className="muted">Bu kapsamda görünür kaynak yok.</p>}
+    </Surface>
   </div>
 }

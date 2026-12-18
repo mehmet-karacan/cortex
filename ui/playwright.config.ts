@@ -8,6 +8,8 @@ const python = process.env.CORTEX_TEST_PYTHON || (existsSync(isolated) ? isolate
 const baseURL = 'http://127.0.0.1:' + (process.env.CORTEX_UI_TEST_PORT || '8765')
 export default defineConfig({
   testDir: './tests',
+  // The browser fixture shares a mutable project and worker across test files.
+  workers: 1,
   use: {
     baseURL,
     launchOptions: existsSync(edge) ? { executablePath: edge } : undefined,

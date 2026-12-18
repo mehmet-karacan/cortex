@@ -1,8 +1,9 @@
+import { Surface, MetricGrid, PanelGrid } from '@cortex/ui'
 import { Alert, Button } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
 import { DataGrid, RecordFields, audit, formatDateTime, type Row } from './grid'
-import { jobStages, Semantic } from './semantic'
+import { jobStages, Semantic, SemanticMetric } from './semantic'
 
 type Counts = Record<string, number>
 type Usage = { attempts: number; cost_count: number; measured_count: number; cost_nano_usd: number | null;
@@ -165,7 +166,7 @@ function RoleProgress({ tasks, workers, plan }: { tasks: Analysis['tasks']; work
     if (!completed.has(task.task_role)) completed.set(task.task_role, 0)
     if (task.status === 'SUCCEEDED') completed.set(task.task_role, (completed.get(task.task_role) ?? 0) + task.total)
   }
-  return <section className="overview-panel" aria-label="Rol Bazında İlerleme">
+  return <Surface className="overview-panel" label="Rol Bazında İlerleme">
     <div className="overview-heading"><h2>Rol Bazında İlerleme</h2>
       <span>{amount(workers)} etkin uzman</span></div>
     <ul className="coverage-bars">
@@ -184,7 +185,7 @@ function RoleProgress({ tasks, workers, plan }: { tasks: Analysis['tasks']; work
         {row.reason && ' · ' + (reasons[row.reason] ?? 'Görev sonucu incelenmeli')}
       </li>)}</ul>
     </details>}
-  </section>
+  </Surface>
 }
 
 function PlanSummary({ plan }: { plan: Plan }) {
@@ -197,11 +198,9 @@ function PlanSummary({ plan }: { plan: Plan }) {
     ['batches', 'Yapısal İlişki', inventory.deterministic_relations],
     ['verification_status', 'İncelenen İddia', claims.validated_reviews], ['verification_status', 'Desteklenen İddia', claims.supported],
   ] as const
-  return <section className="overview-panel" aria-label="Analiz Planı">
+  return <Surface className="overview-panel" label="Analiz Planı">
     <h2>Analiz Planı</h2>
-    <div className="overview-totals usage-totals">{metrics.map(([field, label, value]) => <div key={label}>
-      <Semantic field={field} label={label} /><strong>{amount(value)}</strong>
-    </div>)}</div>
+    <MetricGrid label="Analiz Ölçümleri">{metrics.map(([field, label, value]) => <SemanticMetric key={label} field={field} label={label} value={value} />)}</MetricGrid>
     {plan.mode === 'structural' && <p className="muted">Kaynak envanteri hazır. Derleme modeli ayarlı değil.</p>}
     {!plan.finished && plan.mode === 'model' && <p role="status">Analiz planı işleniyor. Birim sonuçları henüz kesinleşmedi.</p>}
     {plan.semantic_status && plan.semantic_status !== 'STRUCTURAL' &&
@@ -233,7 +232,7 @@ function PlanSummary({ plan }: { plan: Plan }) {
       <DataGrid label="Kaynak Bazında İş Paketleri" keys={['source_key', 'kind', 'status', 'objects', 'total_units', 'batches']}
         rows={plan.sources.map(row => ({ ...row, id: row.key, source_key: row.key, total_units: row.units }))} />
     </details>}
-  </section>
+  </Surface>
 }
 
 function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: RoleUsage[]; showChart: boolean }) {
@@ -245,18 +244,18 @@ function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: Role
     models.set(role.model_alias, { input: model.input + role.input_tokens, output: model.output + role.output_tokens })
   }
   const maxTokens = Math.max(1, ...[...models.values()].flatMap(row => [row.input, row.output]))
-  return <section className="overview-panel" aria-label="Model Kullanımı Özeti">
+  return <Surface className="overview-panel" label="Model Kullanımı Özeti">
     <h2>Model Kullanımı Özeti</h2>
-    <div className="overview-totals usage-totals">
-      <div><Semantic field="attempt_no" label="Toplam Deneme" /><strong>{amount(totals.attempts)}</strong>
-        <small>{amount(totals.failed_attempts)} başarısız · {amount(totals.retry_count)} tekrar</small></div>
-      <div><Semantic field="input_tokens" label="Ölçülen Toplam Token" /><strong>{amount(tokens)}</strong>
-        {totals.measured_count < totals.attempts && <small>{amount(totals.measured_count)} deneme ölçüldü.</small>}</div>
-      <div><Semantic field="cost_nano_usd" label="Bildirilen Tutar (USD)" /><strong>{totals.cost_nano_usd == null
-        ? 'Bilinmiyor' : usd.format(totals.cost_nano_usd / 1e9)}</strong>
-        {totals.capped_cost_count > 0 && <small>{amount(totals.capped_cost_count)} tutar güvenli hesaplama sınırını aştı.</small>}
-        {totals.cost_count > 0 && totals.cost_count < totals.attempts && <small>Bazı denemelerin tutarı bilinmiyor.</small>}</div>
-    </div>
+    <MetricGrid label="Kullanım Ölçümleri">
+      <SemanticMetric field="attempt_no" label="Toplam Deneme" value={totals.attempts}
+        detail={amount(totals.failed_attempts) + ' başarısız · ' + amount(totals.retry_count) + ' tekrar'} />
+      <SemanticMetric field="input_tokens" label="Ölçülen Toplam Token" value={tokens}
+        detail={totals.measured_count < totals.attempts ? amount(totals.measured_count) + ' deneme ölçüldü.' : undefined} />
+      <SemanticMetric field="cost_nano_usd" label="Bildirilen Tutar (USD)"
+        value={totals.cost_nano_usd == null ? null : usd.format(totals.cost_nano_usd / 1e9)}
+        detail={<>{totals.capped_cost_count > 0 && <div>{amount(totals.capped_cost_count)} tutar güvenli hesaplama sınırını aştı.</div>}
+          {totals.cost_count > 0 && totals.cost_count < totals.attempts && <div>Bazı denemelerin tutarı bilinmiyor.</div>}</>} />
+    </MetricGrid>
     {showChart && models.size > 0 && <section aria-label="Model Tokenları">
       <h3>Model Tokenları</h3>
       <ul className="coverage-bars model-token-chart">{[...models].map(([model, counts]) => <li key={model}>
@@ -266,7 +265,7 @@ function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: Role
         <progress aria-label={`${model} çıktı tokenı`} value={counts.output} max={maxTokens} />
       </li>)}</ul>
     </section>}
-    {showChart && roles.length > 0 && <div className="overview-layout">
+    {showChart && roles.length > 0 && <PanelGrid>
       {(['duration_ms', 'cost_nano_usd'] as const).map(metric => <section key={metric}
         aria-label={metric === 'duration_ms' ? 'Model Süreleri' : 'Model Tutarları'}>
         <h3>{metric === 'duration_ms' ? 'Model Süreleri' : 'Model Tutarları'}</h3>
@@ -280,10 +279,10 @@ function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: Role
           </li>
         })}</ul>
       </section>)}
-    </div>}
+    </PanelGrid>}
     <DataGrid label="Rol ve Model Kullanımı" keys={['task_role', 'model_alias', 'attempt_no', 'input_tokens', 'output_tokens',
       'cached_input_tokens', 'reasoning_tokens', 'cost_nano_usd', 'duration_ms']}
       rows={roles.map(row => ({ ...row, id: `${row.task_role}:${row.model_alias}`, task_role: roleLabel(row.task_role),
         attempt_no: row.attempts }))} />
-  </section>
+  </Surface>
 }

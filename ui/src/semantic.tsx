@@ -1,3 +1,5 @@
+import { MetricCard, type Tone } from '@cortex/ui'
+import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   Activity, ArrowDownUp, BadgeCheck, Box, CalendarPlus, Cable, CircleAlert, Clock3,
@@ -5,9 +7,9 @@ import {
   ListTree, Monitor, Pencil, Plus, RefreshCw, Search, Server, Settings2, Share2, Table2, Trash2, UserPlus, UserRoundPen, X, Zap,
 } from 'lucide-react'
 
-type Meaning = { label: string; Icon: LucideIcon; tone: string; align?: 'center' | 'right' }
+type Meaning = { label: string; Icon: LucideIcon; tone: Tone; align?: 'center' | 'right' }
 
-function meaning(label: string, Icon: LucideIcon, tone = 'info', align?: Meaning['align']): Meaning {
+function meaning(label: string, Icon: LucideIcon, tone: Tone = 'info', align?: Meaning['align']): Meaning {
   return { label, Icon, tone, align }
 }
 
@@ -204,4 +206,14 @@ export function Semantic({ field, label, status = false }: { field: string; labe
     <Icon aria-hidden="true" size={16} strokeWidth={1.8} style={{ color: 'var(--color-' + meta.tone + ')' }} />
     <span>{label ?? meta.label}</span>
   </span>
+}
+
+export function SemanticMetric({ field, label, status = false, value, detail, unavailable }: {
+  field: string; label?: string; status?: boolean; value: number | string | null | undefined;
+  detail?: ReactNode; unavailable?: string;
+}) {
+  const meta = (status ? statuses : fields)[field] ?? meaning(field, FileText, 'soft')
+  const Icon = meta.Icon
+  return <MetricCard label={label ?? meta.label} value={value} detail={detail}
+    icon={<Icon strokeWidth={1.8} />} tone={meta.tone} unavailable={unavailable} />
 }

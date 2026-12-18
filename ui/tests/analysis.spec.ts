@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('analiz planı kısmi kapsamı, bağımsız doğrulamayı ve başarısız uzman işini gösterir', async ({ page }) => {
+test('analiz planı kısmi kapsamı, bağımsız doğrulamayı ve başarısız uzman işini gösterir', async ({ page }, info) => {
   test.skip(process.env.CORTEX_UI_ANALYSIS_FIXTURE !== '1', 'Sınırlandırılmış analiz yanıt fixture’ı gerekir')
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/#jobs')
@@ -24,6 +24,13 @@ test('analiz planı kısmi kapsamı, bağımsız doğrulamayı ve başarısız u
   await expect(usage.getByText('Ölçülen Toplam Token')).toBeVisible()
   await expect(page.getByText('Tarihsel Bütçe Kaydı')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Model Tokenları' })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('model-kullanimi-light.png'), fullPage: true, animations: 'disabled' })
+  const usageUrl = page.url()
+  await page.getByRole('button', { name: 'Koyu Temaya Geç' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-cui-appearance', 'dark')
+  await expect(page).toHaveURL(usageUrl)
+  await expect(usage.getByText('Ölçülen Toplam Token')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('model-kullanimi-dark.png'), fullPage: true, animations: 'disabled' })
   await page.getByText('Teknik Deneme Ayrıntıları').click()
   await expect(page.getByRole('row').filter({ hasText: 'Embedding-IT' }).first()).toBeVisible()
   await page.setViewportSize({ width: 320, height: 880 })

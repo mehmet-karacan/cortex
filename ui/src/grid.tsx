@@ -1,3 +1,4 @@
+import { Surface } from '@cortex/ui'
 import { Button, Empty, Grid, Modal, Table } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { Key } from 'react'
@@ -83,7 +84,7 @@ export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, 
   // The row handler keeps the selected record within the current grid.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [keys, onOpen, rowAction, compactActions])
-  return <section className="grid-panel" aria-label={label}>
+  return <Surface className="grid-panel" label={label}>
     <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
       rowSelection={onSelectionChange ? { selectedRowKeys: selectedKeys, onChange: onSelectionChange, preserveSelectedRowKeys: true,
         getCheckboxProps: row => ({ 'aria-label': String(row.source_name ?? row.display_name ?? 'Kaydı Seç') }),
@@ -99,5 +100,5 @@ export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, 
         {actions?.(detail, close)}
       </>}
     </Modal>
-  </section>
+  </Surface>
 }

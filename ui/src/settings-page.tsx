@@ -1,3 +1,4 @@
+import { Surface } from '@cortex/ui'
 import { Alert, App, Button, Form, Input, Modal, Select, Switch, Spin, Tabs } from 'antd'
 import { RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -125,7 +126,7 @@ function LiteSettings({ config, writable, refresh, discover, probe, loading, cat
     if (saved) setDirty(false)
   }
 
-  return <section className="cortex-settings-section" aria-label="LiteLLM">
+  return <Surface className="cortex-settings-section" label="LiteLLM">
     <ConnectionStatus result={config} label="LiteLLM Bağlantı Durumu" />
     <Form<LiteForm> name="litellm" form={form} layout="vertical" initialValues={{ base_url: config.base_url ?? '' }}
       onValuesChange={() => setDirty(true)} onFinish={save}>
@@ -174,7 +175,7 @@ function LiteSettings({ config, writable, refresh, discover, probe, loading, cat
         model_output_price: model.prices[1] == null ? null : (model.prices[1] / 1000).toLocaleString('tr-TR'),
         model_efforts: model.efforts.join(', ') || null,
       }))} />
-  </section>
+  </Surface>
 }
 
 function RoleDialog({ role, catalog, close, saved }: {
@@ -283,7 +284,7 @@ function RoleSettings({ catalog, saved, onInstruction }: {
   const [selected, setSelected] = useState<Role>()
   const [specialist, setSpecialist] = useState<Specialist | 'new'>()
   const templates = catalog.specialist_selectors.technologies
-  return <section className="cortex-settings-section" aria-label="Ajanlar ve Görevler">
+  return <Surface className="cortex-settings-section" label="Ajanlar ve Görevler">
     <DataGrid label="Görev Atamaları" keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
       rows={roles.map(role => {
         const choice = catalog.roles[role.name]
@@ -316,7 +317,7 @@ function RoleSettings({ catalog, saved, onInstruction }: {
       saved={value => { saved(value); setSelected(undefined) }} />}
     {specialist && <SpecialistDialog profile={specialist === 'new' ? undefined : specialist} catalog={catalog}
       close={() => setSpecialist(undefined)} saved={value => { saved(value); setSpecialist(undefined) }} />}
-  </section>
+  </Surface>
 }
 
 export function SettingsPage({ project }: { project?: string }) {

@@ -5,8 +5,12 @@ test('Dört ekranlı yerel arayüz ve görsel kanıt', async ({ page }, info) =>
     'Yalnız sentetik arayüz kanıtı')
   test.setTimeout(120_000)
   await page.goto('/#jobs')
+  await expect(page.locator('html')).toHaveAttribute('data-cui-brand', 'cortex')
+  await expect(page.locator('html')).toHaveAttribute('data-cui-appearance', 'light')
+  await expect(page.getByRole('main')).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Ana İçeriğe Geç' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Taramayı Başlat', exact: true }).click()
-  await page.getByRole('row', { name: /ddl[.]sql/ }).getByRole('button', { name: 'Tara', exact: true }).click()
+  await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'ddl.sql', exact: true }) }).getByRole('button', { name: 'Tara', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Üretilen Bilgileri İncele', exact: true })).toBeVisible({ timeout: 30_000 })
   const identifier = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('job')
   expect(identifier).toBeTruthy()
@@ -21,9 +25,14 @@ test('Dört ekranlı yerel arayüz ve görsel kanıt', async ({ page }, info) =>
       if (await page.locator('html').getAttribute('data-theme') !== theme) {
         await page.getByRole('button', { name: theme === 'dark' ? 'Koyu Temaya Geç' : 'Açık Temaya Geç' }).click()
       }
+      await expect(page.locator('html')).toHaveAttribute('data-cui-appearance', theme)
+      await expect(page.locator('.cui-root')).toHaveAttribute('data-cui-brand', 'cortex')
+      await expect(page.getByRole('button', { name: 'Proje Seç' })).toHaveCount(1)
       for (const [index, screen] of screens.entries()) {
         await nav.getByRole('link', { name: screen, exact: true }).click()
         await expect(page.getByRole('heading', { name: screen, exact: true })).toBeVisible()
+        await expect(nav.locator('[aria-current=page]')).toHaveText(screen)
+        await expect(page.locator('.cui-root')).toHaveAttribute('data-cui-appearance', theme)
         if (screen === 'Genel Bakış') {
           await expect(page.getByRole('region', { name: 'Mimari Harita' })).toBeVisible()
           await expect(page.getByRole('region', { name: 'Tarama Sonucu' })).toHaveCount(0)

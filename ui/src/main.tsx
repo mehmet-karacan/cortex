@@ -1,7 +1,9 @@
-import { Alert, App as AntApp, Button, ConfigProvider, Drawer, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs, theme } from 'antd'
+import { AppShell, Navigation as ShellNavigation, UIProvider, PageHeader, Surface, MetricGrid, FilterSection, PanelGrid } from '@cortex/ui'
+import '@cortex/ui/styles.css'
+import { Alert, App as AntApp, Button, Drawer, Dropdown, Form, Input, Modal, Select, Space, Spin, Tabs } from 'antd'
 import type { MenuProps } from 'antd'
 import trTR from 'antd/locale/tr_TR'
-import { ChevronDown, ChevronUp, Moon, RefreshCw, Sun } from 'lucide-react'
+import { ChevronDown, Moon, RefreshCw, Sun } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, queryPath } from './api'
@@ -10,7 +12,7 @@ import { JobProgress, type JobProgressUpdate } from './job-progress'
 import { JobAnalysis, JobOutcome } from './job-analysis'
 import { Overview } from './overview'
 import { CatalogPage } from './catalog-page'
-import { Semantic, jobStages } from './semantic'
+import { Semantic, SemanticMetric, jobStages } from './semantic'
 import { SettingsPage } from './settings-page'
 import { SourcesPage } from './sources-page'
 import { useList } from './use-list'
@@ -48,7 +50,7 @@ function IncrementalResult({ result, openPrevious }: { result: IncrementalReport
     ['entity', 'Etkilenen nesne', result.affected], ['parser', 'Yeniden kullanılan ayrıştırma', result.reused_parses],
     ['vectorize', 'Yeniden kullanılan vektör', result.reused_vectors],
   ] as const
-  return <section className="overview-panel" aria-label="Artımlı Güncelleme">
+  return <Surface className="overview-panel" label="Artımlı Güncelleme">
     <h2>Artımlı Güncelleme</h2>
     {status[result.status] && <p role="status">{status[result.status]}</p>}
     {metrics.some(([, , amount]) => amount !== undefined) &&
@@ -56,7 +58,7 @@ function IncrementalResult({ result, openPrevious }: { result: IncrementalReport
         <li key={field}><Semantic field={field} label={label} /> <strong>{amount.toLocaleString('tr-TR')}</strong></li>)}</ul>}
     {result.status === 'NO_CHANGE' && result.previous_job &&
       <Button onClick={() => openPrevious(result.previous_job!)}>Önceki Paketi İncele</Button>}
-  </section>
+  </Surface>
 }
 
 function ProjectDialog({ record, close, saved }: { record?: Row; close: () => void; saved: (row: Row) => void }) {
@@ -93,11 +95,9 @@ function BuildTotals({ counts }: { counts: Record<string, number> }) {
     ['FAILED', 'Başarısız veya Kesintili', (counts.FAILED ?? 0) + (counts.INTERRUPTED ?? 0)],
     ['CANCELLED', 'İptal Edilen', counts.CANCELLED ?? 0],
   ] as const
-  return <section className="overview-totals job-totals" aria-label="Tarama Özeti">
-    {values.map(([field, label, value]) => <div key={label}>
-      <Semantic field={field} status={field !== 'jobs'} label={label} /><strong>{value.toLocaleString('tr-TR')}</strong>
-    </div>)}
-  </section>
+  return <MetricGrid label="Tarama Özeti">
+    {values.map(([field, label, value]) => <SemanticMetric key={label} field={field} status={field !== 'jobs'} label={label} value={value} />)}
+  </MetricGrid>
 }
 
 function BuildHistoryBars({ data, field, heading }: { data: Row[]; field: 'duration_ms' | 'cost_nano_usd'; heading: string }) {
@@ -107,7 +107,7 @@ function BuildHistoryBars({ data, field, heading }: { data: Row[]; field: 'durat
   const max = Math.max(...points.map(point => point.value), 1)
   const seconds = field === 'duration_ms'
   const number = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: seconds ? 2 : 9 })
-  return <section className="overview-panel" aria-label={heading}>
+  return <Surface className="overview-panel" label={heading}>
     <h2>{heading}</h2>
     <p className="muted">{seconds ? 'Başlangıçtan tamamlanmaya kadar geçen saniye' : 'Bildirilen kullanımdan hesaplanan USD'}</p>
     <ul className="coverage-bars">{points.map(point => <li key={point.id}>
@@ -115,7 +115,7 @@ function BuildHistoryBars({ data, field, heading }: { data: Row[]; field: 'durat
         <b>{number.format(point.value / (seconds ? 1000 : 1e9))}</b></div>
       <progress value={point.value} max={max} aria-label={`${heading} · ${formatDateTime(point.date)}`} />
     </li>)}</ul>
-  </section>
+  </Surface>
 }
 
 function Screen({ page, project, navigate, jobId }: { page: 'jobs' | 'usage';
@@ -223,21 +223,13 @@ function Screen({ page, project, navigate, jobId }: { page: 'jobs' | 'usage';
   }, [observedJob, project, reload])
   const analysisJob = page === 'usage' ? selectedJob : page === 'jobs' && activeJob ? String(activeJob.id) : ''
   return <>
-    <header className="page-title">
-      <h1><Semantic field="jobs" /></h1>
-      {page === 'jobs' && <Button type="primary" onClick={() => navigate('sources')}><Semantic field="scan" label="Taramayı Başlat" /></Button>}
-    </header>
+    <PageHeader title={<Semantic field="jobs" />} actions={page === 'jobs' && <Button type="primary" onClick={() => navigate('sources')}><Semantic field="scan" label="Taramayı Başlat" /></Button>} />
     <Tabs activeKey={page} onChange={key => navigate(key as Page, '', '', key === 'usage' ? String(activeJob?.id ?? jobId) : '')} items={buildTabs.map(key => ({
       key, label: <Semantic field={key} label={key === 'jobs' ? 'Tarama Geçmişi' : undefined} />,
     }))} />
-    <section className="filters" aria-label="Filtreler">
-      <div className="filter-heading">
-        <button type="button" className="plain" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen(!filtersOpen)}>
-          {filtersOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />} Filtreler
-        </button>
-        <Button type="text" onClick={reset} icon={<RefreshCw size={16} />}>Yenile</Button>
-      </div>
-      {filtersOpen && <form id="filters" onSubmit={event => { event.preventDefault(); setQuery(filter.trim()) }}>
+    <FilterSection className="filters" open={filtersOpen} onOpenChange={setFiltersOpen}
+      actions={<Button type="text" onClick={reset} icon={<RefreshCw size={16} />}>Yenile</Button>}>
+      <form onSubmit={event => { event.preventDefault(); setQuery(filter.trim()) }}>
         {page === 'usage' && <Select aria-label="Derleme İşi" placeholder="Derleme İşi" value={selectedJob || undefined}
           onChange={setSelectedJobId} options={usageJobs.map(row => ({
             label: `${formatDateTime(String(row.created_at))} · ${jobStages[String(row.stage)] ?? row.stage}`,
@@ -246,8 +238,8 @@ function Screen({ page, project, navigate, jobId }: { page: 'jobs' | 'usage';
         <Input aria-label="Arama Metni" value={filter} onChange={event => setFilter(event.target.value)}
           allowClear placeholder="Kayıtlarda ara" />
         <Button type="primary" htmlType="submit">Sorgula</Button>
-      </form>}
-    </section>
+      </form>
+    </FilterSection>
     {(alert || (page === 'jobs' || page === 'usage') && actionError) &&
       <Alert type="error" title={alert || actionError} role="alert" />}
     {page === 'jobs' && buildMetrics.data?.job_counts && <BuildTotals counts={buildMetrics.data.job_counts} />}
@@ -270,10 +262,10 @@ function Screen({ page, project, navigate, jobId }: { page: 'jobs' | 'usage';
     {page === 'jobs' && activeJob &&
       <JobProgress key={"progress:" + String(activeJob.id) + ':' + streamRun} job={activeJob} onSettled={reset} onUpdate={setJobProgress} />}
     {analysisJob && <JobAnalysis key={"analysis:" + analysisJob} project={project} job={analysisJob} usageOnly={page === 'usage'} reload={reload} />}
-    {page === 'jobs' && buildMetrics.data && <div className="overview-layout">
+    {page === 'jobs' && buildMetrics.data && <PanelGrid>
       <BuildHistoryBars data={buildMetrics.data.items} field="duration_ms" heading="Tarama Süreleri" />
       <BuildHistoryBars data={buildMetrics.data.items} field="cost_nano_usd" heading="Model Maliyeti" />
-    </div>}
+    </PanelGrid>}
     {page === 'usage' && usageEmpty && <Alert type="info" title={usageEmpty} role="status" />}
     {page === 'usage' ? rows.length > 0 && <details className="overview-panel" onToggle={event => setTechnicalDetails(event.currentTarget.open)}>
       <summary>Teknik Deneme Ayrıntıları</summary>
@@ -331,7 +323,12 @@ function Cortex() {
   const projects = useList('/projects', projectVersion)
   const projectRecord = project ? projects.data?.items.find(row => row.id === project) : projects.data?.items[0]
   const availableProject = projectRecord?.id
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
+  useEffect(() => {
+    const appearance = dark ? 'dark' : 'light'
+    document.documentElement.dataset.theme = appearance
+    document.documentElement.dataset.cuiAppearance = appearance
+    document.documentElement.dataset.cuiBrand = 'cortex'
+  }, [dark])
   useEffect(() => {
     const sync = () => {
       const legacy = window.location.hash
@@ -378,20 +375,15 @@ function Cortex() {
     setProject(next)
   }
 
-  return <ConfigProvider locale={trTR} theme={{
-    algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-    token: {
-      colorPrimary: dark ? '#fa737e' : '#b91727', borderRadius: 8, fontFamily: '"Open Sans", Arial, sans-serif',
-      ...(dark ? { colorText: '#eef3fa', colorTextSecondary: '#a7b5c7', colorBorder: '#314057',
-        colorBgContainer: '#182235', colorBgElevated: '#182235', colorBgLayout: '#101828' } : {}),
-    },
-  }}>
+  return <UIProvider locale={trTR} appearance={dark ? 'dark' : 'light'} brand="cortex">
     <AntApp>
-      <div className="shell" data-theme={dark ? 'dark' : 'light'}>
-        <a className="skip" href="#main" onClick={event => { event.preventDefault(); main.current?.focus() }}>Ana İçeriğe Geç</a>
-        <div className="topbar">
-          <div className="brand"><img src="/brand/innova-logo.svg" alt="İnnova" /><b>Cortex</b></div>
-          <div className="top-tools">
+      <AppShell mainRef={main}
+        brand={<div className="brand"><img src="/brand/innova-logo.svg" alt="İnnova" /><b>Cortex</b></div>}
+        navigation={<ShellNavigation activeId={page === 'usage' ? 'jobs' : page === 'catalog' ? 'overview' : page}
+          items={menu.map(item => ({ id: item, href: '#' + item, label: <Semantic field={item} />,
+            onClick: event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault(); navigate(item) } }))} />}
+        toolbar={          <div className="top-tools">
             <Dropdown trigger={['click']} open={projectMenuOpen} onOpenChange={setProjectMenuOpen} menu={{
               items: projectItems, onClick: onProjectAction, selectable: true,
               selectedKeys: availableProject ? ['project:' + String(availableProject)] : [],
@@ -404,23 +396,16 @@ function Cortex() {
             <Button icon={dark ? <Sun size={18}/> : <Moon size={18}/>}
               aria-label={dark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'} onClick={() => setDark(!dark)} />
           </div>
-        </div>
-        <nav className="rail" aria-label="Yönetim Menüleri">{menu.map(item => <a key={item} href={'#' + item}
-          onClick={event => { event.preventDefault(); navigate(item) }}
-          aria-current={page === item || (item === 'jobs' && page === 'usage') || (item === 'overview' && page === 'catalog') ? 'page' : undefined}>
-          <Semantic field={item} /></a>)}</nav>
-        <main id="main" ref={main} tabIndex={-1}>
+        }>
           {projects.error ? <Alert type="error" title={projects.error} role="alert" /> : projects.loading ? <Spin /> :
             page === 'settings' ? <>
-              <header className="page-title"><h1><Semantic field="settings" /></h1></header>
+              <PageHeader title={<Semantic field="settings" />} />
               <SettingsPage key={String(availableProject ?? '')} project={availableProject ? String(availableProject) : undefined} />
             </> : availableProject ? (page === 'sources'
               ? <SourcesPage key={String(availableProject)} project={String(availableProject)}
                 openJob={row => navigate('jobs', '', '', String(row.id))} />
               : page === 'overview' || page === 'catalog' ? <>
-                <header className="page-title"><h1><Semantic field="overview" /></h1>
-                  <Button onClick={() => navigate('catalog')}><Semantic field="catalog" label="Nesne Ara" /></Button>
-                </header>
+                <PageHeader title={<Semantic field="overview" />} actions={<Button onClick={() => navigate('catalog')}><Semantic field="catalog" label="Nesne Ara" /></Button>} />
                 <Overview project={String(availableProject)} showSources={() => navigate('sources')} showJobs={() => navigate('jobs')}
                   discover={(component, kind, entity, relation) => navigate('catalog', component, kind, '', entity, relation)} />
                 <Drawer title={jobId ? 'Tarama Sonucu' : 'Nesneler ve İlişkiler'} open={page === 'catalog'}
@@ -440,10 +425,9 @@ function Cortex() {
               setProject(String(row.id))
               setProjectVersion(value => value + 1)
             }} />}
-        </main>
-      </div>
+      </AppShell>
     </AntApp>
-  </ConfigProvider>
+  </UIProvider>
 }
 
 const root = document.getElementById('root')
