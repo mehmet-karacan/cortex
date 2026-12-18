@@ -73,7 +73,7 @@ retrieval:
   require_normalized_finite_vectors: true
   expose_raw_scores: false
 publication:
-  maximum_knowledge_bytes: 2147483648
+  maximum_knowledge_bytes: 4294967296
   require_source_revision_manifest: true
   require_secret_scan: true
   require_coverage_policy: true

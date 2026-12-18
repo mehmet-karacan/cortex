@@ -397,6 +397,90 @@ def _semantic_coverage(database, index):
                           "ANALYSIS_INCOMPLETE" if unresolved else None, "Güncel uzman birimi kapsamı"))
 
 
+def recover_prepared_repair(queue, root, lease, cancelled, stage, index_hash):
+    """Worker'ın commit ettiği dosyayı model çağrısı yapmadan sonlandırır."""
+    from apps.management import build_progress
+
+    parent = (root / "packages").resolve()
+    if (stage.name != "knowledge.sqlite" or not stage.parent.name.startswith(".repair-")
+            or stage.parent.resolve().parent != parent or stage.is_symlink() or stage.parent.is_symlink()
+            or not re.fullmatch(r"[a-f0-9]{64}", index_hash)):
+        raise ValueError("REPAIR_PREPARED_PATH_INVALID")
+    with transaction(queue.path) as db:
+        state = dict(queue._owned(db, lease, queue._time()))
+        project = db.execute("SELECT code FROM project WHERE id=?", (state["project_id"],)).fetchone()[0]
+        rows = dict(db.execute("SELECT task_key,checkpoint_json FROM task WHERE job_id=? AND task_key IN ('analysis-plan',?)",
+                               (lease.job, REPAIR_TASK)))
+        report = parse_json(rows["analysis-plan"])
+        marker = parse_json(rows[REPAIR_TASK])
+        if report.get("finished") or report.get("repair", {}).get("previous_job") != marker["job"]:
+            raise ValueError("REPAIR_PREPARED_REPORT_INVALID")
+    directory = root / "model-checkpoints"
+
+    def read_index(checksum):
+        if not re.fullmatch(r"[a-f0-9]{64}", checksum):
+            raise ValueError("ANALYSIS_CHECKPOINT_INVALID")
+        value = (directory / (checksum + ".json")).read_bytes()
+        if digest(value) != checksum:
+            raise ValueError("ANALYSIS_CHECKPOINT_INVALID")
+        return parse_json(value)
+
+    previous, repaired = read_index(report["index_sha256"]), read_index(index_hash)
+    if (previous["id"] != repaired["id"] or repaired["snapshot"] != state["source_snapshot_id"]
+            or repaired["project"] != project or previous["totals"] != repaired["totals"]):
+        raise ValueError("ANALYSIS_CHECKPOINT_INVALID")
+    baseline_units = {unit["id"]: unit for batch in previous["batches"] for unit in batch["units"]}
+    repaired_units = {unit["id"]: unit for batch in repaired["batches"] for unit in batch["units"]}
+    if baseline_units.keys() != repaired_units.keys():
+        raise ValueError("ANALYSIS_CHECKPOINT_INVALID")
+    for identifier, unit in repaired_units.items():
+        original = baseline_units[identifier]
+        if ({k: v for k, v in original.items() if k not in {"state", "reason"}} !=
+                {k: v for k, v in unit.items() if k not in {"state", "reason"}}
+                or original["state"] == "COMPLETE" and unit["state"] != "COMPLETE"):
+            raise ValueError("ANALYSIS_CHECKPOINT_INVALID")
+    manifest = validate_file(stage, project)
+    package = manifest["package_id"]
+    if manifest["source_snapshot"]["snapshot_id"] != state["source_snapshot_id"] or package == marker["package_id"]:
+        raise ValueError("REPAIR_PREPARED_PACKAGE_INVALID")
+    source_states = defaultdict(Counter)
+    for batch in repaired["batches"]:
+        source_states[batch["source"]].update(unit["state"] for unit in batch["units"])
+    with closing(sqlite3.connect(stage.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as database:
+        observed = {source: (total, open_count) for source, total, open_count in database.execute(
+            "SELECT s.source_key,c.inspected_count,c.unresolved_count FROM coverage c JOIN source_snapshot_item s "
+            "ON s.id=c.source_snapshot_item_id WHERE c.capability='semantic_analysis'")}
+        if (observed != {key: (sum(values.values()), values["OPEN"]) for key, values in source_states.items()}
+                or database.execute("SELECT 1 FROM chunk c WHERE NOT EXISTS(SELECT 1 FROM chunk_vector v WHERE v.chunk_id=c.id) LIMIT 1").fetchone()):
+            raise ValueError("REPAIR_PREPARED_COVERAGE_INVALID")
+    units = Counter(unit["state"] for unit in repaired_units.values())
+    reasons = Counter(unit["reason"] for unit in repaired_units.values() if unit.get("reason"))
+    batches = Counter(batch["state"] for batch in repaired["batches"])
+    report.update(index_sha256=index_hash, unit_states=dict(units), reasons=dict(reasons), batch_states=dict(batches),
+                  finished=True, indexing_status="COMPLETE", semantic_status="INCOMPLETE" if units["OPEN"] else "COMPLETE")
+    report["repair"]["prepared_recovery"] = True
+    if cancelled.is_set():
+        return
+    checksum = file_digest(stage)
+    destination = parent / package
+    if destination.exists():
+        raise ValueError("REPAIR_PREPARED_PACKAGE_EXISTS")
+    destination.mkdir()
+    stage.replace(destination / "knowledge.sqlite")
+    stamp = queue._time()
+    with transaction(queue.path) as db:
+        queue._owned(db, lease, stamp)
+        db.execute("UPDATE task SET status='SUCCEEDED',input_fingerprint=?,checkpoint_json=?,finished_at=? "
+                   "WHERE job_id=? AND task_key='analysis-plan'", (index_hash, canonical(report), stamp, lease.job))
+        db.execute("INSERT INTO build_artifact VALUES (?,?,?,?,?,?,?,'VALIDATED',NULL,NULL,NULL,?)",
+                   (str(uuid4()), lease.job, state["project_id"], state["source_snapshot_id"], package, checksum,
+                    f"packages/{package}", stamp))
+        db.execute("UPDATE task SET status='SUCCEEDED',finished_at=? WHERE job_id=? AND task_key=?", (stamp, lease.job, REPAIR_TASK))
+        db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL WHERE id=?", (lease.job,))
+        _event(db, lease.job, "progress", stamp, code="PACKAGE_READY")
+        build_progress.record(db, lease.job, stamp, "package", "SUCCEEDED")
+
+
 def repair_worker(queue, root, lease, cancelled, baseline):
     from apps.management import build_progress, instructions
     from apps.management.pipeline import _save_object, from_environment

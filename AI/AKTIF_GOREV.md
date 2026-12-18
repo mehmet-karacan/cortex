@@ -1,6 +1,6 @@
 # Cortex nihai sadeleştirme ve SKY kabulü
 
-**TLCSKY-11585 · 18.12.2026 · AÇIK (hedefli onarım)**
+**TLCSKY-11585 · 18.12.2026 · ONARIM KOŞUMU TAMAMLANDI · SEMANTİK KAPSAM KISMİ**
 
 Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas alır. Önceki yayın kapıları ve kabul eşiği kararları tarihsel kayıttır. Önceki çalışma `c284df1` revizyonunda korunur.
 
@@ -27,6 +27,16 @@ Güncel SKY SQLite dosyası `local/daily-sky/mcp/sky.sqlite` yolundadır ve Tara
 
 ## Hedefli semantik ve çapraz kaynak onarımı
 
-Kullanıcı, tamamlanmış taramadaki 9.225 açık analiz biriminin ve çapraz kaynak bağlantılarının giderilmesini istedi. Sağlıklı SQLite ve 5.689 tamamlanan analiz birimi korunur. Onarım aynı sabit snapshot'ın açık kanıt pencerelerini kullanır, önceki başarılı modeli veya vektörü tekrarlamaz. Kaynağıyla kesinleşen ODI/DDL bağları referans kanıtıyla kaydedilir. Dağıtım öneki veya etkin şema belirsiz HTTP/JPA eşleşmeleri aday olarak gösterilir. Güncel açık birim sayısı MCP kapsamına yansıtılır. Son SQLite ve gerçek MCP çapraz kaynak kontrolleri bekleniyor.
+Kullanıcı tamamlanmış taramadaki açık birimlerin ve çapraz kaynak bağlantılarının giderilmesini istedi. Aynı sabit snapshot üzerinde hedefli onarım `SUCCEEDED` durumuna geçti. 4.848 birim kapandı, 4.377 birim açık kaldı (14.914 birimin 10.537'si tamamlandı). 3.704 birim doğrudan kaynak kanıtı kapsamıyla tamamlandı ve 27.541 doğrulanmış ODI ifade kaydı eklendi. Açık birimlerin tamamı çözülemedi; kalan model biçim, referans, güvenlik, inceleme ve kanıt sorunları kayıtlıdır.
+
+| Onarım kanıtı | Sonuç |
+| --- | --- |
+| Güncel SQLite | 2.271.932.416 bayt; 209.035 nesne, 340.565 ilişki, 510.478 kanıt, 209.954 vektör |
+| Çapraz kaynak bağı | 7.905 toplam; 7.158 `VERIFIED`, 747 `CANDIDATE` |
+| MCP gerçek sorgu | Frontend–backend aday çağrısı, backend–DDL doğrulanmış bağı, ODI–DDL doğrulanmış bağı ve hibrit arama `PASS` |
+| MCP kapsamı | `partial`; 18.547 yapısal açık kayda ilave 4.377 açık analiz birimi |
+| Önceki paket | Sağlıklı arşiv ve tamamlanan birimler korundu. |
+
+Worker sonlandırma kaydından önce kesildi. Yazılmış SQLite, hash doğrulanan analiz checkpoint'i ve kaynak bazlı kapsam eşlemesi üzerinden model çağrısı yapılmadan arşivlendi. Güncel dosya `local/daily-sky/mcp/sky.sqlite` yoluna atomik olarak yerleştirildi. SHA-256 `e869741d12cd0f9eb52299ac24445bec43f5e1fc5846774702b5f2955922ced8`.
 
 [Uygulama son kararları](02_KARAR_KAYDI.md) · [Doğrulama kanıtları](16_DOGRULAMA_SONUCLARI.md) · [Yerel kurulum](../README.md)
