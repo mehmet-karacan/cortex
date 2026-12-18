@@ -28,6 +28,8 @@ Yönetim ortamında son tam regresyonun 271 testinden 260'ı geçti ve ayrı ort
 
 Yeni worker aynı işin 4.272 sonuçlanmış birincil grubunu koruyarak gerçek analize döndü. 09:34 ile 09:37 arasındaki ardışık ölçümlerde altı model çağrısı eşzamanlı çalıştı. 09:37 ölçümünde 4.386 birincil grup sonuçlanmış, 4.428 başarılı uzman çağrısı kaydedilmişti. Son ürün değişiklikleriyle 272 yönetim testinden 261'i geçti ve ayrı runtime ortamına ait 11 test atlandı.
 
+11:00'de gerçek LiteLLM geçidine art arda yapılan istekler taşıma hatası verdi ve iş `MODEL_GATEWAY_UNAVAILABLE` ile durdu. 6.327 başarılı uzman çağrısı, 2.613 başarısız çağrı ve 7 sonucu belirsiz çağrı kayıtlıydı. Önceki sağlıklı MCP SQLite dosyası kullanımda kaldı. 11:06'da yönetim profiliyle yapılan gerçek model listelemesinde 5 model döndü ve sentetik Qwen tamamlama isteği başarılı HTTP yanıtı verdi. Aynı işin normal devam API'si HTTP 202 döndürdü. Belirsiz çağrılar sonuç olarak yeniden kullanılmaz.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
