@@ -26,6 +26,8 @@ Yönetim ortamında son tam regresyonun 271 testinden 260'ı geçti ve ayrı ort
 
 09:16 kontrolünde özgün planın 10.157 birincil grubundan 4.210'u sonuçlanmıştı. Bazı yavaş uzman istekleri diğer worker'ların hazır işleri almasını geciktiriyordu. Günlük tarama, uzman grubunun ilk isteğini ve gerekiyorsa dar kurtarmasını aynı worker'da yürütür. Hazır gruplar sınırlı bir kuyrukta tutulur. Mevcut eşzamanlı çağrı sınırı, kaynak sırası ve checkpoint kimliği korunur. Kontrollü regresyonda birinci istek beklerken üçüncü istek başlayabildi ve iki çağrılık eşzamanlılık sınırı aşılmadı. Analiz ve artımlı tarama dahil 78 odaklı test geçti.
 
+Yeni worker aynı işin 4.272 sonuçlanmış birincil grubunu koruyarak gerçek analize döndü. 09:34 ile 09:37 arasındaki ardışık ölçümlerde altı model çağrısı eşzamanlı çalıştı. 09:37 ölçümünde 4.386 birincil grup sonuçlanmış, 4.428 başarılı uzman çağrısı kaydedilmişti. Son ürün değişiklikleriyle 272 yönetim testinden 261'i geçti ve ayrı runtime ortamına ait 11 test atlandı.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
