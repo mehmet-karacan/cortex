@@ -419,14 +419,14 @@ class BuildModels:
                    details=metadata | {"model_role": role, "task_status": status})
         return identifier
 
-    def run_specialists(self, work, fn):
+    def run_specialists(self, work, fn, *, prefetch=False):
         # Sınırlı gönderim, kaynak sırası ile tek iş parçacığında birleştirmeye izin verir.
         limit = self.policy.analysis_workers
         if type(limit) is not int or not 1 <= limit <= MAX_ANALYSIS_WORKERS:
             raise ModelFault("BUILD_MODEL_POLICY_INVALID")
         items = iter(work)
         with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="cortex-analysis") as pool:
-            pending = deque(pool.submit(fn, item) for item in islice(items, limit))
+            pending = deque(pool.submit(fn, item) for item in islice(items, limit * 2 if prefetch else limit))
             try:
                 while pending:
                     if self.stopped.is_set():

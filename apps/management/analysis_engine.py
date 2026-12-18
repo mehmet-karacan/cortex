@@ -720,64 +720,73 @@ class AnalysisEngine:
                         for row in plan["sources"]}
         review = 0 if self.policy.budget.unlimited else RequestLimits(
             1350, self.output_limit("verification", 2)).reservation(self.policy.verification)
-        new_batches = 0
-        for batches in _windows(fair_batches(plan["batches"]), self.policy.analysis_workers):
-            available, money = self.models.budget_remaining()
-            ready = []
-            for batch in batches:
-                key = f"analysis-{batch['id']}"
-                if available <= 1 and key not in existing and not incremental:
-                    continue
-                try:
-                    if candidate_links:
-                        batch = candidate_links.attach(batch)
-                        if self.prompt_version != LEGACY_PROMPT:
-                            batch = candidate_links.endpoint_context(batch)
-                    hints = discovery if self.prompt_version == LEGACY_PROMPT else source_hints
-                    spec = self.claim_spec(batch, "analysis", self.policy.specialist,
-                                           source_role=hints.get(batch["source"], "unknown"))
-                except ModelFault as error:
-                    if str(error) != "ANALYSIS_CONTEXT_LIMIT":
-                        raise
-                    outcomes[batch["id"]] = ("OPEN", str(error), {}, {})
-                    continue
-                state = self.models.task_state(spec) if key in existing else None
-                cost = 0 if self.policy.budget.unlimited else spec.limits.reservation(spec.alias)
-                if not self.settled(state) and not self.models.reusable(spec):
-                    if incremental and not self.semantic_only and new_batches >= 16:
-                        outcomes[batch["id"]] = ("OPEN", "INCREMENTAL_IMPACT_TOO_LARGE", {}, {})
+        def ready_windows():
+            new_batches = 0
+            for batches in _windows(fair_batches(plan["batches"]), self.policy.analysis_workers):
+                available, money = self.models.budget_remaining()
+                ready = []
+                for batch in batches:
+                    key = f"analysis-{batch['id']}"
+                    if available <= 1 and key not in existing and not incremental:
                         continue
-                    if available <= 1 or money < cost + review:
+                    try:
+                        if candidate_links:
+                            batch = candidate_links.attach(batch)
+                            if self.prompt_version != LEGACY_PROMPT:
+                                batch = candidate_links.endpoint_context(batch)
+                        hints = discovery if self.prompt_version == LEGACY_PROMPT else source_hints
+                        spec = self.claim_spec(batch, "analysis", self.policy.specialist,
+                                               source_role=hints.get(batch["source"], "unknown"))
+                    except ModelFault as error:
+                        if str(error) != "ANALYSIS_CONTEXT_LIMIT":
+                            raise
+                        outcomes[batch["id"]] = ("OPEN", str(error), {}, {})
                         continue
-                    new_batches += 1
-                    available, money = available - 1, money - cost
-                ready.append((batch, spec))
-            specs = [spec for _, spec in ready]
-            self.models.plan_tasks(specs)
-            responses = self.models.run_specialists(specs, self.run)
-            parallel_recovery = self.semantic_only and self.policy.budget.unlimited
-            if parallel_recovery:
-                # Kurtarma başlamadan birincil grup tamamlanır. Toplam eşzamanlı çağrı sınırı korunur.
-                responses = list(responses)
-            recoveries = ((batch, result, issue, source_hints.get(batch["source"], "unknown"))
-                          for (batch, _), (result, issue) in zip(ready, responses))
-            recovered = (self.models.run_specialists(recoveries, lambda args: self.recover_specialist(*args))
-                         if parallel_recovery else (self.recover_specialist(*args) for args in recoveries))
-            for (batch, spec), (result, issue, final) in zip(ready, recovered):
-                if result is not None and self.models.reusable(spec):
-                    self.counts["reused_specialist_claims"] += len(result["claims"])
-                result = final
-                if issue and result is None:
-                    deferred = issue == "BUDGET_EXCEEDED"
-                    outcomes[batch["id"]] = ("DEFERRED" if deferred else "OPEN",
-                                             "MODEL_BUDGET_DEFERRED" if deferred else issue, {}, {})
-                    with self.recovery_lock:
-                        self.rejections[issue] += 1
-                else:
-                    successful.append((batch, result))
-                    with self.recovery_lock:
-                        self.rejections.update(result.get("rejections", {}))
-                    outcomes[batch["id"]] = ("AWAITING_VERIFICATION", None, {}, {})
+                    state = self.models.task_state(spec) if key in existing else None
+                    cost = 0 if self.policy.budget.unlimited else spec.limits.reservation(spec.alias)
+                    if not self.settled(state) and not self.models.reusable(spec):
+                        if incremental and not self.semantic_only and new_batches >= 16:
+                            outcomes[batch["id"]] = ("OPEN", "INCREMENTAL_IMPACT_TOO_LARGE", {}, {})
+                            continue
+                        if available <= 1 or money < cost + review:
+                            continue
+                        new_batches += 1
+                        available, money = available - 1, money - cost
+                    ready.append((batch, spec))
+                self.models.plan_tasks([spec for _, spec in ready])
+                yield ready
+
+        def accumulate(batch, spec, original, issue, result):
+            if original is not None and self.models.reusable(spec):
+                self.counts["reused_specialist_claims"] += len(original["claims"])
+            if issue and result is None:
+                deferred = issue == "BUDGET_EXCEEDED"
+                outcomes[batch["id"]] = ("DEFERRED" if deferred else "OPEN",
+                                         "MODEL_BUDGET_DEFERRED" if deferred else issue, {}, {})
+                with self.recovery_lock:
+                    self.rejections[issue] += 1
+            else:
+                successful.append((batch, result))
+                with self.recovery_lock:
+                    self.rejections.update(result.get("rejections", {}))
+                outcomes[batch["id"]] = ("AWAITING_VERIFICATION", None, {}, {})
+
+        if self.semantic_only and self.policy.budget.unlimited:
+            # Bir grubun dar kurtarması aynı worker'da tamamlanır. Diğer worker'lar
+            # onu beklemeden hazır grupları işleyebilir; toplam çağrı sınırı değişmez.
+            def analyze(item):
+                batch, spec = item
+                result, issue = self.run(spec)
+                return batch, spec, *self.recover_specialist(batch, result, issue, source_hints.get(batch["source"], "unknown"))
+
+            for record in self.models.run_specialists(chain.from_iterable(ready_windows()), analyze, prefetch=True):
+                accumulate(*record)
+        else:
+            for ready in ready_windows():
+                responses = self.models.run_specialists((spec for _, spec in ready), self.run)
+                for (batch, spec), (result, issue) in zip(ready, responses):
+                    recovered = self.recover_specialist(batch, result, issue, source_hints.get(batch["source"], "unknown"))
+                    accumulate(batch, spec, *recovered)
         return successful
 
     def synthesis(self, successes, full_scope):
@@ -825,7 +834,7 @@ class AnalysisEngine:
 
         # Aynı seviyenin kapsamları bağımsızdır. Bir sonraki seviyeye kaynak sırasıyla aktarılır.
         results = []
-        for entries, nodes in self.models.run_specialists(windows, summarize):
+        for entries, nodes in self.models.run_specialists(windows, summarize, prefetch=True):
             results.extend(entries)
             self.nodes.extend(nodes)
         return results
@@ -980,7 +989,7 @@ class AnalysisEngine:
 
             completed = frozenset(reviewed)
             for result_group in self.models.run_specialists(
-                _windows(unique_claims(), width), lambda records: list(self.review_results(records, completed)),
+                _windows(unique_claims(), width), lambda records: list(self.review_results(records, completed)), prefetch=True,
             ):
                 for result, issue in result_group:
                     if issue:

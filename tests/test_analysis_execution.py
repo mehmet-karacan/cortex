@@ -97,6 +97,34 @@ class AnalysisExecutionTests(unittest.TestCase):
         self.assertEqual(self.rows("SELECT status,count(*) FROM model_call GROUP BY status"), [("SUCCEEDED", 6)])
         self.assertEqual(self.rows("SELECT count(*) FROM job_event WHERE message_code='MODEL_TASKS_PLANNED'"), [(1,)])
 
+    def test_prefetched_specialists_keep_working_behind_a_slow_result(self):
+        third_started, first_started = Event(), Event()
+        mutex = Lock()
+        active = peak = 0
+
+        def provider(request):
+            nonlocal active, peak
+            index = int(json.loads(request.content)["messages"][0]["content"])
+            with mutex:
+                active += 1
+                peak = max(peak, active)
+            try:
+                if index == 0:
+                    first_started.set()
+                    self.assertTrue(third_started.wait(4))
+                elif index == 2:
+                    self.assertTrue(first_started.wait(4))
+                    third_started.set()
+                return response(index)
+            finally:
+                with mutex:
+                    active -= 1
+
+        models = self.build(provider)
+        self.assertEqual(list(models.run_specialists((self.spec(n) for n in range(6)), models.execute_task,
+                                                     prefetch=True)), list(range(6)))
+        self.assertEqual(peak, 2)
+
     def test_budget_reservation_waits_then_reuses_only_released_budget(self):
         started, release = Event(), Event()
         guarded = Lock()
