@@ -1,3 +1,4 @@
+import { text, numberFormatter, dateFormatter, useCortexLanguage } from './i18n'
 import { Surface } from '@cortex/ui'
 import { Button, Empty, Grid, Modal, Table } from 'antd'
 import type { TableColumnsType } from 'antd'
@@ -8,17 +9,18 @@ import { Semantic, fields, jobStages, sourceKinds, statuses } from './semantic'
 export type Row = Record<string, unknown>
 export const audit = ['created_by', 'created_at', 'updated_by', 'updated_at']
 
-const dateTime = new Intl.DateTimeFormat('tr-TR', {
-  dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Istanbul', hourCycle: 'h23',
+const dateTime = dateFormatter({
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  timeZone: 'Europe/Istanbul', hourCycle: 'h23',
 })
-const count = new Intl.NumberFormat('tr-TR')
-const usd = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 9 })
+const count = numberFormatter()
+const usd = numberFormatter({ minimumFractionDigits: 2, maximumFractionDigits: 9 })
 
-export const formatDateTime = (value: string) => dateTime.format(new Date(value))
+export const formatDateTime = (value: string) => dateTime.format(new Date(value)).replace(',', '')
 
 function valueAt(field: string, value: unknown) {
-  if (value === null || value === undefined || value === '') return <span className="muted">Bilinmiyor</span>
-  if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır'
+  if (value === null || value === undefined || value === '') return <span className="muted">{text("common.unknown")}</span>
+  if (typeof value === 'boolean') return value ? text("cortex.grid.yes") : text("cortex.grid.no")
   if (field === 'cost_nano_usd' && typeof value === 'number') return usd.format(value / 1e9)
   if (typeof value === 'number') return count.format(value)
   if (field === 'blocking_issues' && Array.isArray(value)) {
@@ -59,8 +61,9 @@ type Props = {
   onSelectionChange?: (keys: Key[]) => void
 }
 
-export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, emptyText, label = 'Kayıtlar', actions, onOpen, onClose,
+export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, emptyText, label = text("cortex.grid.records"), actions, onOpen, onClose,
   detailContent, rowAction, selectedKeys, onSelectionChange }: Props) {
+  const language = useCortexLanguage()
   const [detail, setDetail] = useState<Row | null>(null)
   const screens = Grid.useBreakpoint()
   const compactActions = Boolean(onSelectionChange && rowAction) && screens.sm === false
@@ -83,16 +86,16 @@ export function DataGrid({ rows, keys, detailKeys = keys, detailWidth, loading, 
     })),
   // The row handler keeps the selected record within the current grid.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [keys, onOpen, rowAction, compactActions])
+  ], [keys, onOpen, rowAction, compactActions, language])
   return <Surface className="grid-panel" label={label}>
     <Table rowKey={rowKey} columns={columns} dataSource={rows} loading={loading}
       rowSelection={onSelectionChange ? { selectedRowKeys: selectedKeys, onChange: onSelectionChange, preserveSelectedRowKeys: true,
-        getCheckboxProps: row => ({ 'aria-label': String(row.source_name ?? row.display_name ?? 'Kaydı Seç') }),
-        getTitleCheckboxProps: () => ({ 'aria-label': 'Sayfadaki Kaynakları Seç' }) } : undefined}
+        getCheckboxProps: row => ({ 'aria-label': String(row.source_name ?? row.display_name ?? text("cortex.grid.selectRecord")) }),
+        getTitleCheckboxProps: () => ({ 'aria-label': text("cortex.grid.selectSourcesOnPage") }) } : undefined}
       scroll={{ x: 'max-content' }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-      locale={{ emptyText: <Empty description={emptyText ?? 'Kayıt bulunamadı'} /> }}
+      locale={{ emptyText: <Empty description={emptyText ?? text("cortex.grid.noRecordsFound")} /> }}
     />
-    <Modal title="Kayıt Ayrıntısı" open={detail !== null} footer={null} onCancel={close} destroyOnHidden width={detailWidth}
+    <Modal title={text("cortex.grid.recordDetails")} open={detail !== null} footer={null} onCancel={close} destroyOnHidden width={detailWidth}
       centered={Boolean(detailWidth)} styles={detailWidth ? { body: { maxHeight: '72dvh', overflowY: 'auto' } } : undefined}>
       {detail && <>
         {detailKeys.length > 0 && <RecordFields record={detail} keys={detailKeys} />}

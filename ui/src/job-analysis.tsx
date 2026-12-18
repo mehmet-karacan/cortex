@@ -1,3 +1,4 @@
+import { text, numberFormatter, displayMessage } from './i18n'
 import { Surface, MetricGrid, PanelGrid } from '@cortex/ui'
 import { Alert, Button } from 'antd'
 import { useEffect, useState } from 'react'
@@ -30,35 +31,35 @@ type Analysis = { status: string; plan: Plan | null; active_workers: number;
   tasks: Array<{ task_role: string; status: string; reason: string | null; total: number }>;
   usage: { totals: Usage; roles: RoleUsage[]; budget: BudgetUsage | null } | null }
 const active = new Set(['QUEUED', 'RUNNING', 'CANCELLING'])
-const number = new Intl.NumberFormat('tr-TR')
-const usd = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 9 })
+const number = numberFormatter()
+const usd = numberFormatter({ maximumFractionDigits: 9 })
 const reasons: Record<string, string> = {
-  MODEL_POLICY_NOT_CONFIGURED: 'Derleme modeli ayarlı değil', MODEL_BUDGET_DEFERRED: 'Model bütçesi yetmedi',
-  BUDGET_EXCEEDED: 'Model bütçesi yetmedi', VERIFICATION_PENDING: 'Doğrulama açık',
-  CLAIM_NOT_SUPPORTED: 'İddia desteklenmedi', ANALYSIS_CONTEXT_LIMIT: 'Model bağlam sınırı',
-  ANALYSIS_CLAIM_REJECTED: 'Uzman yanıtı reddedildi', ANALYSIS_REVIEW_REJECTED: 'Doğrulama yanıtı reddedildi',
-  ANALYSIS_DISCOVERY_INVALID: 'Keşif yanıtı reddedildi', INSUFFICIENT_EVIDENCE: 'Kanıt yetersiz',
-  UNRESOLVED_TARGET: 'Hedef çözülemedi', AMBIGUOUS_TARGET: 'Hedef belirsiz', CONFLICTING_EVIDENCE: 'Çelişkili kanıt',
-  MODEL_RATE_LIMITED: 'Model geçidi istek sınırına ulaştı',
-  MODEL_CHECKPOINT_OUTCOME_UNKNOWN: 'Önceki çağrının sonucu belirsiz',
-  ANALYSIS_REFERENCE_REJECTED: 'Yanıttaki kanıt referansı reddedildi', ANALYSIS_SECURITY_REJECTED: 'Güvenli olmayan yanıt reddedildi',
-  ANALYSIS_OUTPUT_SHAPE: 'Yanıt biçimi geçersiz', ANALYSIS_OUTPUT_INCOMPLETE: 'Model çıktısı tamamlanmadı',
-  ANALYSIS_REASONING_EXHAUSTED: 'Muhakeme çıktı bütçesini tüketti', ANALYSIS_OUTPUT_EMPTY: 'Model boş yanıt döndürdü',
-  ANALYSIS_OUTPUT_JSON_INVALID: 'Model geçersiz JSON döndürdü', ANALYSIS_OUTPUT_FILTERED: 'Model çıktısı filtrelendi',
-  ANALYSIS_SCOPE_INCOMPLETE: 'Bazı birimler için yanıt eksik', ANALYSIS_RELATION_UNPROVEN: 'İlişki kanıtı yetersiz',
+  get MODEL_POLICY_NOT_CONFIGURED() { return text("cortex.jobanalysis.buildModelNotConfigured") }, get MODEL_BUDGET_DEFERRED() { return text("cortex.jobanalysis.modelBudgetExhausted") },
+  get BUDGET_EXCEEDED() { return text("cortex.jobanalysis.modelBudgetExhausted") }, get VERIFICATION_PENDING() { return text("cortex.jobanalysis.verificationPending") },
+  get CLAIM_NOT_SUPPORTED() { return text("cortex.jobanalysis.claimNotSupported") }, get ANALYSIS_CONTEXT_LIMIT() { return text("cortex.jobanalysis.modelContextLimit") },
+  get ANALYSIS_CLAIM_REJECTED() { return text("cortex.jobanalysis.expertResponseRejected") }, get ANALYSIS_REVIEW_REJECTED() { return text("cortex.jobanalysis.verificationResponseRejected") },
+  get ANALYSIS_DISCOVERY_INVALID() { return text("cortex.jobanalysis.discoveryResponseRejected") }, get INSUFFICIENT_EVIDENCE() { return text("cortex.jobanalysis.insufficientEvidence") },
+  get UNRESOLVED_TARGET() { return text("cortex.jobanalysis.targetUnresolved") }, get AMBIGUOUS_TARGET() { return text("cortex.jobanalysis.targetUncertain") }, get CONFLICTING_EVIDENCE() { return text("cortex.jobanalysis.conflictingEvidence") },
+  get MODEL_RATE_LIMITED() { return text("cortex.jobanalysis.modelGatewayRateLimitReached") },
+  get MODEL_CHECKPOINT_OUTCOME_UNKNOWN() { return text("cortex.jobanalysis.previousCallOutcomeUnknown") },
+  get ANALYSIS_REFERENCE_REJECTED() { return text("cortex.jobanalysis.evidenceReferenceInResponseRejected") }, get ANALYSIS_SECURITY_REJECTED() { return text("cortex.jobanalysis.unsafeResponseRejected") },
+  get ANALYSIS_OUTPUT_SHAPE() { return text("cortex.jobanalysis.invalidResponseFormat") }, get ANALYSIS_OUTPUT_INCOMPLETE() { return text("cortex.jobanalysis.modelOutputIncomplete") },
+  get ANALYSIS_REASONING_EXHAUSTED() { return text("cortex.jobanalysis.reasoningExhaustedOutputBudget") }, get ANALYSIS_OUTPUT_EMPTY() { return text("cortex.jobanalysis.modelReturnedEmptyResponse") },
+  get ANALYSIS_OUTPUT_JSON_INVALID() { return text("cortex.jobanalysis.modelReturnedInvalidJson") }, get ANALYSIS_OUTPUT_FILTERED() { return text("cortex.jobanalysis.modelOutputFiltered") },
+  get ANALYSIS_SCOPE_INCOMPLETE() { return text("cortex.jobanalysis.responseMissingForSomeUnits") }, get ANALYSIS_RELATION_UNPROVEN() { return text("cortex.jobanalysis.insufficientRelationshipEvidence") },
 }
-const roleLabel = (role: string) => role === 'discovery' ? 'Keşif' : jobStages[role] ?? role
-const amount = (value: number | null | undefined) => value == null ? 'Bilinmiyor' : number.format(value)
+const roleLabel = (role: string) => role === 'discovery' ? text("cortex.fields.discovery") : jobStages[role] ?? role
+const amount = (value: number | null | undefined) => value == null ? text("common.unknown") : number.format(value)
 const money = (value: number) => `${usd.format(value / 1e9)} USD`
 const continuationLabels: Record<Continuation['status'], string> = {
-  NONE: '', DEFERRED: 'Bütçe nedeniyle ertelendi', BUDGET_REQUIRED: 'Devam için yetkili bütçeyi artırın',
-  READY: 'Aynı derlemeye devam edilebilir', UNAVAILABLE: 'Bu aday otomatik olarak devam ettirilemiyor',
-  QUEUED: 'Devam işi sırada', RUNNING: 'Derlemeye devam ediliyor', CANCELLED: 'Devam işi iptal edildi',
-  INTERRUPTED: 'Devam işi kesildi', FAILED: 'Devam işi başarısız',
+  NONE: '', get DEFERRED() { return text("cortex.jobanalysis.deferredDueToBudget") }, get BUDGET_REQUIRED() { return text("cortex.jobanalysis.increaseAuthorizedBudgetToResume") },
+  get READY() { return text("cortex.jobanalysis.theSameBuildCanBeResumed") }, get UNAVAILABLE() { return text("cortex.jobanalysis.thisCandidateCannotBeResumedAutomatically") },
+  get QUEUED() { return text("cortex.jobanalysis.resumeJobQueued") }, get RUNNING() { return text("cortex.jobanalysis.resumingBuild") }, get CANCELLED() { return text("cortex.jobanalysis.resumeJobCancelled") },
+  get INTERRUPTED() { return text("cortex.jobanalysis.resumeJobInterrupted") }, get FAILED() { return text("cortex.jobanalysis.resumeJobFailed") },
 }
 const indexingLabels: Record<NonNullable<Plan['indexing_status']>, string> = {
-  NOT_CONFIGURED: 'Yapılandırılmadı', COMPLETE: 'Tamamlandı', SCOPE_BLOCKED: 'Kaynak kapsamı nedeniyle engelli',
-  BUDGET_DEFERRED: 'Bütçe nedeniyle ertelendi', PARTIAL: 'Kısmi kapsam',
+  get NOT_CONFIGURED() { return text("cortex.jobanalysis.notConfigured") }, get COMPLETE() { return text("cortex.status.SUCCEEDED") }, get SCOPE_BLOCKED() { return text("cortex.jobanalysis.blockedBySourceScope") },
+  get BUDGET_DEFERRED() { return text("cortex.jobanalysis.deferredDueToBudget") }, get PARTIAL() { return text("cortex.jobanalysis.partialScope") },
 }
 
 export function JobAnalysis({ project, job, usageOnly, reload }: {
@@ -84,7 +85,7 @@ export function JobAnalysis({ project, job, usageOnly, reload }: {
     void load()
     return () => { controller.abort(); clearTimeout(timer) }
   }, [job, project, reload])
-  if (error) return <Alert type="error" title={error} role="alert" />
+  if (error) return <Alert type="error" title={displayMessage(error)} role="alert" />
   if (!result) return null
   return <>
     {!usageOnly && result.plan && <PlanSummary plan={result.plan} />}
@@ -125,27 +126,27 @@ export function JobOutcome({ row, project, openKnowledge, openUsage }: {
   const candidate = links?.filter(item => item.verification_status === 'CANDIDATE').reduce((sum, item) => sum + item.count, 0)
   const allLinks = links?.reduce((sum, item) => sum + item.count, 0)
   const items = [
-    { label: 'Teknik Nesne', value: objects, field: 'catalog' },
-    { label: 'İş Kuralı', value: rules, field: 'business_rule' },
-    { label: 'Doğrulanmış İlişki', value: verified, field: 'relation' },
-    { label: 'Aday İlişki', value: candidate, field: 'relation' },
+    { label: text("cortex.jobanalysis.technicalObjects"), value: objects, field: 'catalog' },
+    { label: text("cortex.jobanalysis.businessRule"), value: rules, field: 'business_rule' },
+    { label: text("cortex.jobanalysis.verifiedRelationship"), value: verified, field: 'relation' },
+    { label: text("cortex.jobanalysis.candidateRelationship"), value: candidate, field: 'relation' },
   ]
-  return <section className="job-outcome" aria-label="Tarama Sonucu">
+  return <section className="job-outcome" aria-label={text("cortex.jobanalysis.scanResult")}>
     <div className="graph-heading">
-      <h2>Tarama Sonucu</h2><Semantic field={String(row.status)} status />
+      <h2>{text("cortex.jobanalysis.scanResult")}</h2><Semantic field={String(row.status)} status />
     </div>
     <dl className="catalog-summary">
-      <div><dt>Tarih ve Saat</dt><dd>{typeof row.created_at === 'string' ? formatDateTime(row.created_at) : 'Bilinmiyor'}</dd></div>
-      <div><dt>Kaynak Kapsamı</dt><dd>{row.source_scope === 'partial' ? 'Kısmi Tarama' : row.source_scope === 'full' ? 'Tam Proje' : 'Bilinmiyor'}</dd></div>
-      <div><dt>Süre</dt><dd>{typeof row.duration_ms === 'number' ? amount(row.duration_ms / 1000) + ' sn' : 'Bilinmiyor'}</dd></div>
-      <div><dt>Kaynak</dt><dd>{amount(output?.sources?.length ?? (Array.isArray(row.source_names) ? row.source_names.length : null))}</dd></div>
-      {!ready && <><div data-field="completed_units"><dt>Tamamlanan İş Birimi</dt><dd>{amount(row.completed_units as number | null)}</dd></div>
-        <div data-field="total_units"><dt>Planlanan İş Birimi</dt><dd>{amount(row.total_units as number | null)}</dd></div></>}
+      <div><dt>{text("cortex.jobanalysis.dateAndTime")}</dt><dd>{typeof row.created_at === 'string' ? formatDateTime(row.created_at) : text("common.unknown")}</dd></div>
+      <div><dt>{text("cortex.fields.source_scope_label")}</dt><dd>{row.source_scope === 'partial' ? text("cortex.jobanalysis.partialScan") : row.source_scope === 'full' ? text("cortex.jobanalysis.fullProject") : text("common.unknown")}</dd></div>
+      <div><dt>{text("cortex.jobanalysis.duration")}</dt><dd>{typeof row.duration_ms === 'number' ? amount(row.duration_ms / 1000) + " " + text("cortex.jobanalysis.s") : text("common.unknown")}</dd></div>
+      <div><dt>{text("cortex.fields.source_key")}</dt><dd>{amount(output?.sources?.length ?? (Array.isArray(row.source_names) ? row.source_names.length : null))}</dd></div>
+      {!ready && <><div data-field="completed_units"><dt>{text("cortex.jobanalysis.completedWorkUnit")}</dt><dd>{amount(row.completed_units as number | null)}</dd></div>
+        <div data-field="total_units"><dt>{text("cortex.jobanalysis.plannedWorkUnit")}</dt><dd>{amount(row.total_units as number | null)}</dd></div></>}
     </dl>
-    {ready && <section aria-label="Seçili Paketin Dağılımı">
-      <h3>SQLite İçeriği</h3>
-      {error ? <Alert type="error" title={error} role="alert" /> : !output ? <p role="status">Paket sonuçları yükleniyor.</p> :
-        output.data_status === 'empty' ? <p>Bu derlemeye ait incelenebilir paket bulunamadı.</p> :
+    {ready && <section aria-label={text("cortex.jobanalysis.selectedPackageDistribution")}>
+      <h3>{text("cortex.jobanalysis.sqliteContents")}</h3>
+      {error ? <Alert type="error" title={displayMessage(error)} role="alert" /> : !output ? <p role="status">{text("cortex.jobanalysis.loadingPackageResults")}</p> :
+        output.data_status === 'empty' ? <p>{text("cortex.jobanalysis.noReviewablePackageFoundForThisBuild")}</p> :
         <ul className="coverage-bars">{items.map(item => <li key={item.label}>
           <div><Semantic field={item.field} label={item.label} /><b>{amount(item.value)}</b></div>
           {item.value != null && <progress aria-label={item.label} value={item.value}
@@ -153,10 +154,10 @@ export function JobOutcome({ row, project, openKnowledge, openUsage }: {
         </li>)}</ul>}
     </section>}
     <div className="overview-actions">
-      {output && output.data_status !== 'empty' && <Button onClick={openKnowledge}>Üretilen Bilgileri İncele</Button>}
-      {row.can_view_diagnostics !== false && <Button onClick={openUsage}>Model Kullanımı</Button>}
+      {output && output.data_status !== 'empty' && <Button onClick={openKnowledge}>{text("cortex.jobanalysis.reviewGeneratedKnowledge")}</Button>}
+      {row.can_view_diagnostics !== false && <Button onClick={openUsage}>{text("nav.usage")}</Button>}
     </div>
-    <details className="job-diagnostics"><summary>Kayıt Bilgileri</summary><RecordFields record={row} keys={audit} /></details>
+    <details className="job-diagnostics"><summary>{text("cortex.jobanalysis.recordInformation")}</summary><RecordFields record={row} keys={audit} /></details>
   </section>
 }
 
@@ -166,23 +167,23 @@ function RoleProgress({ tasks, workers, plan }: { tasks: Analysis['tasks']; work
     if (!completed.has(task.task_role)) completed.set(task.task_role, 0)
     if (task.status === 'SUCCEEDED') completed.set(task.task_role, (completed.get(task.task_role) ?? 0) + task.total)
   }
-  return <Surface className="overview-panel" label="Rol Bazında İlerleme">
-    <div className="overview-heading"><h2>Rol Bazında İlerleme</h2>
-      <span>{amount(workers)} etkin uzman</span></div>
+  return <Surface className="overview-panel" label={text("cortex.jobanalysis.progressByRole")}>
+    <div className="overview-heading"><h2>{text("cortex.jobanalysis.progressByRole")}</h2>
+      <span>{amount(workers)}{' ' + text("cortex.jobanalysis.activeExperts")}</span></div>
     <ul className="coverage-bars">
       {Object.entries(plan?.specialist_units ?? {}).map(([key, row]) => <li key={key}>
         <div><Semantic field="analysis" label={row.label} />
-          <b>{amount(row.complete)} / {amount(row.planned)} birim</b></div>
-        {row.planned > 0 && <progress max={row.planned} value={row.complete} aria-label={row.label + ' tamamlanan birimler'} />}
+          <b>{amount(row.complete)} / {amount(row.planned)}{' ' + text("cortex.jobanalysis.units")}</b></div>
+        {row.planned > 0 && <progress max={row.planned} value={row.complete} aria-label={row.label + " " + text("cortex.jobanalysis.completedUnits")} />}
       </li>)}
       {[...completed].map(([role, count]) => role !== 'analysis' || !plan?.specialist_units ? <li key={role}>
-        <div><Semantic field={role} label={roleLabel(role)} /><span>{amount(count)} başarılı görev · Toplam bilinmiyor</span></div>
+        <div><Semantic field={role} label={roleLabel(role)} /><span>{amount(count)}{' ' + text("cortex.jobanalysis.successfulTasksTotalUnknown")}</span></div>
       </li> : null)}
     </ul>
-    {tasks.some(row => row.reason) && <details className="job-diagnostics"><summary>Görev Teşhisi</summary>
+    {tasks.some(row => row.reason) && <details className="job-diagnostics"><summary>{text("cortex.jobanalysis.taskDiagnostics")}</summary>
       <ul className="job-events">{tasks.filter(row => row.reason).map(row => <li key={[row.task_role, row.status, row.reason].join(':')}>
         {roleLabel(row.task_role)} · <Semantic field={row.status} status /> · {number.format(row.total)}
-        {row.reason && ' · ' + (reasons[row.reason] ?? 'Görev sonucu incelenmeli')}
+        {row.reason && ' · ' + (reasons[row.reason] ?? text("cortex.jobanalysis.taskResultRequiresReview"))}
       </li>)}</ul>
     </details>}
   </Surface>
@@ -191,29 +192,29 @@ function RoleProgress({ tasks, workers, plan }: { tasks: Analysis['tasks']; work
 function PlanSummary({ plan }: { plan: Plan }) {
   const { inventory, unit_states: states, claims } = plan
   const metrics = [
-    ['source_name', 'Seçili Kaynak', inventory.selected_sources], ['kind', 'Envanter Nesnesi', inventory.objects],
-    ['total_units', 'Analiz Birimi', inventory.units], ['jobs', 'İş Paketi', inventory.batches],
-    ['completed_units', 'Tamamlanan Birim', states.COMPLETE ?? 0], ['status', 'Engelli Birim', states.BLOCKED ?? 0],
-    ['status', 'Açık Birim', states.OPEN ?? 0], ['status', 'Ertelenen Birim', states.DEFERRED ?? 0],
-    ['batches', 'Yapısal İlişki', inventory.deterministic_relations],
-    ['verification_status', 'İncelenen İddia', claims.validated_reviews], ['verification_status', 'Desteklenen İddia', claims.supported],
+    ['source_name', text("cortex.jobanalysis.selectedSource"), inventory.selected_sources], ['kind', text("cortex.fields.objects"), inventory.objects],
+    ['total_units', text("cortex.jobanalysis.analysisUnit"), inventory.units], ['jobs', text("cortex.fields.batches"), inventory.batches],
+    ['completed_units', text("cortex.fields.completed_units"), states.COMPLETE ?? 0], ['status', text("cortex.jobanalysis.blockedUnit"), states.BLOCKED ?? 0],
+    ['status', text("cortex.jobanalysis.openUnit"), states.OPEN ?? 0], ['status', text("cortex.jobanalysis.deferredUnit"), states.DEFERRED ?? 0],
+    ['batches', text("cortex.jobanalysis.structuralRelationship"), inventory.deterministic_relations],
+    ['verification_status', text("cortex.jobanalysis.reviewedClaim"), claims.validated_reviews], ['verification_status', text("cortex.jobanalysis.supportedClaim"), claims.supported],
   ] as const
-  return <Surface className="overview-panel" label="Analiz Planı">
-    <h2>Analiz Planı</h2>
-    <MetricGrid label="Analiz Ölçümleri">{metrics.map(([field, label, value]) => <SemanticMetric key={label} field={field} label={label} value={value} />)}</MetricGrid>
-    {plan.mode === 'structural' && <p className="muted">Kaynak envanteri hazır. Derleme modeli ayarlı değil.</p>}
-    {!plan.finished && plan.mode === 'model' && <p role="status">Analiz planı işleniyor. Birim sonuçları henüz kesinleşmedi.</p>}
+  return <Surface className="overview-panel" label={text("cortex.jobanalysis.analysisPlan")}>
+    <h2>{text("cortex.jobanalysis.analysisPlan")}</h2>
+    <MetricGrid label={text("cortex.jobanalysis.analysisMetrics")}>{metrics.map(([field, label, value]) => <SemanticMetric key={label} field={field} label={label} value={value} />)}</MetricGrid>
+    {plan.mode === 'structural' && <p className="muted">{text("cortex.jobanalysis.sourceInventoryIsReadyBuildModelIsNotConfigured")}</p>}
+    {!plan.finished && plan.mode === 'model' && <p role="status">{text("cortex.jobanalysis.analysisPlanIsProcessingUnitResultsAreNotFinal")}</p>}
     {plan.semantic_status && plan.semantic_status !== 'STRUCTURAL' &&
       <p><Semantic field="verification_status" label={plan.semantic_status === 'COMPLETE'
-        ? 'Anlamsal kapsam tamamlandı' : 'Anlamsal kapsam kısmi'} /></p>}
-    {plan.indexing_status && <p><Semantic field="vectorize" label="Vektör Dizini" /> · {indexingLabels[plan.indexing_status]}</p>}
-    <p className="muted">{number.format(plan.batch_states.COMPLETE ?? 0)} iş paketi tamamlandı · {number.format(plan.batch_states.BLOCKED ?? 0)} engelli · {number.format(plan.batch_states.OPEN ?? 0)} açık</p>
-    {claims.validated_reviews > 0 && <section aria-label="Bağımsız İnceleme Dağılımı">
-      <h3>Bağımsız İnceleme Dağılımı</h3>
+        ? text("cortex.jobanalysis.semanticScopeCompleted") : text("cortex.jobanalysis.partialSemanticScope")} /></p>}
+    {plan.indexing_status && <p><Semantic field="vectorize" label={text("cortex.fields.vectorize")} /> · {indexingLabels[plan.indexing_status]}</p>}
+    <p className="muted">{number.format(plan.batch_states.COMPLETE ?? 0)}{' ' + text("cortex.jobanalysis.workBatchesCompleted") + ' '}{number.format(plan.batch_states.BLOCKED ?? 0)}{' ' + text("cortex.jobanalysis.blocked") + ' '}{number.format(plan.batch_states.OPEN ?? 0)}{' ' + text("cortex.jobanalysis.open")}</p>
+    {claims.validated_reviews > 0 && <section aria-label={text("cortex.jobanalysis.independentReviewDistribution")}>
+      <h3>{text("cortex.jobanalysis.independentReviewDistribution")}</h3>
       <ul className="coverage-bars">
         {[
-          ['supported', 'Desteklenen'], ['contradicted', 'Çelişkili'],
-          ['insufficient_evidence', 'Yetersiz Kanıt'], ['pending_reviews', 'Bekleyen'],
+          ['supported', text("cortex.jobanalysis.supported")], ['contradicted', text("cortex.jobanalysis.conflicting")],
+          ['insufficient_evidence', text("cortex.jobanalysis.insufficientEvidence2")], ['pending_reviews', text("cortex.jobanalysis.pending")],
         ].map(([key, label]) => claims[key] !== undefined && <li key={key}>
           <div><span>{label}</span><b>{amount(claims[key])}</b></div>
           <progress aria-label={label} max={Math.max(1, claims.validated_reviews + (claims.pending_reviews ?? 0))} value={claims[key]} />
@@ -221,15 +222,14 @@ function PlanSummary({ plan }: { plan: Plan }) {
       </ul>
     </section>}
     {(states.OPEN > 0 || states.BLOCKED > 0 || states.DEFERRED > 0 || (plan.synthesis_states?.OPEN ?? 0) > 0) && plan.finished &&
-      <Alert type="warning" title="Analiz kapsamı kısmi" showIcon />}
+      <Alert type="warning" title={text("cortex.jobanalysis.partialAnalysisScope")} showIcon />}
     {Object.keys(plan.reasons).length > 0 && <details className="job-diagnostics">
-      <summary>Analiz Teşhisi</summary>
+      <summary>{text("cortex.jobanalysis.analysisDiagnostics")}</summary>
       <ul className="job-events">{Object.entries(plan.reasons).map(([reason, count]) => <li key={reason}>
-        {reasons[reason] ?? 'Sonuç incelenmeli'} · {number.format(count)} birim
-      </li>)}</ul>
+        {reasons[reason] ?? text("cortex.jobanalysis.resultRequiresReview")} · {number.format(count)}{' ' + text("cortex.jobanalysis.units")}</li>)}</ul>
     </details>}
-    {plan.sources.length > 0 && <details><summary>Kaynak Bazında İş Paketleri</summary>
-      <DataGrid label="Kaynak Bazında İş Paketleri" keys={['source_key', 'kind', 'status', 'objects', 'total_units', 'batches']}
+    {plan.sources.length > 0 && <details><summary>{text("cortex.jobanalysis.workBatchesBySource")}</summary>
+      <DataGrid label={text("cortex.jobanalysis.workBatchesBySource")} keys={['source_key', 'kind', 'status', 'objects', 'total_units', 'batches']}
         rows={plan.sources.map(row => ({ ...row, id: row.key, source_key: row.key, total_units: row.units }))} />
     </details>}
   </Surface>
@@ -244,43 +244,43 @@ function UsageSummary({ totals, roles, showChart }: { totals: Usage; roles: Role
     models.set(role.model_alias, { input: model.input + role.input_tokens, output: model.output + role.output_tokens })
   }
   const maxTokens = Math.max(1, ...[...models.values()].flatMap(row => [row.input, row.output]))
-  return <Surface className="overview-panel" label="Model Kullanımı Özeti">
-    <h2>Model Kullanımı Özeti</h2>
-    <MetricGrid label="Kullanım Ölçümleri">
-      <SemanticMetric field="attempt_no" label="Toplam Deneme" value={totals.attempts}
-        detail={amount(totals.failed_attempts) + ' başarısız · ' + amount(totals.retry_count) + ' tekrar'} />
-      <SemanticMetric field="input_tokens" label="Ölçülen Toplam Token" value={tokens}
-        detail={totals.measured_count < totals.attempts ? amount(totals.measured_count) + ' deneme ölçüldü.' : undefined} />
-      <SemanticMetric field="cost_nano_usd" label="Bildirilen Tutar (USD)"
+  return <Surface className="overview-panel" label={text("cortex.jobanalysis.modelUsageSummary")}>
+    <h2>{text("cortex.jobanalysis.modelUsageSummary")}</h2>
+    <MetricGrid label={text("cortex.jobanalysis.usageMetrics")}>
+      <SemanticMetric field="attempt_no" label={text("cortex.jobanalysis.totalAttempts")} value={totals.attempts}
+        detail={amount(totals.failed_attempts) + " " + text("cortex.jobanalysis.failed") + " " + amount(totals.retry_count) + " " + text("cortex.jobanalysis.retries")} />
+      <SemanticMetric field="input_tokens" label={text("cortex.jobanalysis.totalMeasuredTokens")} value={tokens}
+        detail={totals.measured_count < totals.attempts ? amount(totals.measured_count) + " " + text("cortex.jobanalysis.attemptsMeasured") : undefined} />
+      <SemanticMetric field="cost_nano_usd" label={text("cortex.jobanalysis.reportedCostUsd")}
         value={totals.cost_nano_usd == null ? null : usd.format(totals.cost_nano_usd / 1e9)}
-        detail={<>{totals.capped_cost_count > 0 && <div>{amount(totals.capped_cost_count)} tutar güvenli hesaplama sınırını aştı.</div>}
-          {totals.cost_count > 0 && totals.cost_count < totals.attempts && <div>Bazı denemelerin tutarı bilinmiyor.</div>}</>} />
+        detail={<>{totals.capped_cost_count > 0 && <div>{amount(totals.capped_cost_count)}{' ' + text("cortex.jobanalysis.costsExceededTheSafeCalculationLimit")}</div>}
+          {totals.cost_count > 0 && totals.cost_count < totals.attempts && <div>{text("cortex.jobanalysis.theCostOfSomeAttemptsIsUnknown")}</div>}</>} />
     </MetricGrid>
-    {showChart && models.size > 0 && <section aria-label="Model Tokenları">
-      <h3>Model Tokenları</h3>
+    {showChart && models.size > 0 && <section aria-label={text("cortex.jobanalysis.modelTokens")}>
+      <h3>{text("cortex.jobanalysis.modelTokens")}</h3>
       <ul className="coverage-bars model-token-chart">{[...models].map(([model, counts]) => <li key={model}>
-        <strong>{model}</strong><span>Girdi · {amount(counts.input)}</span>
-        <progress aria-label={`${model} girdi tokenı`} value={counts.input} max={maxTokens} />
-        <span>Çıktı · {amount(counts.output)}</span>
-        <progress aria-label={`${model} çıktı tokenı`} value={counts.output} max={maxTokens} />
+        <strong>{model}</strong><span>{text("cortex.jobanalysis.input") + ' '}{amount(counts.input)}</span>
+        <progress aria-label={text("cortex.jobanalysis.valueInputTokens", { p1: model })} value={counts.input} max={maxTokens} />
+        <span>{text("cortex.jobanalysis.output") + ' '}{amount(counts.output)}</span>
+        <progress aria-label={text("cortex.jobanalysis.valueOutputTokens", { p1: model })} value={counts.output} max={maxTokens} />
       </li>)}</ul>
     </section>}
     {showChart && roles.length > 0 && <PanelGrid>
       {(['duration_ms', 'cost_nano_usd'] as const).map(metric => <section key={metric}
-        aria-label={metric === 'duration_ms' ? 'Model Süreleri' : 'Model Tutarları'}>
-        <h3>{metric === 'duration_ms' ? 'Model Süreleri' : 'Model Tutarları'}</h3>
+        aria-label={metric === 'duration_ms' ? text("cortex.jobanalysis.modelDurations") : text("cortex.jobanalysis.modelCosts")}>
+        <h3>{metric === 'duration_ms' ? text("cortex.jobanalysis.modelDurations") : text("cortex.jobanalysis.modelCosts")}</h3>
         <ul className="coverage-bars">{roles.map(role => {
           const value = role[metric]
           const maximum = Math.max(1, ...roles.map(row => row[metric] ?? 0))
           const label = roleLabel(role.task_role) + ' · ' + role.model_alias
-          return <li key={label}><div><span>{label}</span><b>{value == null ? 'Bilinmiyor' :
+          return <li key={label}><div><span>{label}</span><b>{value == null ? text("common.unknown") :
             metric === 'duration_ms' ? amount(value) + ' ms' : money(value)}</b></div>
             {value != null && <progress value={value} max={maximum} aria-label={label} />}
           </li>
         })}</ul>
       </section>)}
     </PanelGrid>}
-    <DataGrid label="Rol ve Model Kullanımı" keys={['task_role', 'model_alias', 'attempt_no', 'input_tokens', 'output_tokens',
+    <DataGrid label={text("cortex.jobanalysis.roleAndModelUsage")} keys={['task_role', 'model_alias', 'attempt_no', 'input_tokens', 'output_tokens',
       'cached_input_tokens', 'reasoning_tokens', 'cost_nano_usd', 'duration_ms']}
       rows={roles.map(row => ({ ...row, id: `${row.task_role}:${row.model_alias}`, task_role: roleLabel(row.task_role),
         attempt_no: row.attempts }))} />

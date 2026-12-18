@@ -1,3 +1,4 @@
+import { text, displayMessage } from './i18n'
 import { Alert, Button, Input, Modal, Spin } from 'antd'
 import { useEffect, useState } from 'react'
 import { api, queryPath } from './api'
@@ -5,8 +6,8 @@ import { formatDateTime } from './grid'
 import { Semantic } from './semantic'
 
 export const instructionRoles: Record<string, string> = {
-  common: 'Ortak Analiz', discovery: 'Keşif', specialist: 'Uzman Analizi',
-  synthesis: 'Sentez', verification: 'Bağımsız Doğrulama', project: 'Proje Talimatı',
+  get common() { return text("cortex.instructionssettings.commonAnalysis") }, get discovery() { return text("cortex.fields.discovery") }, get specialist() { return text("cortex.fields.analysis") },
+  get synthesis() { return text("cortex.fields.synthesis") }, get verification() { return text("cortex.instructionssettings.independentVerification") }, get project() { return text("cortex.instructionssettings.projectInstruction") },
 }
 
 type Instruction = { role: string; revision: number; text: string;
@@ -80,43 +81,42 @@ export function InstructionsSettings({ project, role, labels, profile, onSelect 
     finally { setBusy(false) }
   }
 
-  return <section className="instruction-layout" aria-label="Talimatlar">
-    <nav className="overview-panel instruction-list" aria-label="Talimat Profilleri">
+  return <section className="instruction-layout" aria-label={text("cortex.fields.instructions")}>
+    <nav className="overview-panel instruction-list" aria-label={text("cortex.instructionssettings.instructionProfiles")}>
       {Object.entries(labels).filter(([key]) => key !== 'project' || project).map(([key, label]) =>
         <Button key={key} block type={key === role ? 'default' : 'text'} aria-current={key === role ? 'true' : undefined}
           disabled={busy} onClick={() => onSelect(key)}><Semantic field={key} label={label} /></Button>)}
     </nav>
     <div className="overview-panel instruction-detail">
       <h2>{labels[role]}</h2>
-      {error && <Alert type="error" title={error} role="alert" />}
-      {!current && !error && <Spin aria-label="Talimat yükleniyor" />}
+      {error && <Alert type="error" title={displayMessage(error)} role="alert" />}
+      {!current && !error && <Spin aria-label={text("cortex.instructionssettings.loadingInstruction")} />}
       {current && <>
-        <p className="muted">{current.revision ? 'Etkin Sürüm ' + current.revision : 'Başlangıç Talimatı'}</p>
-        <label htmlFor="instruction-text">Analiz Talimatı</label>
+        <p className="muted">{current.revision ? text("cortex.instructionssettings.activeVersion") + " " + current.revision : text("cortex.instructionssettings.initialInstruction")}</p>
+        <label htmlFor="instruction-text">{text("cortex.instructionssettings.analysisInstruction")}</label>
         <Input.TextArea id="instruction-text" value={draft} onChange={event => setDraft(event.target.value)}
           autoSize={{ minRows: 5, maxRows: 10 }} maxLength={2048} disabled={busy} />
         <div className="cortex-settings-actions">
-          <Button type="primary" disabled={!dirty || busy} onClick={() => void save()}>Yeni Sürüm Kaydet</Button>
-          <Button disabled={dirty || busy} onClick={() => void test()}>Sentetik Girdiyle Test Et</Button>
+          <Button type="primary" disabled={!dirty || busy} onClick={() => void save()}>{text("cortex.instructionssettings.saveNewVersion")}</Button>
+          <Button disabled={dirty || busy} onClick={() => void test()}>{text("cortex.instructionssettings.testWithSyntheticInput")}</Button>
         </div>
         {result && <Alert type={result.status === 'PASS' ? 'success' : 'warning'}
-          title={<Semantic field={result.status} status />} description="Bir sentetik model çağrısı yapıldı." role="status" />}
+          title={<Semantic field={result.status} status />} description={text("cortex.instructionssettings.oneSyntheticModelCallWasMade")} role="status" />}
         {current.history.length > 0 && <details>
-          <summary>Sürüm Geçmişi</summary>
+          <summary>{text("cortex.instructionssettings.versionHistory")}</summary>
           <ul className="instruction-history">
             {current.history.filter(item => item.revision !== current.revision).map(item =>
-              <li key={item.revision}><Button type="link" disabled={busy} onClick={() => void readVersion(item.revision)}>
-                Sürüm {item.revision} · {formatDateTime(item.created_at)}</Button></li>)}
-            <li><Button type="link" disabled={busy} onClick={() => void readVersion(0)}>Başlangıç Talimatı</Button></li>
+              <li key={item.revision}><Button type="link" disabled={busy} onClick={() => void readVersion(item.revision)}>{text("cortex.fields.model_revision") + ' '}{item.revision} · {formatDateTime(item.created_at)}</Button></li>)}
+            <li><Button type="link" disabled={busy} onClick={() => void readVersion(0)}>{text("cortex.instructionssettings.initialInstruction")}</Button></li>
           </ul>
         </details>}
       </>}
-      {current && previous && <Modal open title="Talimat Sürümü Karşılaştırması" centered
+      {current && previous && <Modal open title={text("cortex.instructionssettings.instructionVersionComparison")} centered
         onCancel={() => setPrevious(undefined)} onOk={() => void save(previous.revision)} confirmLoading={busy}
-        okText="Yeni Sürüm Olarak Etkinleştir" cancelText="Vazgeç">
+        okText={text("cortex.instructionssettings.activateAsNewVersion")} cancelText={text("common.cancel")}>
         <div className="instruction-diff">
-          <section><h3>Önceki Sürüm {previous.revision || ''}</h3><pre>{previous.text}</pre></section>
-          <section><h3>Etkin Sürüm {current.revision || ''}</h3><pre>{current.text}</pre></section>
+          <section><h3>{text("cortex.instructionssettings.previousVersion") + ' '}{previous.revision || ''}</h3><pre>{previous.text}</pre></section>
+          <section><h3>{text("cortex.instructionssettings.activeVersion") + ' '}{current.revision || ''}</h3><pre>{current.text}</pre></section>
         </div>
       </Modal>}
     </div>

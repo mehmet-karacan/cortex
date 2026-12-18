@@ -1,19 +1,20 @@
+import { text, numberFormatter } from './i18n'
 import { ChevronRight } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { fields, Semantic, statuses } from './semantic'
 import './graphs.css'
 
-export const countFormat = new Intl.NumberFormat('tr-TR')
+export const countFormat = numberFormatter()
 const relationLabels: Record<string, string> = {
-  contains: 'İçerir', declares: 'Tanımlar', depends_on: 'Bağımlıdır', reads: 'Okur', writes: 'Yazar',
-  routes_to: 'Yönlendirir', calls: 'Çağırır', maps: 'Eşler', consumes_api: 'API kullanır',
-  joins: 'Birleştirir', transforms: 'Dönüştürür', implements: 'Uygular', imports_type: 'Türü içe aktarır',
-  transforms_to: 'Dönüştürür', maps_to: 'Eşler', joins_column: 'Kolonu birleştirir',
-  filters_column: 'Kolonla filtreler', reads_column: 'Kolonu okur', writes_column: 'Kolona yazar',
-  indexes_column: 'Kolonu indeksler', logs_column: 'Kolonu loga alır',
-  reads_physical: 'Fiziksel kaynağı okur', writes_physical: 'Fiziksel kaynağa yazar', stages_in: 'Ara şemada hazırlar',
-  used_in_condition: 'Koşulda kullanılır', uses_condition: 'Koşulu kullanır', uses_expression: 'İfadeyi kullanır',
+  get contains() { return text("cortex.graph.contains") }, get declares() { return text("cortex.graph.defines") }, get depends_on() { return text("cortex.graph.dependsOn") }, get reads() { return text("cortex.graph.reads") }, get writes() { return text("cortex.graph.writes") },
+  get routes_to() { return text("cortex.graph.routesTo") }, get calls() { return text("cortex.graph.calls") }, get maps() { return text("cortex.graph.maps") }, get consumes_api() { return text("cortex.graph.usesApi") },
+  get joins() { return text("cortex.graph.joins") }, get transforms() { return text("cortex.graph.transforms") }, get implements() { return text("cortex.graph.implements") }, get imports_type() { return text("cortex.graph.importsType") },
+  get transforms_to() { return text("cortex.graph.transforms") }, get maps_to() { return text("cortex.graph.maps") }, get joins_column() { return text("cortex.graph.joinsColumn") },
+  get filters_column() { return text("cortex.graph.filtersByColumn") }, get reads_column() { return text("cortex.graph.readsColumn") }, get writes_column() { return text("cortex.graph.writesToColumn") },
+  get indexes_column() { return text("cortex.graph.indexesColumn") }, get logs_column() { return text("cortex.graph.logsColumn") },
+  get reads_physical() { return text("cortex.graph.readsPhysicalSource") }, get writes_physical() { return text("cortex.graph.writesToPhysicalSource") }, get stages_in() { return text("cortex.graph.stagesInIntermediateSchema") },
+  get used_in_condition() { return text("cortex.graph.usedInCondition") }, get uses_condition() { return text("cortex.graph.usesCondition") }, get uses_expression() { return text("cortex.graph.usesExpression") },
 }
 export const relationLabel = (kind: string) => relationLabels[kind] ?? kind.replaceAll('_', ' ')
 export const objectField = (kind: string) => kind === 'view' ? 'database_view' : kind
@@ -141,7 +142,7 @@ export function GraphCanvas({ nodes, edges, focus, activeNode = focus, activeEdg
 }
 
 export function GraphLegend() {
-  return <ul className="graph-legend" aria-label="İlişki durumları">
+  return <ul className="graph-legend" aria-label={text("cortex.graph.relationshipStatuses")}>
     {(['VERIFIED', 'CANDIDATE'] as const).map(status => <li key={status}>
       <span className="graph-legend-line" data-state={status} aria-hidden="true" /><Semantic field={status} status />
     </li>)}

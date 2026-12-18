@@ -164,3 +164,19 @@ details.overview-panel[open] > summary { margin-bottom: 14px; }
 .ant-modal-body .ant-btn, .ant-drawer-body .ant-btn { max-width: 100%; white-space: normal; height: auto; min-height: var(--cui-control-height); }
 
 .ant-btn-primary:not(:disabled) .semantic svg { color: currentColor !important; }
+
+.cui-dock :is(a,button) {color:var(--ink)}
+.cui-dock :is(a,button)[aria-current="page"] {color:var(--ink)}
+.cui-dock :is(a,button)[aria-current="page"] svg {color:var(--cui-primary)}
+.cui-launcher h1 {margin:0}
+.cui-workspace-tools .ant-select {min-width:98px}
+.workspace-search-label {font-size:var(--cui-font-control)}
+.cui-workspace-tools kbd {font:inherit;color:var(--cui-muted);font-size:12px}
+.cui-entry-header .brand,.cui-workspace-brand .brand {gap:10px}
+@media(max-width:540px) {
+  .workspace-search-label,.cui-workspace-tools kbd {display:none}
+  .cui-workspace-tools .ant-select {min-width:90px}
+  .cui-workspace-tools {gap:6px}
+  .cui-workspace-tools .project-picker {max-width:120px}
+  .cui-dock :is(a,button) {min-width:0}
+}

@@ -1,3 +1,4 @@
+import { text, locale, displayMessage } from './i18n'
 import { PageHeader, FilterSection, MetricGrid } from '@cortex/ui'
 import { Alert, AutoComplete, Button, Form, Input, Modal, Popconfirm, Radio, Select, Space } from 'antd'
 import { Plus, RefreshCw, Upload } from 'lucide-react'
@@ -12,39 +13,39 @@ import { useList } from './use-list'
 const columns = ['source_name', 'source_category', 'acquisition', 'source_detail', 'freshness_status', 'last_scan_at']
 const details = [...columns, 'last_scan_status', 'checked_at', 'next_check_at', ...audit]
 const sourceOptions = [
-  { value: 'git', label: 'Bitbucket Deposu' }, { value: 'ddl_export', label: 'Veritabanı' },
-  { value: 'odi_export', label: 'ODI' }, { value: 'document', label: 'Belge' },
-  { value: 'local_folder', label: 'Yerel Klasör' },
+  { value: 'git', get label() { return text("cortex.sourcespage.bitbucketRepository") } }, { value: 'ddl_export', get label() { return text("cortex.fields.database") } },
+  { value: 'odi_export', get label() { return text("cortex.fields.odi") } }, { value: 'document', get label() { return text("cortex.fields.document") } },
+  { value: 'local_folder', get label() { return text("cortex.fields.local_folder") } },
 ]
 const sourceCategories = ['application', 'database', 'odi', 'document']
-const intervals = [10, 15, 30, 60].map(value => ({ value, label: value + ' Dakika' }))
+const intervals = [10, 15, 30, 60].map(value => ({ value, get label() { return value + " " + text("cortex.oraclesource.minutes") } }))
 const checks: Record<string, string> = {
-  PASS: 'Kaynağa erişildi.', AVAILABLE: 'Kaynağa erişildi.', VALIDATED: 'Kaynağa erişildi.',
-  MISSING_CREDENTIAL: 'Bitbucket kimlik bilgisi eksik. Kaynak bağlantısı tanımlayabilirsiniz.',
-  MISSING_CREDENTIALS: 'Bitbucket kimlik bilgisi eksik. Kaynak bağlantısı tanımlayabilirsiniz.',
-  NOT_TESTED: 'Bağlantı test edilmedi.',
-  AUTH_ERROR: 'Bitbucket kimlik doğrulaması başarısız.', PERMISSION_DENIED: 'Kaynağa erişim reddedildi.',
-  AUTH_REJECTED: 'Bitbucket kimlik bilgisi veya depo erişimi reddedildi.',
-  ORIGIN_REJECTED: 'Sunucu adresi yönetim allowlist’iyle eşleşmiyor.',
-  ORIGIN_REQUIRED: 'Bitbucket için güvenilir sunucu adresi yönetim yapılandırmasında tanımlanmalı.',
-  TLS_ERROR: 'Bağlantının TLS sertifikası doğrulanamadı.', NETWORK_ERROR: 'Bitbucket ağına erişilemedi.',
-  TLS_FAILED: 'Bağlantının TLS sertifikası doğrulanamadı.', NETWORK_FAILED: 'Bitbucket ağına erişilemedi.',
-  NOT_FOUND: 'Depo, dal veya klasör bulunamadı.', ROOTS_REQUIRED: 'Yerel klasör için yönetim sunucusunda izinli çalışma kökü tanımlanmalı.',
-  PATH_NOT_FOUND: 'Alt klasör bu dalda bulunamadı.', OUTSIDE_ROOTS: 'Klasör izinli çalışma köklerinin dışında.',
-  INVALID_PATH: 'Klasör yolu geçersiz.', INVALID_BRANCH: 'Dal adı geçersiz.',
-  INVALID_REPOSITORY: 'Depo adresi geçersiz.', UNREADABLE: 'Klasör okunamadı.',
-  ENTRY_REJECTED: 'Klasörde izin verilmeyen dosya veya bağlantı var.', RATE_LIMITED: 'Bitbucket istek sınırına ulaşıldı.',
-  NOT_BUILT: 'Kaynak okunabiliyor. İlk tarama bekleniyor.', UNCHANGED: 'Son taramadan bu yana kaynak değişmedi.',
-  ORACLE_AUTH_REJECTED: 'Oracle kimlik doğrulamayı reddetti.',
-  ORACLE_METADATA_DENIED: 'Oracle metadata okuma yetkisini reddetti.',
-  ORACLE_TIMEOUT: 'Oracle metadata kontrolü zaman aşımına uğradı.',
-  ORACLE_SCOPE_EMPTY_OR_INACCESSIBLE: 'Seçili Oracle kapsamı boş veya erişilemiyor.',
-  ORACLE_CONNECTION_FAILED: 'Onaylı Oracle bağlantısı kurulamadı.',
-  ORACLE_NETWORK_ENCRYPTION_REQUIRED: 'Oracle hedefi bu sürücünün desteklemediği yerel ağ şifrelemesi gerektiriyor.',
-  UNKNOWN: 'Oracle envanteri doğrulandı. İçeriğin aynı kaldığı kesinleşmedi.',
-  POSSIBLY_CHANGED: 'Oracle envanteri değişmiş olabilir. Yapısal tarama başlatabilirsiniz.',
-  CHANGED: 'Kaynak değişti. Yeni tarama gerekli.', UNAVAILABLE: 'Kaynağa erişim doğrulanamadı.', CHECKING: 'Kaynak kontrol ediliyor.',
-  CHECK_STALE: 'Kaynak kontrol sırasında değişti. Yeniden kontrol edin.',
+  get PASS() { return text("cortex.sourcespage.sourceAccessed") }, get AVAILABLE() { return text("cortex.sourcespage.sourceAccessed") }, get VALIDATED() { return text("cortex.sourcespage.sourceAccessed") },
+  get MISSING_CREDENTIAL() { return text("cortex.sourcespage.bitbucketCredentialsAreMissingYouCanDefineASource") },
+  get MISSING_CREDENTIALS() { return text("cortex.sourcespage.bitbucketCredentialsAreMissingYouCanDefineASource") },
+  get NOT_TESTED() { return text("cortex.sourcespage.connectionHasNotBeenTested") },
+  get AUTH_ERROR() { return text("cortex.sourcespage.bitbucketAuthenticationFailed") }, get PERMISSION_DENIED() { return text("cortex.sourcespage.sourceAccessDenied") },
+  get AUTH_REJECTED() { return text("cortex.sourcespage.bitbucketCredentialsOrRepositoryAccessWereDenied") },
+  get ORIGIN_REJECTED() { return text("cortex.sourcespage.serverAddressDoesNotMatchTheManagementAllowlist") },
+  get ORIGIN_REQUIRED() { return text("cortex.sourcespage.aTrustedBitbucketServerAddressMustBeConfiguredIn") },
+  get TLS_ERROR() { return text("cortex.sourcespage.theConnectionTlsCertificateCouldNotBeVerified") }, get NETWORK_ERROR() { return text("cortex.sourcespage.theBitbucketNetworkCouldNotBeReached") },
+  get TLS_FAILED() { return text("cortex.sourcespage.theConnectionTlsCertificateCouldNotBeVerified") }, get NETWORK_FAILED() { return text("cortex.sourcespage.theBitbucketNetworkCouldNotBeReached") },
+  get NOT_FOUND() { return text("cortex.sourcespage.repositoryBranchOrFolderNotFound") }, get ROOTS_REQUIRED() { return text("cortex.sourcespage.anAllowedWorkspaceRootForTheLocalFolderMust") },
+  get PATH_NOT_FOUND() { return text("cortex.sourcespage.subfolderNotFoundInThisBranch") }, get OUTSIDE_ROOTS() { return text("cortex.sourcespage.folderIsOutsideTheAllowedWorkspaceRoots") },
+  get INVALID_PATH() { return text("cortex.sourcespage.invalidFolderPath") }, get INVALID_BRANCH() { return text("cortex.sourcespage.invalidBranchName") },
+  get INVALID_REPOSITORY() { return text("cortex.sourcespage.invalidRepositoryAddress") }, get UNREADABLE() { return text("cortex.sourcespage.folderCouldNotBeRead") },
+  get ENTRY_REJECTED() { return text("cortex.sourcespage.theFolderContainsAProhibitedFileOrLink") }, get RATE_LIMITED() { return text("cortex.sourcespage.bitbucketRateLimitReached") },
+  get NOT_BUILT() { return text("cortex.sourcespage.theSourceIsReadableAwaitingTheFirstScan") }, get UNCHANGED() { return text("cortex.sourcespage.theSourceHasNotChangedSinceTheLastScan") },
+  get ORACLE_AUTH_REJECTED() { return text("cortex.api.oracleRejectedAuthentication") },
+  get ORACLE_METADATA_DENIED() { return text("cortex.api.oracleDeniedMetadataReadPermission") },
+  get ORACLE_TIMEOUT() { return text("cortex.api.oracleMetadataCheckTimedOut") },
+  get ORACLE_SCOPE_EMPTY_OR_INACCESSIBLE() { return text("cortex.sourcespage.theSelectedOracleScopeIsEmptyOrInaccessible") },
+  get ORACLE_CONNECTION_FAILED() { return text("cortex.sourcespage.theApprovedOracleConnectionCouldNotBeEstablished") },
+  get ORACLE_NETWORK_ENCRYPTION_REQUIRED() { return text("cortex.sourcespage.theOracleTargetRequiresNativeNetworkEncryptionUnsupportedBy") },
+  get UNKNOWN() { return text("cortex.sourcespage.oracleInventoryWasVerifiedContentEqualityRemainsUnconfirmed") },
+  get POSSIBLY_CHANGED() { return text("cortex.sourcespage.oracleInventoryMayHaveChangedYouCanStartA") },
+  get CHANGED() { return text("cortex.sourcespage.theSourceChangedANewScanIsRequired") }, get UNAVAILABLE() { return text("cortex.sourcespage.sourceAccessCouldNotBeVerified") }, get CHECKING() { return text("cortex.sourcespage.checkingSource") },
+  get CHECK_STALE() { return text("cortex.sourcespage.theSourceChangedDuringTheCheckCheckAgain") },
 }
 const successful = new Set(['PASS', 'AVAILABLE', 'VALIDATED'])
 
@@ -59,7 +60,7 @@ function sourceLocation(row: Row) {
   if (row.kind === 'local_folder' && typeof row.folder_path === 'string') return row.folder_path.split(/[\\/]/).filter(Boolean).at(-1)
   if (row.kind === 'oracle_metadata') return Array.isArray(row.schemas) ? row.schemas.join(', ') : null
   if (row.kind !== 'git') return null
-  return [row.default_branch || 'Deponun varsayılan dalı', row.subpath !== '.' && row.subpath].filter(Boolean).join(' / ')
+  return [row.default_branch || text("cortex.sourcespage.repositoryDefaultBranch"), row.subpath !== '.' && row.subpath].filter(Boolean).join(' / ')
 }
 
 function SourceDialog({ project, edit, close, changed, openOracle }: {
@@ -138,7 +139,7 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
     try {
       const input = sourceInput(values)
       const upload = !['git', 'local_folder'].includes(input.kind)
-      if (upload && !files.length && !edit?.input_handle) throw new Error('En az bir kaynak dosyası seçin.')
+      if (upload && !files.length && !edit?.input_handle) throw new Error(text("cortex.sourcespage.selectAtLeastOneSourceFile"))
       const pending = upload && files.length ? [...files] : [undefined]
       const multiple = pending.length > 1
       for (const file of pending) {
@@ -170,10 +171,10 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
   }
   const savedSubpath = typeof edit?.subpath === 'string' && edit.subpath !== '.' ? edit.subpath : ''
   return <><Modal open centered styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
-    title={edit ? 'Kaynağı Düzenle' : 'Kaynak Ekle'} okText="Kaydet" cancelText="Vazgeç"
+    title={edit ? text("cortex.sourcespage.editSource") : text("common.addSource")} okText={text("common.save")} cancelText={text("common.cancel")}
     onOk={() => form.submit()} onCancel={busy ? undefined : close} confirmLoading={busy} closable={!busy}
     mask={{ closable: false }} destroyOnHidden cancelButtonProps={{ disabled: busy }}>
-    {error && <Alert type="error" title={error} role="alert" />}
+    {error && <Alert type="error" title={displayMessage(error)} role="alert" />}
     <Form form={form} layout="vertical" onFinish={submit} disabled={busy} onValuesChange={fields => {
       previewGeneration.current++; setPreview(undefined); setChecking(false)
       if (Object.hasOwn(fields, 'connection_profile_id')) {
@@ -188,70 +189,69 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
       source_category: edit?.source_category === 'database' ? 'database' : 'application',
       acquisition: 'file', check_minutes: edit?.check_minutes ?? 'manual',
     }}>
-      <Form.Item name="kind" label="Kaynak Türü" rules={[{ required: true }]}>
+      <Form.Item name="kind" label={text("cortex.fields.source_category")} rules={[{ required: true }]}>
         <Select disabled={Boolean(edit)} options={sourceOptions} virtual={false} />
       </Form.Item>
-      <Form.Item name="display_name" label="Kaynak Adı (isteğe bağlı)" rules={[{ max: 128 }]}>
-        <Input disabled={files.length > 1} placeholder="Dosya veya depo adı kullanılır" />
+      <Form.Item name="display_name" label={text("cortex.sourcespage.sourceNameOptional")} rules={[{ max: 128 }]}>
+        <Input disabled={files.length > 1} placeholder={text("cortex.sourcespage.theFileOrRepositoryNameIsUsed")} />
       </Form.Item>
       {kind === 'ddl_export' && <>
-        <Form.Item label="Veritabanı Motoru"><Input value="Oracle" readOnly /></Form.Item>
-        {!edit && <Form.Item name="acquisition" label="DDL Kaynağı">
+        <Form.Item label={text("cortex.sourcespage.databaseEngine")}><Input value="Oracle" readOnly /></Form.Item>
+        {!edit && <Form.Item name="acquisition" label={text("cortex.sourcespage.ddlSource")}>
           <Radio.Group onChange={event => { if (event.target.value === 'oracle') openOracle() }} options={[
-            { value: 'file', label: 'Dosya veya arşiv' }, { value: 'git', label: 'Bitbucket deposu' },
-            { value: 'oracle', label: 'Canlı Metadata Bağlantısı' },
+            { value: 'file', label: text("cortex.sourcespage.fileOrArchive") }, { value: 'git', label: text("cortex.sourcespage.bitbucketRepository2") },
+            { value: 'oracle', label: text("cortex.fields.oracle_metadata") },
           ]} />
         </Form.Item>}
       </>}
-      {(kind === 'git' || folder) && <Form.Item name="source_category" label="Kaynak İçeriği">
-        <Select options={[{ value: 'application', label: 'Uygulama Kodu' }, { value: 'database', label: 'Veritabanı DDL' }]} />
+      {(kind === 'git' || folder) && <Form.Item name="source_category" label={text("cortex.sourcespage.sourceContent")}>
+        <Select options={[{ value: 'application', label: text("cortex.fields.application") }, { value: 'database', label: text("cortex.sourcespage.databaseDdl") }]} />
       </Form.Item>}
       {git ? <>
-        <Form.Item name="connection_profile_id" label="Bağlantı">
-          <Select placeholder="Varsayılan Bitbucket bağlantısı" allowClear disabled={listingRepos}
+        <Form.Item name="connection_profile_id" label={text("cortex.fields.label")}>
+          <Select placeholder={text("cortex.sourcespage.defaultBitbucketConnection")} allowClear disabled={listingRepos}
             options={profileOptions.map(row => ({ value: String(row.id), label: String(row.label) }))} />
         </Form.Item>
         <Space className="source-controls" wrap>
-          <Button onClick={() => setConnectionOpen(true)}>Bağlantı Profili Ekle</Button>
-          {connectionId && <Button loading={listingRepos} onClick={() => void listRepos()}>Depoları Getir</Button>}
-          {repositories?.next_cursor && <Button loading={listingRepos} onClick={() => void listRepos(true)}>Daha Fazla Depo</Button>}
+          <Button onClick={() => setConnectionOpen(true)}>{text("cortex.oraclesource.addConnectionProfile")}</Button>
+          {connectionId && <Button loading={listingRepos} onClick={() => void listRepos()}>{text("cortex.sourcespage.getRepositories")}</Button>}
+          {repositories?.next_cursor && <Button loading={listingRepos} onClick={() => void listRepos(true)}>{text("cortex.sourcespage.moreRepositories")}</Button>}
         </Space>
-        {connections.error && <Alert type="warning" title={connections.error} />}
-        <Form.Item name="repository_ref" label="Depo (PROJE/depo veya HTTPS URL)" rules={[{ required: true, whitespace: true, message: 'Depo adresini girin.' }]}>
-          <AutoComplete placeholder="PROJE/depo" options={repositories?.items.map(row => ({ value: row.reference }))}
-            filterOption={(input, option) => String(option?.value).toLocaleLowerCase('tr').includes(input.toLocaleLowerCase('tr'))} />
+        {connections.error && <Alert type="warning" title={displayMessage(connections.error)} />}
+        <Form.Item name="repository_ref" label={text("cortex.sourcespage.repositoryProjectRepositoryOrHttpsUrl")} rules={[{ required: true, whitespace: true, message: text("cortex.sourcespage.enterTheRepositoryAddress") }]}>
+          <AutoComplete placeholder={text("cortex.sourcespage.projectRepository")} options={repositories?.items.map(row => ({ value: row.reference }))}
+            filterOption={(input, option) => String(option?.value).toLocaleLowerCase(locale()).includes(input.toLocaleLowerCase(locale()))} />
         </Form.Item>
-        <Form.Item name="default_branch" label="Dal (isteğe bağlı)">
-          <AutoComplete placeholder="Deponun varsayılan dalı" options={preview?.items?.map(row => ({ value: row.name }))} />
+        <Form.Item name="default_branch" label={text("cortex.sourcespage.branchOptional")}>
+          <AutoComplete placeholder={text("cortex.sourcespage.repositoryDefaultBranch")} options={preview?.items?.map(row => ({ value: row.name }))} />
         </Form.Item>
-        <Form.Item name="directory_mode" label="Tarama Kapsamı">
-          <Radio.Group options={[{ value: 'whole', label: 'Tüm depo' }, { value: 'subpath', label: 'Belirli alt klasör' }]} />
+        <Form.Item name="directory_mode" label={text("cortex.sourcespage.scanScope")}>
+          <Radio.Group options={[{ value: 'whole', label: text("cortex.sourcespage.entireRepository") }, { value: 'subpath', label: text("cortex.sourcespage.specificSubfolder") }]} />
         </Form.Item>
-        {directory === 'subpath' && <Form.Item name="subpath" label="Depodaki Alt Klasör" rules={[{ required: true, whitespace: true }]}>
+        {directory === 'subpath' && <Form.Item name="subpath" label={text("cortex.sourcespage.repositorySubfolder")} rules={[{ required: true, whitespace: true }]}>
           <Input placeholder="src/main" />
         </Form.Item>}
-      </> : folder ? <Form.Item name="folder_path" label="Yerel Klasör Yolu" rules={[{ required: true, whitespace: true }]}>
+      </> : folder ? <Form.Item name="folder_path" label={text("cortex.sourcespage.localFolderPath")} rules={[{ required: true, whitespace: true }]}>
         <Input />
       </Form.Item> : <>
-        <label className="upload"><Upload size={17} />Kaynak Dosyası
-          <input type="file" multiple={!edit} accept={kind === 'ddl_export' ? '.zip,.sql,.ddl' : kind === 'odi_export' ? '.xml,.zip,.7z' : '.zip,.sql,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf'}
+        <label className="upload"><Upload size={17} />{text("cortex.sourcespage.sourceFile")}<input type="file" multiple={!edit} accept={kind === 'ddl_export' ? '.zip,.sql,.ddl' : kind === 'odi_export' ? '.xml,.zip,.7z' : '.zip,.sql,.xml,.jrxml,.txt,.md,.json,.py,.docx,.pdf'}
             disabled={busy} onChange={event => setFiles(Array.from(event.target.files ?? []))} />
         </label>
-        {kind === 'odi_export' && <p className="muted">ODI 11g Smart Export için XML, ZIP veya 7z seçin.</p>}
+        {kind === 'odi_export' && <p className="muted">{text("cortex.sourcespage.selectXmlZipOr7zForTheOdi11g")}</p>}
         {files.length > 0 && <ul className="source-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
-        {edit && !files.length && <p className="muted">Mevcut dosya {String(edit.source_name)}</p>}
+        {edit && !files.length && <p className="muted">{text("cortex.sourcespage.currentFile") + ' '}{String(edit.source_name)}</p>}
       </>}
       {(git || folder) && <Space wrap className="source-controls">
-        <Button loading={checking} onClick={() => check()}>{git ? 'Depo ve Dalları Kontrol Et' : 'Klasörü Kontrol Et'}</Button>
-        {git && preview?.next_cursor && <Button onClick={() => check(true)} loading={checking}>Daha Fazla Dal</Button>}
+        <Button loading={checking} onClick={() => check()}>{git ? text("cortex.sourcespage.checkRepositoryAndBranches") : text("cortex.sourcespage.checkFolder")}</Button>
+        {git && preview?.next_cursor && <Button onClick={() => check(true)} loading={checking}>{text("cortex.sourcespage.moreBranches")}</Button>}
       </Space>}
       {preview ? <Alert type={successful.has(preview.status) ? 'success' : 'warning'}
-        title={checks[preview.status] ?? 'Bağlantı doğrulanamadı.'} role="status"
-        description={preview.items?.length ? `${preview.items.length} dal · Varsayılan: ${preview.default_branch ?? 'Bilinmiyor'}` :
-          typeof preview.file_count === 'number' ? `${preview.file_count} dosya` : undefined} /> :
-        git && <p className="muted">Depo erişimi henüz doğrulanmadı.</p>}
-      <Form.Item name="check_minutes" label="Güncelleme Kontrolü">
-        <Select options={[{ value: 'manual', label: 'Manuel' }, ...intervals]} />
+        title={checks[preview.status] ?? text("cortex.sourcespage.connectionCouldNotBeVerified")} role="status"
+        description={preview.items?.length ? text("cortex.sourcespage.valueBranchesDefaultValue", { p1: preview.items.length, p2: preview.default_branch ?? text("common.unknown") }) :
+          typeof preview.file_count === 'number' ? text("cortex.sourcespage.valueFiles", { p1: preview.file_count }) : undefined} /> :
+        git && <p className="muted">{text("cortex.sourcespage.repositoryAccessHasNotBeenVerifiedYet")}</p>}
+      <Form.Item name="check_minutes" label={text("cortex.oraclesource.updateCheck")}>
+        <Select options={[{ value: 'manual', label: text("cortex.oraclesource.manual") }, ...intervals]} />
       </Form.Item>
     </Form>
   </Modal>
@@ -266,13 +266,14 @@ function SourceDialog({ project, edit, close, changed, openOracle }: {
   </>
 }
 
-export function SourcesPage({ project, openJob }: { project: string; openJob: (row: Row) => void }) {
+export function SourcesPage({ project, openJob, addRequested, onAddOpened }: { project: string; openJob: (row: Row) => void; addRequested: boolean; onAddOpened: () => void }) {
   const [reload, setReload] = useState(0)
   const [selected, setSelected] = useState<Key[]>([])
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(false)
   const [dialog, setDialog] = useState<'add' | 'oracle' | Row>()
+  useEffect(() => { if (addRequested) { setDialog('add'); onAddOpened() } }, [addRequested, onAddOpened])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
   const pending = useRef<{ fingerprint: string; key: string } | undefined>(undefined)
@@ -282,13 +283,13 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
   const list = useList(queryPath('/sources', { project_id: project, limit: '100' }), reload)
   const rows = (list.data?.items ?? []).map(row => ({
     ...row, source_detail: sourceLocation(row),
-    acquisition: row.kind === 'oracle_metadata' ? 'oracle_metadata' : row.kind === 'git' ? 'bitbucket' : row.kind === 'local_folder' ? 'local_folder' : 'Dosya veya Arşiv',
+    acquisition: row.kind === 'oracle_metadata' ? 'oracle_metadata' : row.kind === 'git' ? 'bitbucket' : row.kind === 'local_folder' ? 'local_folder' : text("cortex.sourcespage.fileOrArchive2"),
     freshness_status: (row.freshness as { status?: string } | null)?.status ?? 'UNKNOWN',
     checked_at: (row.freshness as { checked_at?: string } | null)?.checked_at,
     next_check_at: (row.freshness as { next_check_at?: string } | null)?.next_check_at,
     last_scan_status: !row.last_scan_status || row.last_scan_status === 'IDLE' ? 'NOT_SCANNED' : row.last_scan_status,
   } as Row)).filter(row => !query || [row.source_name, row.source_detail, sourceKinds[String(row.kind)]].some(
-    value => String(value ?? '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
+    value => String(value ?? '').toLocaleLowerCase(locale()).includes(query.toLocaleLowerCase(locale())),
   ))
   const refresh = () => setReload(value => value + 1)
   async function scan(ids?: string[]) {
@@ -316,48 +317,48 @@ export function SourcesPage({ project, openJob }: { project: string; openJob: (r
         close(); refresh()
       } else {
         const result = await api<{ status: string }>(queryPath(route + '/check', { project_id: project }), { method: 'POST' })
-        setMessage({ text: checks[result.status] ?? 'Kaynak durumu doğrulanamadı.' })
+        setMessage({ text: checks[result.status] ?? text("cortex.sourcespage.sourceStatusCouldNotBeVerified") })
         refresh()
       }
     } catch (error) { setMessage({ text: (error as Error).message, error: true }) }
   }
   return <>
     <PageHeader title={<Semantic field="sources" />} actions={<Space wrap>
-        <Button disabled={!list.data?.items.length || busy} onClick={() => scan()}><Semantic field="scan" label="Taramayı Başlat" /></Button>
-        <Button type="primary" icon={<Plus size={17} />} onClick={() => setDialog('add')}>Kaynak Ekle</Button>
+        <Button disabled={!list.data?.items.length || busy} onClick={() => scan()}><Semantic field="scan" label={text("cortex.main.startScan")} /></Button>
+        <Button type="primary" icon={<Plus size={17} />} onClick={() => setDialog('add')}>{text("common.addSource")}</Button>
       </Space>} />
     <FilterSection className="filters" open={filter} onOpenChange={setFilter} actions={<Space wrap>
           {selected.length > 0 && <Button disabled={busy} onClick={() => scan(selected.map(String))}>
-            <Semantic field="scan" label={`Seçilenleri Tara (${selected.length})`} />
+            <Semantic field="scan" label={text("cortex.sourcespage.scanSelectedValue", { p1: selected.length })} />
           </Button>}
-          <Button type="text" onClick={refresh} icon={<RefreshCw size={16} />}>Yenile</Button>
+          <Button type="text" onClick={refresh} icon={<RefreshCw size={16} />}>{text("cortex.main.refresh")}</Button>
         </Space>}>
       <form onSubmit={event => { event.preventDefault(); setQuery(draft.trim()) }}>
-        <Input aria-label="Arama Metni" value={draft} allowClear onChange={event => setDraft(event.target.value)} />
-        <Button htmlType="submit">Sorgula</Button>
+        <Input aria-label={text("cortex.catalogpage.searchText")} value={draft} allowClear onChange={event => setDraft(event.target.value)} />
+        <Button htmlType="submit">{text("cortex.catalogpage.search")}</Button>
       </form>
     </FilterSection>
     {(list.error || message) && <Alert type={list.error || message?.error ? 'error' : 'info'}
-      title={list.error || message?.text} role={list.error || message?.error ? 'alert' : 'status'} />}
-    {list.data?.source_counts && <MetricGrid label="Kaynak dağılımı">
-      <SemanticMetric field="sources" label="Toplam Kaynak" value={Object.values(list.data.source_counts).reduce((sum, n) => sum + n, 0)} />
+      title={displayMessage(list.error || message?.text)} role={list.error || message?.error ? 'alert' : 'status'} />}
+    {list.data?.source_counts && <MetricGrid label={text("cortex.sourcespage.sourceDistribution")}>
+      <SemanticMetric field="sources" label={text("cortex.sourcespage.totalSources")} value={Object.values(list.data.source_counts).reduce((sum, n) => sum + n, 0)} />
       {sourceCategories.filter(key => key !== 'document' || list.data?.source_counts?.[key]).map(key =>
         <SemanticMetric key={key} field={key} value={list.data?.source_counts?.[key] ?? 0} />)}
     </MetricGrid>}
     <DataGrid rows={rows} keys={columns} detailKeys={details} loading={list.loading}
-      selectedKeys={selected} onSelectionChange={setSelected} label="Proje Kaynakları"
+      selectedKeys={selected} onSelectionChange={setSelected} label={text("cortex.sourcespage.projectSources")}
       rowAction={row => <Button type="text" disabled={busy} onClick={() => scan([String(row.id)])}>
         <Semantic field="scan" />
       </Button>}
       onOpen={() => setMessage(undefined)}
-      detailContent={() => message && <Alert type={message.error ? 'error' : 'info'} title={message.text} />}
+      detailContent={() => message && <Alert type={message.error ? 'error' : 'info'} title={displayMessage(message.text)} />}
       actions={(row, close) => <Space wrap>
-        <Button onClick={() => { close(); setDialog(row) }}>Düzenle</Button>
-        <Button onClick={() => sourceAction(row)}>Değişikliği Kontrol Et</Button>
-        <Popconfirm title="Kaynak yeni taramalardan kaldırılsın mı?" okText="Kaldır" cancelText="Vazgeç"
-          onConfirm={() => sourceAction(row, close)}><Button danger>Kaldır</Button></Popconfirm>
+        <Button onClick={() => { close(); setDialog(row) }}>{text("cortex.settingspage.edit")}</Button>
+        <Button onClick={() => sourceAction(row)}>{text("cortex.sourcespage.checkForChanges")}</Button>
+        <Popconfirm title={text("cortex.sourcespage.removeThisSourceFromFutureScans")} okText={text("cortex.sourcespage.remove")} cancelText={text("common.cancel")}
+          onConfirm={() => sourceAction(row, close)}><Button danger>{text("cortex.sourcespage.remove")}</Button></Popconfirm>
       </Space>} />
-    {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>Daha Fazla Yükle</Button>}
+    {list.data?.next_cursor && <Button onClick={list.more} loading={list.loading}>{text("cortex.main.loadMore")}</Button>}
     {dialog === 'oracle' || typeof dialog === 'object' && dialog.kind === 'oracle_metadata'
       ? <OracleSourceDialog project={project} edit={dialog === 'oracle' ? undefined : dialog} changed={() => { refresh(); setDialog(undefined) }}
         close={() => setDialog(dialog === 'oracle' ? 'add' : undefined)} />

@@ -18,7 +18,7 @@ test('Dört ekranlı yerel arayüz ve görsel kanıt', async ({ page }, info) =>
   expect((await calls.json()).items).toEqual([])
   const nav = page.getByRole('navigation', { name: 'Yönetim Menüleri' })
   const screens = ['Genel Bakış', 'Kaynaklar', 'Taramalar', 'Ayarlar']
-  await expect(nav.getByRole('link')).toHaveCount(screens.length)
+  await expect(nav.getByRole('link')).toHaveCount(screens.length + 1)
   for (const width of [1440, 1920, 320]) {
     for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width, height: 920 })

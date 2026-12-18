@@ -27,8 +27,8 @@ test('artımlı güncelleme değişiklik yokken önceki aday paketi açar', asyn
 })
 
 test('dört iş ekranı, sol menüde ayarlar ve ayrıntıda dört audit alanı', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(4)
+  await page.goto('/#overview')
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(5)
   for (const title of ['Genel Bakış', 'Kaynaklar', 'Taramalar', 'Ayarlar']) {
     await page.getByRole('navigation').getByRole('link', { name: title }).click()
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
@@ -220,7 +220,7 @@ test('yetkili proje üst menüden eklenir ve tek proje seçicide açılır', asy
 test('proje okuyucusu yönetim aksiyonlarını görmez ve API istekleri reddedilir', async ({ page, context }) => {
   const headers = { Authorization: 'Bearer local-test-project-reader' }
   await context.setExtraHTTPHeaders(headers)
-  await page.goto('/')
+  await page.goto('/#overview')
   await page.getByRole('button', { name: 'Proje Seç' }).press('Enter')
   await expect(page.getByRole('menuitem', { name: 'GPU' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'SKY' })).toHaveCount(0)
@@ -236,7 +236,7 @@ test('proje okuyucusu yönetim aksiyonlarını görmez ve API istekleri reddedil
 test('yönetim ekranları beş genişlikte taşmaz ve kayıt ayrıntısı erişilebilir kalır', async ({ page }) => {
   test.setTimeout(90_000)
   const screens = ['Genel Bakış', 'Kaynaklar', 'Taramalar', 'Ayarlar']
-  await page.goto('/')
+  await page.goto('/#overview')
   for (const width of [320, 390, 768, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     const menu = page.getByRole('navigation', { name: 'Yönetim Menüleri' })

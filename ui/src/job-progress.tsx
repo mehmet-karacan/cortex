@@ -1,3 +1,4 @@
+import { text, numberFormatter, locale } from './i18n'
 import { Surface } from '@cortex/ui'
 import { useEffect, useState } from 'react'
 import { formatDateTime, type Row } from './grid'
@@ -40,15 +41,15 @@ const eventStatuses: Record<string, string> = {
 }
 const terminal = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED'])
 const eventTypes = [...Object.keys(eventStatuses), 'progress', 'model_started', 'model_finished']
-const buildStages = [
-  ['snapshot', 'Kaynak Alma'],
-  ['parse', 'Ayrıştırma ve İlişki Çözümü'],
-  ['discovery', 'Keşif'],
-  ['analysis', 'Uzman Analizi'],
-  ['synthesis', 'Sentez'],
-  ['verification', 'Doğrulama'],
-  ['vectorize', 'Embedding'],
-  ['package', 'Paket Doğrulama ve Hazırlama'],
+const buildStages = () => [
+  ['snapshot', text("cortex.fields.snapshot")],
+  ['parse', text("cortex.fields.parse")],
+  ['discovery', text("cortex.fields.discovery")],
+  ['analysis', text("cortex.fields.analysis")],
+  ['synthesis', text("cortex.fields.synthesis")],
+  ['verification', text("cortex.fields.verification_status")],
+  ['vectorize', text("cortex.jobprogress.embedding")],
+  ['package', text("cortex.jobprogress.packageVerificationAndPreparation")],
 ] as const
 type Phase = { phase: string; status: string; event_id: number }
 
@@ -59,15 +60,15 @@ function eventMessage(event: JobEvent) {
   const kind = sourceKinds[event.source_kind] ?? event.source_kind
   if (event.oracle_completed !== undefined && event.oracle_total !== undefined &&
       event.oracle_acquired !== undefined && event.oracle_unavailable !== undefined) {
-    const number = new Intl.NumberFormat('tr-TR')
+    const number = numberFormatter()
     const completed = number.format(event.oracle_completed)
     const total = number.format(event.oracle_total)
     const acquired = number.format(event.oracle_acquired)
     const unavailable = number.format(event.oracle_unavailable)
-    return `Kaynak ${event.source_number}/${event.source_total} · ${kind} · ${completed}/${total} nesne işlendi. ${acquired} edinildi, ${unavailable} edinilemedi.`
+    return text("cortex.jobprogress.sourceValueValueValueValueValueObjectsProcessedValue", { p1: event.source_number, p2: event.source_total, p3: kind, p4: completed, p5: total, p6: acquired, p7: unavailable })
   }
-  const count = event.file_count === undefined ? '' : ` · ${event.file_count.toLocaleString('tr-TR')} dosya`
-  return `Kaynak ${event.source_number}/${event.source_total} · ${kind}${count}. ${event.message}`
+  const count = event.file_count === undefined ? '' : " " + text("cortex.jobprogress.valueFiles", { p1: event.file_count.toLocaleString(locale()) })
+  return text("cortex.jobprogress.sourceValueValueValuevalueValue", { p1: event.source_number, p2: event.source_total, p3: kind, p4: count, p5: event.message })
 }
 
 export function JobProgress({ job, onSettled, onUpdate }: {
@@ -109,8 +110,8 @@ export function JobProgress({ job, onSettled, onUpdate }: {
         onSettled()
       } else {
         setNotice(stream.readyState === EventSource.CLOSED
-          ? 'Derleme akışına bağlanılamadı. İş kaydını yeniden açın.'
-          : 'Bağlantı kesildi. Olay akışı yeniden bağlanıyor.')
+          ? text("cortex.jobprogress.couldNotConnectToTheBuildStreamReopenThe")
+          : text("cortex.jobprogress.connectionLostReconnectingToEventStream"))
       }
     }
     return () => stream.close()
@@ -131,7 +132,7 @@ export function JobProgress({ job, onSettled, onUpdate }: {
   const duration = started && (running || ended)
     ? Math.max(0, Math.floor(((running ? elapsedAt : Date.parse(ended!)) - Date.parse(started)) / 1000))
     : null
-  const stageStates = buildStages.map(([key, label]) => {
+  const stageStates = buildStages().map(([key, label]) => {
     const persisted = (job.pipeline as Phase[] | undefined)?.find(item => item.phase === key)
     const fresh = phases[key]
     const current = fresh && (!persisted || fresh.event_id > persisted.event_id) ? fresh : persisted
@@ -144,31 +145,31 @@ export function JobProgress({ job, onSettled, onUpdate }: {
   })
   const activeLabel = stageStates.find(item => item.state === 'RUNNING')?.label
   const failures: Record<string, string> = {
-    MODEL_RATE_LIMITED: 'Model geçidi istek sınırına ulaştı.',
-    BUILD_MANAGEMENT_CONNECTION_UNAVAILABLE: 'LiteLLM bağlantısı kurulamadı.',
-    SCAN_ANALYSIS_INCOMPLETE: 'Model işlemi tamamlanamadı. Başarılı iş birimleri devam etmek üzere saklandı.',
-    SCAN_SOURCE_UNAVAILABLE: 'Kaynaklardan biri okunamadı. Kaynaklar ekranından bağlantıyı kontrol edin.',
+    MODEL_RATE_LIMITED: text("cortex.jobprogress.modelGatewayRateLimitReached"),
+    BUILD_MANAGEMENT_CONNECTION_UNAVAILABLE: text("cortex.jobprogress.litellmConnectionCouldNotBeEstablished"),
+    SCAN_ANALYSIS_INCOMPLETE: text("cortex.jobprogress.modelOperationCouldNotBeCompletedSuccessfulWorkUnits"),
+    SCAN_SOURCE_UNAVAILABLE: text("cortex.jobprogress.oneSourceCouldNotBeReadCheckItsConnection"),
   }
   const failure = status === 'FAILED' ? failures[String(job.error_code)] : undefined
-  return <Surface className="job-progress" label="Tarama Akışı">
+  return <Surface className="job-progress" label={text("cortex.jobprogress.scanProgress")}>
     <div className="job-progress-heading">
-      <h2 id="job-progress-title"><Semantic field="stage" label="Tarama Akışı" /></h2>
+      <h2 id="job-progress-title"><Semantic field="stage" label={text("cortex.jobprogress.scanProgress")} /></h2>
       <Semantic status field={status} />
     </div>
     <p className="job-progress-current" role="status">
-      <strong>{activeLabel ?? jobStages[stage] ?? 'Derleme'}</strong>
-      <span>{notice || failure || (latest ? eventMessage(latest) : 'Derleme olayları bekleniyor.')}</span>
+      <strong>{activeLabel ?? jobStages[stage] ?? text("cortex.jobprogress.build")}</strong>
+      <span>{notice || failure || (latest ? eventMessage(latest) : text("cortex.jobprogress.waitingForBuildEvents"))}</span>
     </p>
     {latest?.batch_total && latest.batch_completed !== undefined ? <div className="coverage-bars">
-      <progress max={latest.batch_total} value={latest.batch_completed} aria-label="Embedding grup ilerlemesi" />
-      <span>{latest.batch_completed.toLocaleString('tr-TR')} / {latest.batch_total.toLocaleString('tr-TR')} grup</span>
+      <progress max={latest.batch_total} value={latest.batch_completed} aria-label={text("cortex.jobprogress.embeddingBatchProgress")} />
+      <span>{latest.batch_completed.toLocaleString(locale())} / {latest.batch_total.toLocaleString(locale())}{' ' + text("cortex.jobprogress.groups")}</span>
     </div> : null}
     {started && <div className="build-timing">
       <Semantic field="started_at" label={formatDateTime(started)} />
-      {duration != null && Number.isFinite(duration) && <Semantic field="duration_ms" label={duration.toLocaleString('tr-TR') + ' sn'} />}
+      {duration != null && Number.isFinite(duration) && <Semantic field="duration_ms" label={duration.toLocaleString(locale()) + " " + text("cortex.jobanalysis.s")} />}
     </div>}
     {stage !== 'embedding' && <div className="build-steps-scroll">
-      <ol className="build-steps" aria-label="Derleme aşamaları">
+      <ol className="build-steps" aria-label={text("cortex.jobprogress.buildStages")}>
         {stageStates.map(({ key, label, state }) =>
           <li key={key} aria-current={state === 'RUNNING' ? 'step' : undefined}>
             <Semantic field={key === 'package' ? 'packages' : key} label={label} />
@@ -178,8 +179,8 @@ export function JobProgress({ job, onSettled, onUpdate }: {
       </ol>
     </div>}
     {job.can_view_diagnostics === true && events.length > 0 && <details className="job-diagnostics">
-      <summary>Derleme Olayları</summary>
-      <ol className="job-events" aria-label="Son derleme olayları" tabIndex={0}>
+      <summary>{text("cortex.jobprogress.buildEvents")}</summary>
+      <ol className="job-events" aria-label={text("cortex.jobprogress.recentBuildEvents")} tabIndex={0}>
         {events.map(event => <li key={event.id}>
           <time dateTime={event.emitted_at}>{formatDateTime(event.emitted_at)}</time>
           <span>{eventMessage(event)}</span>

@@ -1,3 +1,4 @@
+import { text, dateFormatter, locale, displayMessage } from './i18n'
 import { Surface } from '@cortex/ui'
 import { Alert, App, Button, Form, Input, Modal, Select, Switch, Spin, Tabs } from 'antd'
 import { RefreshCw, Save } from 'lucide-react'
@@ -21,9 +22,9 @@ type Connection = Check & {
   override_fields?: string[]
 }
 const roles = [
-  { name: 'discovery', label: 'Keşif' }, { name: 'specialist', label: 'Uzman Analizi' },
-  { name: 'synthesis', label: 'Sentez' }, { name: 'verification', label: 'Bağımsız Doğrulama' },
-  { name: 'embedding', label: 'Embedding' },
+  { name: 'discovery', get label() { return text("cortex.fields.discovery") } }, { name: 'specialist', get label() { return text("cortex.fields.analysis") } },
+  { name: 'synthesis', get label() { return text("cortex.fields.synthesis") } }, { name: 'verification', get label() { return text("cortex.instructionssettings.independentVerification") } },
+  { name: 'embedding', get label() { return text("cortex.jobprogress.embedding") } },
 ] as const
 type Role = typeof roles[number]['name']
 type LiteForm = { base_url?: string; secret?: string }
@@ -43,28 +44,28 @@ type Specialist = { key: string; revision: number; name: string; description: st
 type Settings = { local_write_available: boolean; litellm: LiteLLM }
 
 const messages: Record<string, string> = {
-  NOT_RUN: 'Kaydedilen bağlantıyı sınayın.',
-  MISSING_ADDRESS: 'Bağlantı için sunucu adresini girin.',
-  MISSING_CREDENTIAL: 'Bağlantı için kimlik bilgisi tanımlayın.',
-  MISSING_USERNAME: 'Parola ile bağlanmak için kullanıcı adını girin.',
-  ORIGIN_REQUIRED: 'Kurulum yöneticisi sunucuyu güvenilir adres listesine eklemeli.',
-  ORIGIN_REJECTED: 'HTTPS adresinin kurulumda onaylanan sunucuyla eşleştiğini doğrulayın.',
-  AUTH_REJECTED: 'Kimlik bilgisini ve sunucudaki erişim yetkisini kontrol edin.',
-  AUTH_METHOD_INVALID: 'Kimlik doğrulama yöntemini seçin.',
-  TLS_FAILED: 'Kurulumdaki CA zincirini ve sunucu sertifikasını kontrol edin.',
-  NETWORK_FAILED: 'Kurum ağına erişiminizi ve sunucu adresini kontrol edin.',
-  NOT_FOUND: 'Sunucu adresini ve API yolunu kontrol edin.',
-  NO_PROJECT_ACCESS: 'Bu kimlikle listelenebilen proje bulunamadı. Depo ile sınırlı tokenı Kaynaklar ekranından seçili depoda sınayın.',
-  LOCAL_SETTINGS_UNAVAILABLE: 'Kurulumun kullanıcıya özel ayar dosyasını ve erişim izinlerini kontrol edin.',
-  PROCESS_OVERRIDE: 'Bu alanı yönetim ve derleme çalışanının süreç ortamında değiştirin.',
-  INPUT_INVALID: 'Girdi biçimini ve boş alanları kontrol edin.',
-  RESPONSE_REJECTED: 'Sunucunun beklenen API yanıtını verdiğini kontrol edin.',
-  MODEL_UNAVAILABLE: 'Atanan modelin adresini ve Management API Key erişimini kontrol edin.',
-  RATE_LIMIT: 'Geçidin istek sınırını kontrol edip daha sonra tekrar deneyin.',
-  SERVICE_UNAVAILABLE: 'Hizmetin durumunu kontrol edip daha sonra tekrar deneyin.',
+  get NOT_RUN() { return text("cortex.settingspage.testTheSavedConnection") },
+  get MISSING_ADDRESS() { return text("cortex.settingspage.enterTheServerAddressForTheConnection") },
+  get MISSING_CREDENTIAL() { return text("cortex.settingspage.configureCredentialsForTheConnection") },
+  get MISSING_USERNAME() { return text("cortex.settingspage.enterTheUsernameForPasswordAuthentication") },
+  get ORIGIN_REQUIRED() { return text("cortex.settingspage.theInstallationAdministratorMustAddTheServerToThe") },
+  get ORIGIN_REJECTED() { return text("cortex.settingspage.verifyThatTheHttpsAddressMatchesTheServerApproved") },
+  get AUTH_REJECTED() { return text("cortex.settingspage.checkTheCredentialsAndServerPermissions") },
+  get AUTH_METHOD_INVALID() { return text("cortex.settingspage.selectAnAuthenticationMethod") },
+  get TLS_FAILED() { return text("cortex.settingspage.checkTheInstalledCaChainAndServerCertificate") },
+  get NETWORK_FAILED() { return text("cortex.settingspage.checkAccessToTheCorporateNetworkAndTheServer") },
+  get NOT_FOUND() { return text("cortex.settingspage.checkTheServerAddressAndApiPath") },
+  get NO_PROJECT_ACCESS() { return text("cortex.settingspage.noProjectsCouldBeListedWithTheseCredentialsTest") },
+  get LOCAL_SETTINGS_UNAVAILABLE() { return text("cortex.settingspage.checkTheUserSpecificConfigurationFileAndAccessPermissions") },
+  get PROCESS_OVERRIDE() { return text("cortex.settingspage.changeThisFieldInTheManagementAndBuildWorker") },
+  get INPUT_INVALID() { return text("cortex.settingspage.checkInputFormatAndEmptyFields") },
+  get RESPONSE_REJECTED() { return text("cortex.settingspage.checkThatTheServerReturnsTheExpectedApiResponse") },
+  get MODEL_UNAVAILABLE() { return text("cortex.settingspage.checkTheAssignedModelAddressAndManagementApiKey") },
+  get RATE_LIMIT() { return text("cortex.settingspage.checkTheGatewayRateLimitAndTryAgainLater") },
+  get SERVICE_UNAVAILABLE() { return text("cortex.settingspage.checkTheServiceStatusAndTryAgainLater") },
 }
 
-const dateTime = new Intl.DateTimeFormat('tr-TR', {
+const dateTime = dateFormatter({
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
 })
 
@@ -74,8 +75,8 @@ function ConnectionStatus({ result, label }: { result: Check; label: string }) {
       <time dateTime={result.checked_at}>{dateTime.format(new Date(result.checked_at)).replace(',', '')}</time>}</span>
     {messages[result.status] && <p>{messages[result.status]}</p>}
     {result.checks && <dl className="cortex-connection-checks">
-      <div><dt>Metin Üretimi</dt><dd><Semantic field={result.checks.completion} status /></dd></div>
-      <div><dt>Embedding</dt><dd><Semantic field={result.checks.embedding} status /></dd></div>
+      <div><dt>{text("cortex.settingspage.textGeneration")}</dt><dd><Semantic field={result.checks.completion} status /></dd></div>
+      <div><dt>{text("cortex.jobprogress.embedding")}</dt><dd><Semantic field={result.checks.embedding} status /></dd></div>
     </dl>}
   </div>
 }
@@ -90,13 +91,13 @@ function useConnectionAction(refresh: () => Promise<void>) {
     try {
       const result = await api<Check>('/settings/litellm', { method: 'PUT', body: JSON.stringify(body) })
       if (result.status === 'SAVED' || result.status === 'NO_CHANGES') {
-        void message.success(result.status === 'SAVED' ? 'Ayarlar kaydedildi.' : 'Değişiklik yok.', 7)
+        void message.success(result.status === 'SAVED' ? text("cortex.settingspage.settingsSaved") : text("cortex.settingspage.noChanges"), 7)
         await refresh()
         return true
       }
-      setNotice(messages[result.status] ?? 'Ayarlar kaydedilemedi.')
+      setNotice(messages[result.status] ?? text("cortex.settingspage.settingsCouldNotBeSaved"))
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'İşlem tamamlanamadı.')
+      setNotice(error instanceof Error ? error.message : text("cortex.api.theOperationCouldNotBeCompleted"))
     } finally {
       setBusy(false)
     }
@@ -126,53 +127,49 @@ function LiteSettings({ config, writable, refresh, discover, probe, loading, cat
     if (saved) setDirty(false)
   }
 
-  return <Surface className="cortex-settings-section" label="LiteLLM">
-    <ConnectionStatus result={config} label="LiteLLM Bağlantı Durumu" />
+  return <Surface className="cortex-settings-section" label={text("cortex.fields.litellm")}>
+    <ConnectionStatus result={config} label={text("cortex.settingspage.litellmConnectionStatus")} />
     <Form<LiteForm> name="litellm" form={form} layout="vertical" initialValues={{ base_url: config.base_url ?? '' }}
       onValuesChange={() => setDirty(true)} onFinish={save}>
-      <Form.Item name="base_url" label="Gateway URL" extra={urlOverride ? messages.PROCESS_OVERRIDE : undefined}>
+      <Form.Item name="base_url" label={text("cortex.settingspage.gatewayUrl")} extra={urlOverride ? messages.PROCESS_OVERRIDE : undefined}>
         <Input inputMode="url" autoComplete="off" disabled={!writable || urlOverride} />
       </Form.Item>
-      <Form.Item name="secret" label="Management API Key" extra={config.credential_override ? messages.PROCESS_OVERRIDE :
-        config.credential_configured ? 'Tanımlı. Değiştirmek için yeni anahtarı girin.' : undefined}>
+      <Form.Item name="secret" label={text("cortex.settingspage.managementApiKey")} extra={config.credential_override ? messages.PROCESS_OVERRIDE :
+        config.credential_configured ? text("cortex.settingspage.configuredEnterANewKeyToChangeIt") : undefined}>
         <Input.Password autoComplete="new-password" visibilityToggle={false} disabled={!writable || config.credential_override} />
       </Form.Item>
-      {notice && <Alert type="error" title={notice} role="alert" />}
+      {notice && <Alert type="error" title={displayMessage(notice)} role="alert" />}
       <div className="cortex-settings-actions">
         <Button htmlType="submit" type="primary" icon={<Save size={16} />} loading={busy}
-          disabled={!dirty || !writable || loading}>Kaydet</Button>
+          disabled={!dirty || !writable || loading}>{text("common.save")}</Button>
         <Button icon={<RefreshCw size={16} />} loading={loading} disabled={dirty || busy}
-          onClick={() => void discover()}>{catalog?.checked_at ? 'Modelleri Yenile' : 'Modelleri Getir'}</Button>
-        {dirty && <small>Model keşfinden önce bağlantıyı kaydedin.</small>}
+          onClick={() => void discover()}>{catalog?.checked_at ? text("cortex.settingspage.refreshModels") : text("cortex.settingspage.fetchModels")}</Button>
+        {dirty && <small>{text("cortex.settingspage.saveTheConnectionBeforeDiscoveringModels")}</small>}
       </div>
     </Form>
-    {catalog?.checked_at && <p className="muted">Son kontrol · {formatDateTime(catalog.checked_at)}</p>}
+    {catalog?.checked_at && <p className="muted">{text("cortex.settingspage.lastCheck") + ' '}{formatDateTime(catalog.checked_at)}</p>}
     {catalog?.checked_at && catalog.metadata_status !== 'AVAILABLE' && <Alert type="info"
-      title={catalog.metadata_status === 'STALE' ? 'Bağlantı değişti. Modelleri yeniden getirin.' :
-        'Model üst verileri geçitten alınamadı veya boş döndü.'} />}
-    <DataGrid label="LiteLLM Modelleri" keys={['model_alias', 'model_capability', 'status']}
+      title={catalog.metadata_status === 'STALE' ? text("cortex.settingspage.connectionChangedFetchModelsAgain") :
+        text("cortex.settingspage.modelMetadataWasUnavailableOrEmptyFromTheGateway")} />}
+    <DataGrid label={text("cortex.settingspage.litellmModels")} keys={['model_alias', 'model_capability', 'status']}
       detailKeys={['model_alias', 'model_capability', 'status', 'declared_input_limit', 'model_output_limit',
         'model_dimensions', 'model_revision', 'model_input_price', 'model_output_price', 'model_efforts']}
-      emptyText="Model kataloğu boş." loading={loading}
+      emptyText={text("cortex.settingspage.modelCatalogIsEmpty")} loading={loading}
       actions={row => {
         const model = catalog?.models.find(item => item.alias === row.id)
         if (!model || ['BLOCKED', 'VERIFIED'].includes(model.status)) return undefined
         return <>
-          {model.operation !== 'embedding' && <Button loading={loading} onClick={() => void probe(model.alias, 'completion')}>
-            Metin Üretimini Sına
-          </Button>}
-          {model.operation !== 'completion' && <Button loading={loading} onClick={() => void probe(model.alias, 'embedding')}>
-            Embedding'i Sına
-          </Button>}
+          {model.operation !== 'embedding' && <Button loading={loading} onClick={() => void probe(model.alias, 'completion')}>{text("cortex.settingspage.testTextGeneration")}</Button>}
+          {model.operation !== 'completion' && <Button loading={loading} onClick={() => void probe(model.alias, 'embedding')}>{text("cortex.settingspage.testEmbedding")}</Button>}
         </>
       }}
       rows={(catalog?.models ?? []).map(model => ({
         id: model.alias, model_alias: model.alias, status: model.status,
-        model_capability: model.operation === 'completion' ? 'Metin Üretimi' : model.operation === 'embedding' ? 'Embedding' : null,
+        model_capability: model.operation === 'completion' ? text("cortex.settingspage.textGeneration") : model.operation === 'embedding' ? text("cortex.jobprogress.embedding") : null,
         declared_input_limit: model.input_limit, model_output_limit: model.output_limit,
         model_dimensions: model.dimensions, model_revision: model.revision,
-        model_input_price: model.prices[0] == null ? null : (model.prices[0] / 1000).toLocaleString('tr-TR'),
-        model_output_price: model.prices[1] == null ? null : (model.prices[1] / 1000).toLocaleString('tr-TR'),
+        model_input_price: model.prices[0] == null ? null : (model.prices[0] / 1000).toLocaleString(locale()),
+        model_output_price: model.prices[1] == null ? null : (model.prices[1] / 1000).toLocaleString(locale()),
         model_efforts: model.efforts.join(', ') || null,
       }))} />
   </Surface>
@@ -200,22 +197,22 @@ function RoleDialog({ role, catalog, close, saved }: {
     finally { setBusy(false) }
   }
   return <Modal open title={roles.find(item => item.name === role)?.label} onCancel={close}
-    onOk={() => form.submit()} okText="Kaydet" cancelText="Vazgeç" confirmLoading={busy}>
-    {error && <Alert type="error" title={error} role="alert" />}
+    onOk={() => form.submit()} okText={text("common.save")} cancelText={text("common.cancel")} confirmLoading={busy}>
+    {error && <Alert type="error" title={displayMessage(error)} role="alert" />}
     <Form form={form} layout="vertical" initialValues={catalog.roles[role]} onFinish={submit}>
-      <Form.Item label="Model" name="alias" rules={[{ required: true }]}>
+      <Form.Item label={text("cortex.fields.model_alias")} name="alias" rules={[{ required: true }]}>
         <Select showSearch options={options.map(model => ({ value: model.alias, label: model.alias }))}
           onChange={() => form.setFieldValue('effort', null)} />
       </Form.Item>
-      {role !== 'embedding' && Boolean(current?.efforts.length) && <Form.Item label="Efor" name="effort">
-        <Select placeholder="Otomatik" allowClear options={current?.efforts.map(value => ({ value, label: effortLabel(value) }))} />
+      {role !== 'embedding' && Boolean(current?.efforts.length) && <Form.Item label={text("cortex.fields.model_effort")} name="effort">
+        <Select placeholder={text("cortex.settingspage.automatic")} allowClear options={current?.efforts.map(value => ({ value, label: effortLabel(value) }))} />
       </Form.Item>}
     </Form>
   </Modal>
 }
 
 function effortLabel(effort: string | null) {
-  return ({ minimal: 'En Düşük', low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'Çok Yüksek' } as Record<string, string>)[effort ?? ''] ?? 'Otomatik'
+  return ({ minimal: text("cortex.settingspage.lowest"), low: text("cortex.settingspage.low"), medium: text("cortex.settingspage.medium"), high: text("cortex.settingspage.high"), xhigh: text("cortex.settingspage.veryHigh") } as Record<string, string>)[effort ?? ''] ?? text("cortex.settingspage.automatic")
 }
 
 function SpecialistDialog({ profile, catalog, close, saved }: {
@@ -244,36 +241,36 @@ function SpecialistDialog({ profile, catalog, close, saved }: {
     } catch (reason) { setError((reason as Error).message) }
     finally { setBusy(false) }
   }
-  return <Modal open title={profile ? 'Uzman Profilini Düzenle' : 'Yeni Uzman Profili'} onCancel={close}
-    onOk={() => form.submit()} okText="Kaydet" cancelText="Vazgeç" confirmLoading={busy}>
-    {error && <Alert type="error" title={error} role="alert" />}
+  return <Modal open title={profile ? text("cortex.settingspage.editExpertProfile") : text("cortex.settingspage.newExpertProfile")} onCancel={close}
+    onOk={() => form.submit()} okText={text("common.save")} cancelText={text("common.cancel")} confirmLoading={busy}>
+    {error && <Alert type="error" title={displayMessage(error)} role="alert" />}
     <Form form={form} layout="vertical" initialValues={profile ? { ...profile,
       instruction_role: profile.instruction_role === profile.key ? null : profile.instruction_role } : { enabled: true }}
       onFinish={submit}>
-      <Form.Item label="Profil Adı" name="name" rules={[{ required: true, whitespace: true }]}><Input maxLength={80} /></Form.Item>
-      <Form.Item label="Açıklama" name="description"><Input.TextArea maxLength={400} autoSize={{ minRows: 2, maxRows: 4 }} /></Form.Item>
-      <Form.Item label="Teknoloji" name="technology" rules={[{ required: true }]}>
-        <Select virtual={false} aria-label="Teknoloji" options={choices(selectors.technologies)} onChange={() => form.setFieldValue('object_kind', null)} />
+      <Form.Item label={text("cortex.oraclesource.profileName")} name="name" rules={[{ required: true, whitespace: true }]}><Input maxLength={80} /></Form.Item>
+      <Form.Item label={text("cortex.settingspage.description")} name="description"><Input.TextArea maxLength={400} autoSize={{ minRows: 2, maxRows: 4 }} /></Form.Item>
+      <Form.Item label={text("cortex.settingspage.technology")} name="technology" rules={[{ required: true }]}>
+        <Select virtual={false} aria-label={text("cortex.settingspage.technology")} options={choices(selectors.technologies)} onChange={() => form.setFieldValue('object_kind', null)} />
       </Form.Item>
-      <Form.Item label="Kaynak Türü" name="source_kind">
-        <Select virtual={false} allowClear placeholder="Tüm uygun kaynaklar" options={choices(selectors.source_kinds)} />
+      <Form.Item label={text("cortex.fields.source_category")} name="source_kind">
+        <Select virtual={false} allowClear placeholder={text("cortex.settingspage.allEligibleSources")} options={choices(selectors.source_kinds)} />
       </Form.Item>
-      <Form.Item label="Nesne Türü" name="object_kind">
-        <Select virtual={false} allowClear disabled={!technology} placeholder="Tüm uygun nesneler"
+      <Form.Item label={text("cortex.catalogpage.objectType")} name="object_kind">
+        <Select virtual={false} allowClear disabled={!technology} placeholder={text("cortex.settingspage.allEligibleObjects")}
           options={(selectors.object_kinds[technology ?? ''] ?? []).map(value => ({ value, label: objectLabel(value) }))} />
       </Form.Item>
-      <Form.Item label="Model" name="alias">
-        <Select allowClear showSearch placeholder="Genel uzman ataması" onChange={() => form.setFieldValue('effort', null)}
+      <Form.Item label={text("cortex.fields.model_alias")} name="alias">
+        <Select allowClear showSearch placeholder={text("cortex.settingspage.generalExpertAssignment")} onChange={() => form.setFieldValue('effort', null)}
           options={models.map(model => ({ value: model.alias, label: model.alias }))} />
       </Form.Item>
-      {efforts.length > 0 && <Form.Item label="Efor" name="effort">
-        <Select virtual={false} allowClear placeholder="Otomatik" options={efforts.map(value => ({ value, label: effortLabel(value) }))} />
+      {efforts.length > 0 && <Form.Item label={text("cortex.fields.model_effort")} name="effort">
+        <Select virtual={false} allowClear placeholder={text("cortex.settingspage.automatic")} options={efforts.map(value => ({ value, label: effortLabel(value) }))} />
       </Form.Item>}
-      <Form.Item label="Talimat" name="instruction_role">
-        <Select virtual={false} allowClear placeholder="Bu profile ait talimat"
+      <Form.Item label={text("cortex.fields.instruction")} name="instruction_role">
+        <Select virtual={false} allowClear placeholder={text("cortex.settingspage.instructionForThisProfile")}
           options={templates.map(([value, label]) => ({ value, label }))} />
       </Form.Item>
-      <Form.Item label="Etkin" name="enabled" valuePropName="checked"><Switch aria-label="Etkin" /></Form.Item>
+      <Form.Item label={text("cortex.fields.enabled")} name="enabled" valuePropName="checked"><Switch aria-label={text("cortex.fields.enabled")} /></Form.Item>
     </Form>
   </Modal>
 }
@@ -284,8 +281,8 @@ function RoleSettings({ catalog, saved, onInstruction }: {
   const [selected, setSelected] = useState<Role>()
   const [specialist, setSpecialist] = useState<Specialist | 'new'>()
   const templates = catalog.specialist_selectors.technologies
-  return <Surface className="cortex-settings-section" label="Ajanlar ve Görevler">
-    <DataGrid label="Görev Atamaları" keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
+  return <Surface className="cortex-settings-section" label={text("cortex.settingspage.agentsAndTasks")}>
+    <DataGrid label={text("cortex.settingspage.taskAssignments")} keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
       rows={roles.map(role => {
         const choice = catalog.roles[role.name]
         const model = catalog.models.find(item => item.alias === choice.alias)
@@ -293,13 +290,13 @@ function RoleSettings({ catalog, saved, onInstruction }: {
           model_effort: role.name === 'embedding' ? null : effortLabel(choice.effort), status: model?.status ?? 'MISSING' }
       })}
       rowAction={row => <>
-        <Button onClick={() => setSelected(row.id as Role)}>Düzenle</Button>
-        {row.id !== 'embedding' && <Button type="link" onClick={() => onInstruction(String(row.id))}>Talimat</Button>}
+        <Button onClick={() => setSelected(row.id as Role)}>{text("cortex.settingspage.edit")}</Button>
+        {row.id !== 'embedding' && <Button type="link" onClick={() => onInstruction(String(row.id))}>{text("cortex.fields.instruction")}</Button>}
       </>} />
-    <div className="graph-heading"><h2>Uzman Profilleri</h2>
-      <Button type="primary" onClick={() => setSpecialist('new')}>Uzman Profili Ekle</Button>
+    <div className="graph-heading"><h2>{text("cortex.settingspage.expertProfiles")}</h2>
+      <Button type="primary" onClick={() => setSpecialist('new')}>{text("cortex.settingspage.addExpertProfile")}</Button>
     </div>
-    <DataGrid label="Uzman Profilleri" keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
+    <DataGrid label={text("cortex.settingspage.expertProfiles")} keys={['task_role', 'model_alias', 'model_effort', 'instruction', 'status']}
       rows={catalog.specialist_profiles.map(profile => {
         const choice = catalog.roles['specialist:' + profile.key]
         const model = catalog.models.find(item => item.alias === choice.alias)
@@ -309,8 +306,8 @@ function RoleSettings({ catalog, saved, onInstruction }: {
       })} rowAction={row => {
         const profile = catalog.specialist_profiles.find(item => item.key === row.id)!
         return <>
-          <Button onClick={() => setSpecialist(profile)}>Düzenle</Button>
-          <Button type="link" onClick={() => onInstruction(profile.instruction_role, profile.enabled ? profile.key : undefined)}>Talimat</Button>
+          <Button onClick={() => setSpecialist(profile)}>{text("cortex.settingspage.edit")}</Button>
+          <Button type="link" onClick={() => onInstruction(profile.instruction_role, profile.enabled ? profile.key : undefined)}>{text("cortex.fields.instruction")}</Button>
         </>
       }} />
     {selected && <RoleDialog role={selected} catalog={catalog} close={() => setSelected(undefined)}
@@ -320,8 +317,7 @@ function RoleSettings({ catalog, saved, onInstruction }: {
   </Surface>
 }
 
-export function SettingsPage({ project }: { project?: string }) {
-  const [active, setActive] = useState('litellm')
+export function SettingsPage({ project, active, onTabChange }: { project?: string; active: string; onTabChange: (tab: string) => void }) {
   const [instructionRole, setInstructionRole] = useState('common')
   const [instructionProfile, setInstructionProfile] = useState<string>()
   const [instructionOpen, setInstructionOpen] = useState(false)
@@ -359,21 +355,21 @@ export function SettingsPage({ project }: { project?: string }) {
     finally { setDiscovering(false) }
   }
 
-  if (error) return <Alert type="error" title={error} role="alert" />
-  if (!settings || !catalog) return <Spin aria-label="Ayarlar yükleniyor" />
+  if (error) return <Alert type="error" title={displayMessage(error)} role="alert" />
+  if (!settings || !catalog) return <Spin aria-label={text("cortex.settingspage.loadingSettings")} />
   const instructionLabels = { ...instructionRoles, ...catalog.specialist_selectors.technologies,
     ...Object.fromEntries(catalog.specialist_profiles.filter(profile => profile.instruction_role === profile.key)
       .map(profile => [profile.key, profile.name])) }
   return <>
-    {discoverError && <Alert type="error" title={discoverError} role="alert" />}
-    <Tabs activeKey={active} onChange={setActive} items={[
+    {discoverError && <Alert type="error" title={displayMessage(discoverError)} role="alert" />}
+    <Tabs activeKey={active} onChange={onTabChange} items={[
       { key: 'litellm', label: <Semantic field="litellm" />, children:
         <LiteSettings config={settings.litellm} writable={settings.local_write_available} refresh={load}
           discover={discover} probe={probe} loading={discovering} catalog={catalog} /> },
       { key: 'agents', label: <Semantic field="agents" />, children: <RoleSettings catalog={catalog} saved={setCatalog}
         onInstruction={(role, profile) => { setInstructionRole(role); setInstructionProfile(profile); setInstructionOpen(true) }} /> },
     ]} />
-    <Modal open={instructionOpen} title="Uzman Talimatları" footer={null} destroyOnHidden width={760}
+    <Modal open={instructionOpen} title={text("cortex.settingspage.expertInstructions")} footer={null} destroyOnHidden width={760}
       onCancel={() => setInstructionOpen(false)}>
       <InstructionsSettings project={project} role={instructionRole} labels={instructionLabels}
         profile={instructionProfile} onSelect={role => {
