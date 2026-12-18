@@ -557,8 +557,9 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                                  _save_object, reuse_cache=True, instructions=pinned, preprocessing=parse_json(saved["acquire"])["embedding_preprocessing"],
                                  single_pass=True)
             evidence_only = baseline.get("evidence_only", False)
+            review_size = (1 if report.get("reasons", {}).get("VERIFICATION_PENDING", 0) <= 50 else 4) if evidence_only else None
             engine = AnalysisEngine(models, {source.key for source in sources}, sources, semantic_only=True, strict_claim_schema=True,
-                                    review_group_size=4 if evidence_only else None)
+                                    review_group_size=review_size)
             engine.prompt_version = PROMPT
             stage = Path(temp) / "knowledge.sqlite"
             shutil.copyfile(original, stage)
@@ -570,7 +571,7 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 items, successes, deterministic = _repair_items(database, index, claims, reviewed)
                 exact_units, expression_count = _deterministic_odi(database, index)
                 deterministic.update(exact_units)
-                source_units, source_fact_count = resolve_source_facts(database, index, sources)
+                source_units, source_fact_count, metadata_count = resolve_source_facts(database, index, sources)
                 deterministic.update(source_units)
                 prior_units = _reviewed_units(index, claims, reviewed)
                 deterministic.update(prior_units)
@@ -596,6 +597,7 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 pending_report = report | {"finished": False, "repair": {"previous_job": previous,
                     "requests_planned": len(batches), "cross_source": cross, "deterministic_units": len(deterministic),
                     "source_expression_records": expression_count, "source_syntax_records": source_fact_count,
+                    "metadata_units": metadata_count,
                     "previously_reviewed_units": len(prior_units),
                     "reused_pending_review_units": len(successes), "evidence_only": evidence_only}}
                 with transaction(queue.path) as db:
@@ -632,10 +634,19 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 build_progress.transition(queue, lease, "synthesis", "SKIPPED")
                 build_progress.transition(queue, lease, "verification", "RUNNING")
                 engine.verify(database, project, successes, [], outcomes, structurally_covered_relations(database, successes))
+                pending_units = {unit["id"] for batch in index["batches"] for unit in batch["units"]
+                                 if unit["state"] == "OPEN" and unit.get("reason") == "VERIFICATION_PENDING"}
+                negative = {unit for unit in pending_units if any(reviewed.get(claim["claim_id"], set()) - {"SUPPORTED"}
+                            for claim in claims.get(unit, {}).values())}
+                for _, _, states, reasons in outcomes.values():
+                    for unit in negative & states.keys():
+                        if states[unit] == "COMPLETE":
+                            states[unit], reasons[unit] = "OPEN", "CLAIM_NOT_SUPPORTED"
                 build_progress.transition(queue, lease, "verification", "PARTIAL" if engine.counts["pending_reviews"] else "SUCCEEDED")
                 index, report = _update_report(index, report, outcomes, deterministic,
                                                {"requests_planned": len(batches), "cross_source": cross, "claims": dict(engine.counts),
                                                 "source_expression_records": expression_count, "source_syntax_records": source_fact_count,
+                                                "metadata_units": metadata_count,
                                                 "previously_reviewed_units": len(prior_units),
                                                 "evidence_only": evidence_only,
                                                 "previous_job": previous})

@@ -195,6 +195,31 @@ def _publish(database, anchor, fact, source_proof, proof_id, anchor_row, scopes,
     return inserted
 
 
+def _metadata_only(component, unit, proofs, definitions, verified, anchors):
+    """Yürütülebilir içerik bulunmayan, tamamı ayrıştırıcı bildirimi olan pencere."""
+    for key in unit["evidence_ids"]:
+        if key not in verified or key not in proofs:
+            return False
+        locator = proofs[key]["locator"]
+        context, field = locator.get("context_kind"), locator.get("field")
+        if "sql_start" in locator or context not in {None, "java_explicit_imports"}:
+            return False
+        owners = [anchors[item] for item in definitions[key] & set(unit["entities"]) if item in anchors]
+        if component == "db":
+            if field is not None or not owners or any(row[0] not in {"routine", "package", "oracle_type"}
+                    or row[0] != "oracle_type" and parse_json(row[4]).get("declaration_part") != "spec" for row in owners):
+                return False
+        elif component == "backend":
+            if field is not None or context is None and (not owners or any(row[0] not in {"backend_class", "endpoint"} for row in owners)):
+                return False
+        elif component == "odi":
+            if unit["kind"] not in {"odi_procedure", "odi_package", "odi_scenario"} or field not in {None, "ITrt", "Parent", "IProc"}:
+                return False
+        else:
+            return False
+    return bool(unit["evidence_ids"])
+
+
 def resolve_source_facts(database, index, sources):
     from apps.management.analysis_repair import _proofs
 
@@ -227,7 +252,7 @@ def resolve_source_facts(database, index, sources):
     file_ids = {(source, path): identifier for identifier, source, path in database.execute(
         "SELECT f.id,s.source_key,f.relative_path FROM source_file f JOIN source_snapshot_item s ON s.id=f.source_snapshot_item_id")}
     slices = SourceSlices(sources)
-    complete, planned, sql_cache = set(), {}, {}
+    complete, metadata, planned, sql_cache = set(), set(), {}, {}
     for batch, unit in units:
         collected = []
         semantic_covered = False
@@ -292,8 +317,11 @@ def resolve_source_facts(database, index, sources):
                 collected.append((anchor, fact, proof, key, file_id, source_locator))
         else:
             # Yürütülebilir dil biriminde sırf bildirim kaydı davranış analizi sayılmaz.
-            if not semantic_covered and unit["kind"] not in {"odi_package", "odi_scenario", "odi_variable"}:
-                continue
+            if not semantic_covered:
+                if unit["kind"] not in {"odi_package", "odi_scenario", "odi_variable"} and not _metadata_only(
+                        batch["component"], unit, proofs, definitions, verified, anchors):
+                    continue
+                metadata.add(unit["id"])
             complete.add(unit["id"])
             for anchor, fact, proof, key, file_id, locator in collected:
                 token = identity(anchor, fact, proof["source_hash"], locator)
@@ -301,4 +329,4 @@ def resolve_source_facts(database, index, sources):
     count = 0
     for anchor, fact, proof, key, file_id, locator in planned.values():
         count += _publish(database, anchor, fact, proof, key, anchors[anchor], proof["scopes"], file_id, locator)
-    return complete, count
+    return complete, count, len(metadata)

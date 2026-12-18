@@ -31,9 +31,10 @@ class SourceFactRepairTests(unittest.TestCase):
                 index = {"batches": [{"component":"backend","units":[unit("java","backend_class",java_entity,condition),
                     unit("uncertain","backend_class",java_entity,condition,"UNRESOLVED_TARGET")]},
                     {"component":"db","units":[unit("sql","view",view,sql)]}]}
-                completed, count = resolve_source_facts(database, index, sources)
+                completed, count, metadata = resolve_source_facts(database, index, sources)
                 self.assertEqual(completed, {"java", "sql"})
                 self.assertGreaterEqual(count, 3)
+                self.assertEqual(metadata, 0)
                 verified = database.execute("SELECT c.body FROM chunk c JOIN entity e ON e.id=c.entity_id WHERE e.kind='business_rule' "
                                             "AND e.verification_status='VERIFIED'").fetchall()
                 self.assertTrue(any("value >= 5" in row[0] for row in verified))
