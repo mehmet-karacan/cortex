@@ -17,7 +17,7 @@ Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas
 | Adım | Durum | Kanıt |
 | --- | --- | --- |
 | Gerçek SKY kaynak edinimi | PASS | Üç izlenen Git snapshot'ı ve gerçek XML yönetim kaynaklarına kaydedildi. XML yüklemesi HTTP 202. |
-| Gerçek LiteLLM ile normal SKY taraması | RUNNING | 11:00'de geçit kesintisi nedeniyle duran dört kaynaklı işte 6.327 başarılı uzman çağrısı saklandı. 11:06'da gerçek model kataloğu ve Qwen isteği başarılı yanıt verdi. Özgün iş yeniden kuyruğa alındı. Kayıtlı plan ve tamamlanan iş birimleri korunuyor. |
+| Gerçek LiteLLM ile normal SKY taraması | RUNNING | 11:13 itibarıyla dört kaynaklı işte 6.339 başarılı uzman çağrısı saklandı. Geçit zaman aşımı sonrası gerçek model kataloğu ve Qwen isteği başarılı yanıt verdi. Zaman aşımı ve eşzamanlı isteklerde kesinti tespiti düzeltildi. Özgün iş ve tamamlanan birimler korunuyor. |
 | SKY yapısal tanı koşumu | PASS | Dört gerçek kaynak, 148.118 nesne, 289.287 ilişki ve 486.060 kanıt. Yerel SQLite gerçek MCP istemcisinde açıldı. |
 | Yerel akış, SQLite ve MCP regresyonu | PASS | Kontrollü günlük tarama, tek dosya indirme ve SQLite değişim testleri. |
 | Dört ekranlı yerel yönetim | PASS | Edge standart koşumu, üç hedefli senaryo ve dört gerçek SKY kaynağıyla açık/koyu görünüm. |

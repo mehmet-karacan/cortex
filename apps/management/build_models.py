@@ -207,6 +207,7 @@ class BuildModels:
         self._rate_lock = Lock()
         self._next_request_at = 0
         self._transport_failures = 0
+        self._last_successful_response_at = 0
         self.replay_outputs = {}
         self.reused_completions = Counter()
         self.batch_size = 32 if policy.encoding == "base64" else BUILD_BATCH_SIZE
@@ -593,6 +594,7 @@ class BuildModels:
         data = spec.data
         while True:
             self._wait_for_gateway()
+            started = time.monotonic()
             try:
                 result = measured_call(self.queue, self.lease, identifier, self.client, spec.alias, spec.operation,
                                        data, deployment, self.policy.budget, spec.check,
@@ -602,7 +604,10 @@ class BuildModels:
                 if str(error) == "MODEL_TRANSPORT_UNKNOWN":
                     # Kesinti sürerse belirsiz denemeleri koru ve yeni işleri checkpoint'te bırak.
                     with self._rate_lock:
-                        self._transport_failures += 1
+                        # Bu istek beklerken başka bir istek doğrulanmış yanıt aldıysa
+                        # tekil zaman aşımı genel geçit kesintisinin kanıtı değildir.
+                        if self._last_successful_response_at <= started:
+                            self._transport_failures += 1
                         self._next_request_at = max(self._next_request_at, time.monotonic() + TRANSPORT_COOLDOWN)
                         if self._transport_failures >= TRANSPORT_FAILURE_LIMIT:
                             raise ModelFault("MODEL_GATEWAY_UNAVAILABLE", unknown=True) from None
@@ -635,6 +640,7 @@ class BuildModels:
                 retries += 1
             else:
                 with self._rate_lock:
+                    self._last_successful_response_at = time.monotonic()
                     if self._transport_failures < TRANSPORT_FAILURE_LIMIT:
                         self._transport_failures = 0
                 return result

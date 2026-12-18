@@ -248,6 +248,32 @@ class AnalysisExecutionTests(unittest.TestCase):
                     models.execute_task(self.spec(value + "-uncertain"))
                 self.assertEqual(models.execute_task(self.spec(value)), value)
 
+    def test_overlapping_timeouts_do_not_stop_a_gateway_that_confirmed_other_calls(self):
+        started, release = Barrier(3, timeout=4), Event()
+
+        def provider(request):
+            name = json.loads(request.content)["messages"][0]["content"]
+            if name.startswith("slow"):
+                started.wait()
+                self.assertTrue(release.wait(4))
+                raise httpx.ReadTimeout("fixture")
+            return response(name)
+
+        models = self.build(provider, policy=replace(self.policy, analysis_workers=3))
+        with patch("apps.management.build_models.TRANSPORT_COOLDOWN", 0), ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(models.execute_task, self.spec(name)) for name in ("slow-a", "slow-b")]
+            try:
+                started.wait()
+                self.assertEqual(models.execute_task(self.spec("responsive")), "responsive")
+            finally:
+                release.set()
+            for future in futures:
+                with self.assertRaisesRegex(ModelFault, "^MODEL_TRANSPORT_UNKNOWN$"):
+                    future.result(4)
+        self.assertEqual(models.execute_task(self.spec("next")), "next")
+        self.assertEqual(self.rows("SELECT status,count(*) FROM model_call GROUP BY status ORDER BY status"),
+                         [("OUTCOME_UNKNOWN", 2), ("SUCCEEDED", 2)])
+
     def test_cancelled_worker_keeps_usage_but_cannot_publish(self):
         def provider(_request):
             self.queue.transition(self.job, "fixture", {"gpu"}, "cancel")

@@ -96,7 +96,7 @@ class ModelTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelFault, "MODEL_TRANSPORT_UNKNOWN") as failure:
                 model.call(DEEPSEEK, "completion", {"max_tokens": 3150})
             self.assertTrue(failure.exception.unknown)
-        self.assertEqual(reads, [20, 60])
+        self.assertEqual(reads, [20, 180])
 
     def test_role_assignment_uses_enabled_priced_alias_and_separate_verifier(self):
         allowed = "fixture/explicit-model"

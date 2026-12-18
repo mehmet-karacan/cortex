@@ -30,6 +30,8 @@ Yeni worker aynı işin 4.272 sonuçlanmış birincil grubunu koruyarak gerçek 
 
 11:00'de gerçek LiteLLM geçidine art arda yapılan istekler taşıma hatası verdi ve iş `MODEL_GATEWAY_UNAVAILABLE` ile durdu. 6.327 başarılı uzman çağrısı, 2.613 başarısız çağrı ve 7 sonucu belirsiz çağrı kayıtlıydı. Önceki sağlıklı MCP SQLite dosyası kullanımda kaldı. 11:06'da yönetim profiliyle yapılan gerçek model listelemesinde 5 model döndü ve sentetik Qwen tamamlama isteği başarılı HTTP yanıtı verdi. Aynı işin normal devam API'si HTTP 202 döndürdü. Belirsiz çağrılar sonuç olarak yeniden kullanılmaz.
 
+11:13'te ikinci duruşta 6.339 başarılı uzman çağrısı saklandı ve sonucu belirsiz çağrı sayısı 10 oldu. Son yedi taşıma hatası 60.005 ile 60.089 ms arasında oluştu. Eşzamanlı diğer isteklerde geçerli yanıtlar kaydedilmişti. Tamamlama okuma sınırı 180 saniyeye, yanıt denetim sınırı 210 saniyeye çıkarıldı. Embedding okuma sınırı 20 saniye olarak korundu. Bekleyen istek sırasında başka bir çağrının doğrulanmış yanıtı varsa tekil zaman aşımı genel geçit kesintisi sayılmaz. Süren geçit kesintisinde yeni çağrılar durur. Belirsiz çağrılar tekrarlanmaz. 51 odaklı model, günlük tarama ve yürütme testi geçti. Gerçek LiteLLM kataloğu ve Qwen isteği yeniden başarılı yanıt verdi.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
