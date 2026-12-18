@@ -40,3 +40,7 @@ Kullanıcı tamamlanmış taramadaki açık birimlerin ve çapraz kaynak bağlan
 Worker sonlandırma kaydından önce kesildi. Yazılmış SQLite, hash doğrulanan analiz checkpoint'i ve kaynak bazlı kapsam eşlemesi üzerinden model çağrısı yapılmadan arşivlendi. Güncel dosya `local/daily-sky/mcp/sky.sqlite` yoluna atomik olarak yerleştirildi. SHA-256 `e869741d12cd0f9eb52299ac24445bec43f5e1fc5846774702b5f2955922ced8`.
 
 [Uygulama son kararları](02_KARAR_KAYDI.md) · [Doğrulama kanıtları](16_DOGRULAMA_SONUCLARI.md) · [Yerel kurulum](../README.md)
+
+## Kalan semantik birimlerin kaynak odaklı onarımı
+
+Kullanıcı kalan 4.377 açık birimin yeniden tam tarama yapılmadan giderilmesini istedi. Önceki iki koşumun doğrulanmış paketi ve analiz/inceleme checkpoint'leri temel alınır. SQL sözdizimi, Java koşulları ve güvenli yöntem gövdeleri, ODI ifadeleri ile mevcut kanıtları tamamen kapsayan bağımsız incelemeler doğrudan kullanılır. Gerçek hedef belirsizliği ve çözülemeyen kanıtlar açık kalır. Kalan gerekli model işi tek geçişli yapılır. Son gerçek MCP doğrulaması bekleniyor.

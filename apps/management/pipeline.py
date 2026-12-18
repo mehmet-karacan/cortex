@@ -910,6 +910,8 @@ def worker_build(queue, root, lease, cancelled):
         state = queue._owned(db, lease, queue._time())
         repair = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-repair'",
                             (lease.job,)).fetchone()
+        prepared = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='repair-prepared' AND status='PENDING'",
+                              (lease.job,)).fetchone() if repair else None
         preview = {row["task_key"]: dict(row) for row in db.execute(
             "SELECT id,task_key,status FROM task WHERE job_id=? AND task_key IN (?,?)",
             (lease.job, PREVIEW_TASK, QUERY_TASK),
@@ -917,7 +919,13 @@ def worker_build(queue, root, lease, cancelled):
         if preview:
             project = db.execute("SELECT code FROM project WHERE id=?", (state["project_id"],)).fetchone()[0]
     if repair:
-        from apps.management.analysis_repair import repair_worker
+        from apps.management.analysis_repair import recover_prepared_repair, repair_worker
+        if prepared:
+            checkpoint = parse_json(prepared[0])
+            stage = root / checkpoint["stage"]
+            if stage.is_file():
+                recover_prepared_repair(queue, root, lease, cancelled, stage, checkpoint["index_hash"])
+                return
         repair_worker(queue, root, lease, cancelled, parse_json(repair[0]))
         return
     if preview:

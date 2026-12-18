@@ -31,6 +31,7 @@ from packages.knowledge.standalone import validate_file
 
 
 REPAIR_TASK = "analysis-repair"
+PREPARED_TASK = "repair-prepared"
 ODI_COLUMN = re.compile(r'^(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?$', re.I)
 ODI_JOIN = re.compile(r'^\s*\(?\s*\w+\.\w+\s*=\s*\w+\.\w+\s*\)?\s*$', re.I)
 ODI_METADATA_FIELDS = {None, "IDataSet", "IDataSet/ITable", "TargetTable", "ITable/OptCtxCode", "LschemaName/IndWorkTarg/OptCtxCode"}
@@ -111,17 +112,39 @@ def _proofs(database, ids):
 
 def _prior_results(models, previous):
     with transaction(models.queue.path) as db:
-        rows = db.execute("SELECT kind,output_ref FROM task WHERE job_id=? AND kind IN ('analysis','verification') "
-                          "AND status='SUCCEEDED' AND output_ref IS NOT NULL", (previous,)).fetchall()
-    claims, reviewed = defaultdict(dict), set()
+        ancestors, cursor = [], previous
+        while cursor and cursor not in ancestors:
+            ancestors.append(cursor)
+            marker = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key=?", (cursor, REPAIR_TASK)).fetchone()
+            cursor = parse_json(marker[0]).get("job") if marker else None
+        rows = db.execute("SELECT kind,output_ref FROM task WHERE job_id IN (SELECT value FROM json_each(?)) "
+                          "AND kind IN ('analysis','verification') AND status='SUCCEEDED' AND output_ref IS NOT NULL",
+                          (canonical(ancestors),)).fetchall()
+    claims, reviewed = defaultdict(dict), defaultdict(set)
     for role, ref in rows:
         value = models._load(ref)
         if role == "analysis":
             for claim in value.get("claims", ()):
                 claims[claim["unit_id"]][claim["claim_id"]] = claim
         else:
-            reviewed.update(row["claim_id"] for row in value.get("reviews", ()))
+            for row in value.get("reviews", ()):
+                reviewed[row["claim_id"]].add(row["decision"])
     return claims, reviewed
+
+
+def _reviewed_units(index, claims, reviewed):
+    complete = set()
+    for batch in index["batches"]:
+        for unit in batch["units"]:
+            if unit["state"] != "OPEN" or unit.get("reason") in UNCERTAIN_REASONS:
+                continue
+            prior = list(claims.get(unit["id"], {}).values())
+            if not prior or any(reviewed.get(claim["claim_id"]) != {"SUPPORTED"} for claim in prior):
+                continue
+            cited = {ref["id"] for claim in prior for ref in claim["evidence"]}
+            if set(unit["evidence_ids"]) <= cited:
+                complete.add(unit["id"])
+    return complete
 
 
 def _metadata_covered(proof, identifier, facts):
@@ -343,12 +366,13 @@ def _merge(group):
 
 def _repair_spec(engine, batch):
     context = engine.context.for_batch(batch, exact_sql=True, exact_predicates=True)
-    contract = ClaimContract(batch, engine.snapshot, exact_context=True, numeric_context=context["evidence"], bind_expressions=True)
+    contract = ClaimContract(batch, engine.snapshot, exact_context=True, numeric_context=context["evidence"], bind_expressions=True,
+                             claim_limit=32)
     hints = {"ddl_export": "data", "odi_export": "processing"}
     payload = {"batch": contract.encode_batch(context), "source_role": hints.get(engine.source_kinds.get(batch["source"]), "unknown")}
     payload["analysis_targets"] = analysis_targets(payload["batch"], exact_context=True, prioritize=True)
     instruction = COMPACT_CLAIMS_INSTRUCTION + (
-        " JSON alanlarını aynen kullan. Gereksiz alan değerleri null olabilir. Her birimde yalnız kaynak kanıtının "
+        " JSON alanlarını aynen kullan. En çok 32 iddia, her iddiada en çok dört kanıt kullan. Gereksiz alan değerleri null olabilir. Her birimde yalnız kaynak kanıtının "
         "doğrudan gösterdiği koşul, hesap veya ilişkileri yaz. Aynı kanıtı tekrar etme. Açık koşulun değişkenini, işaretini "
         "ve sayısını, dönüşümün işlevini belirt. CANDIDATE bağın çalışma zamanı sonucunu varsayma. Yetersiz kanıtta unresolved kaydı kullan."
     )
@@ -413,6 +437,7 @@ def recover_prepared_repair(queue, root, lease, cancelled, stage, index_hash):
                                (lease.job, REPAIR_TASK)))
         report = parse_json(rows["analysis-plan"])
         marker = parse_json(rows[REPAIR_TASK])
+        prepared = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key=?", (lease.job, PREPARED_TASK)).fetchone()
         if report.get("finished") or report.get("repair", {}).get("previous_job") != marker["job"]:
             raise ValueError("REPAIR_PREPARED_REPORT_INVALID")
     directory = root / "model-checkpoints"
@@ -458,7 +483,16 @@ def recover_prepared_repair(queue, root, lease, cancelled, stage, index_hash):
     batches = Counter(batch["state"] for batch in repaired["batches"])
     report.update(index_sha256=index_hash, unit_states=dict(units), reasons=dict(reasons), batch_states=dict(batches),
                   finished=True, indexing_status="COMPLETE", semantic_status="INCOMPLETE" if units["OPEN"] else "COMPLETE")
-    report["repair"]["prepared_recovery"] = True
+    if prepared:
+        checkpoint = parse_json(prepared[0])
+        if checkpoint["index_hash"] != index_hash or checkpoint["package"] != package:
+            raise ValueError("REPAIR_PREPARED_REPORT_INVALID")
+        saved_report = checkpoint["report"]
+        if saved_report["unit_states"] != dict(units) or saved_report["reasons"] != dict(reasons):
+            raise ValueError("REPAIR_PREPARED_REPORT_INVALID")
+        report["repair"] = saved_report["repair"]
+    else:
+        report["repair"]["prepared_recovery"] = True
     if cancelled.is_set():
         return
     checksum = file_digest(stage)
@@ -476,6 +510,7 @@ def recover_prepared_repair(queue, root, lease, cancelled, stage, index_hash):
                    (str(uuid4()), lease.job, state["project_id"], state["source_snapshot_id"], package, checksum,
                     f"packages/{package}", stamp))
         db.execute("UPDATE task SET status='SUCCEEDED',finished_at=? WHERE job_id=? AND task_key=?", (stamp, lease.job, REPAIR_TASK))
+        db.execute("UPDATE task SET status='SUCCEEDED',finished_at=? WHERE job_id=? AND task_key=?", (stamp, lease.job, PREPARED_TASK))
         db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL WHERE id=?", (lease.job,))
         _event(db, lease.job, "progress", stamp, code="PACKAGE_READY")
         build_progress.record(db, lease.job, stamp, "package", "SUCCEEDED")
@@ -484,6 +519,7 @@ def recover_prepared_repair(queue, root, lease, cancelled, stage, index_hash):
 def repair_worker(queue, root, lease, cancelled, baseline):
     from apps.management import build_progress, instructions
     from apps.management.pipeline import _save_object, from_environment
+    from apps.management.source_fact_repair import TARGET_UNCERTAINTY, resolve_source_facts
 
     with transaction(queue.path) as db:
         state = dict(queue._owned(db, lease, queue._time()))
@@ -526,11 +562,16 @@ def repair_worker(queue, root, lease, cancelled, baseline):
             with closing(sqlite3.connect(stage)) as database, database:
                 database.execute("PRAGMA foreign_keys=ON")
                 database.execute("UPDATE package_metadata SET package_id=?,built_at=? WHERE singleton=1", (package, timestamp))
-                cross = resolve_cross_source(database, sources)
+                cross = {} if report.get("repair") else resolve_cross_source(database, sources)
                 claims, reviewed = _prior_results(models, previous)
                 items, successes, deterministic = _repair_items(database, index, claims, reviewed)
                 exact_units, expression_count = _deterministic_odi(database, index)
                 deterministic.update(exact_units)
+                source_units, source_fact_count = resolve_source_facts(database, index, sources)
+                deterministic.update(source_units)
+                prior_units = _reviewed_units(index, claims, reviewed)
+                deterministic.update(prior_units)
+                items = [item for item in items if item["units"][0].get("reason") not in TARGET_UNCERTAINTY]
                 original_batches = list(_group_items(items))
                 with transaction(queue.path) as db:
                     attempted = {key for (key,) in db.execute("SELECT DISTINCT t.task_key FROM task t JOIN model_call c ON c.task_id=t.id "
@@ -549,7 +590,9 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 outcomes = {}
                 pending_report = report | {"finished": False, "repair": {"previous_job": previous,
                     "requests_planned": len(batches), "cross_source": cross, "deterministic_units": len(deterministic),
-                    "source_expression_records": expression_count, "reused_pending_review_units": len(successes)}}
+                    "source_expression_records": expression_count, "source_syntax_records": source_fact_count,
+                    "previously_reviewed_units": len(prior_units),
+                    "reused_pending_review_units": len(successes)}}
                 with transaction(queue.path) as db:
                     queue._owned(db, lease, queue._time())
                     db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
@@ -586,7 +629,9 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 build_progress.transition(queue, lease, "verification", "PARTIAL" if engine.counts["pending_reviews"] else "SUCCEEDED")
                 index, report = _update_report(index, report, outcomes, deterministic,
                                                {"requests_planned": len(batches), "cross_source": cross, "claims": dict(engine.counts),
-                                                "source_expression_records": expression_count, "previous_job": previous})
+                                                "source_expression_records": expression_count, "source_syntax_records": source_fact_count,
+                                                "previously_reviewed_units": len(prior_units),
+                                                "previous_job": previous})
                 _semantic_coverage(database, index)
                 report["index_sha256"] = digest(canonical(index).encode())
                 _save_object(directory, report["index_sha256"], canonical(index).encode())
@@ -615,25 +660,21 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 database.execute("INSERT INTO chunk_fts(chunk_fts,rank) VALUES('integrity-check',1)")
                 validate_content(database)
                 validate_context(database)
-            validate_file(stage, project)
             if cancelled.is_set():
                 return
-            checksum = file_digest(stage)
-            destination.mkdir()
-            stage.replace(destination / "knowledge.sqlite")
             report.update(indexing_status="COMPLETE", semantic_status="INCOMPLETE" if report["unit_states"].get("OPEN", 0) else "COMPLETE")
             with transaction(queue.path) as db:
                 queue._owned(db, lease, queue._time())
                 db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
-                           "VALUES (?,?,'analysis-plan','analysis','SUCCEEDED',?,?) ON CONFLICT(job_id,task_key) DO UPDATE SET "
-                           "status='SUCCEEDED',input_fingerprint=excluded.input_fingerprint,checkpoint_json=excluded.checkpoint_json",
-                           (str(uuid4()), lease.job, report["index_sha256"], canonical(report)))
-                db.execute("INSERT INTO build_artifact VALUES (?,?,?,?,?,?,?,'VALIDATED',NULL,NULL,NULL,?)",
-                           (str(uuid4()), lease.job, state["project_id"], state["source_snapshot_id"], package, checksum, f"packages/{package}", timestamp))
-                db.execute("UPDATE task SET status='SUCCEEDED',finished_at=? WHERE job_id=? AND task_key=?", (timestamp, lease.job, REPAIR_TASK))
-                db.execute("UPDATE job SET stage='package',completed_units=1,total_units=1,error_code=NULL WHERE id=?", (lease.job,))
-                _event(db, lease.job, "progress", queue._time(), code="PACKAGE_READY")
-                build_progress.record(db, lease.job, queue._time(), "package", "SUCCEEDED")
+                           "VALUES (?,?,?,'settings','PENDING',?,?) ON CONFLICT(job_id,task_key) DO UPDATE SET "
+                           "status='PENDING',input_fingerprint=excluded.input_fingerprint,checkpoint_json=excluded.checkpoint_json",
+                           (str(uuid4()), lease.job, PREPARED_TASK, report["index_sha256"], canonical({"index_hash": report["index_sha256"],
+                               "package": package, "stage": str(stage.resolve().relative_to(root.resolve())), "report": report})))
+            # Büyük kaynak snapshot'ları ve model bağlamları paket kontrolü için gerekli değildir.
+            del engine, sources, claims, reviewed, items, successes, batches, original_batches, previous_vectors, database
+            import gc
+            gc.collect()
+            recover_prepared_repair(queue, root, lease, cancelled, stage, report["index_sha256"])
     except ModelFault as error:
         with transaction(queue.path) as db:
             queue._owned(db, lease, queue._time())

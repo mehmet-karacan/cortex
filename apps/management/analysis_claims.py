@@ -365,8 +365,12 @@ def _model_nodes(labels, references):
 class ClaimContract:
     """İstek kodlarını değişmez paket kimlik ve kanıtlarına çözer."""
 
-    def __init__(self, batch, snapshot, *, exact_context=False, findings=(), numeric_context=None, bind_expressions=False):
+    def __init__(self, batch, snapshot, *, exact_context=False, findings=(), numeric_context=None, bind_expressions=False,
+                 claim_limit=COMPACT_MAX_CLAIMS):
         self.batch, self.snapshot = batch, snapshot
+        if type(claim_limit) is not int or not 1 <= claim_limit <= 32:
+            raise ValueError("ANALYSIS_CLAIM_LIMIT_INVALID")
+        self.claim_limit = claim_limit
         self.context_id = identity("analysis-claim-wire-v1", snapshot, batch["id"])[:16]
         self.units = {unit["id"]: unit for unit in batch["units"]}
         self.evidence = batch["evidence"]
@@ -530,7 +534,7 @@ class ClaimContract:
     def parse(self, body):
         result = _compact_output(body, self.context_id, {"claims", "unresolved"})
         rows, gaps = result["claims"], result["unresolved"]
-        if (not isinstance(rows, list) or not isinstance(gaps, list) or len(rows) > COMPACT_MAX_CLAIMS
+        if (not isinstance(rows, list) or not isinstance(gaps, list) or len(rows) > self.claim_limit
                 or len(gaps) > len(self.units)):
             raise ModelFault(OUTPUT_SHAPE)
         claims, incomplete, rejections = {}, {}, Counter()
