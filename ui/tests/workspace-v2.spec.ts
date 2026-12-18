@@ -72,11 +72,16 @@ test('yerel giriş, başlatıcı, komut merkezi ve dil değişimi bağlamı koru
   await expect(page.getByRole('dialog', { name:'Command Center' })).toHaveCount(0)
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 })
-    for (const screen of ['Overview','Sources','Scans','Settings']) {
-      await page.getByRole('link',{name:screen,exact:true}).click()
-      await expect(page.getByRole('heading',{name:screen,exact:true})).toBeVisible()
-      await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-      await page.screenshot({path:info.outputPath(screen+'-en-dark-'+width+'.png'),fullPage:true})
+    for (const theme of ['light','dark']) {
+      if (await page.locator('html').getAttribute('data-theme') !== theme) {
+        await page.getByRole('button',{name:theme==='dark'?'Switch to Dark Theme':'Switch to Light Theme'}).click()
+      }
+      for (const screen of ['Overview','Sources','Scans','Settings']) {
+        await page.getByRole('link',{name:screen,exact:true}).click()
+        await expect(page.getByRole('heading',{name:screen,exact:true})).toBeVisible()
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        await page.screenshot({path:info.outputPath(screen+'-en-'+theme+'-'+width+'.png'),fullPage:true,animations:'disabled'})
+      }
     }
   }
   await page.getByRole('link',{name:'Overview',exact:true}).click()
@@ -98,8 +103,12 @@ test('yerel giriş, başlatıcı, komut merkezi ve dil değişimi bağlamı koru
   await page.getByRole('link',{name:'Home',exact:true}).click()
   await expect(page.getByRole('navigation')).toHaveCount(0)
   await expect(page.locator('.cui-launcher-tile')).toHaveCount(4)
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.screenshot({path:info.outputPath('launcher-en-dark-320.png'),fullPage:true,animations:'disabled'})
   await page.getByRole('button',{name:'Return to Start'}).click()
   await expect(page.getByRole('button',{name:'Sign In'})).toBeVisible()
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.screenshot({path:info.outputPath('entry-en-dark-320.png'),fullPage:true,animations:'disabled'})
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang','en')
   await expect(page.getByRole('button',{name:'Sign In'})).toBeVisible()

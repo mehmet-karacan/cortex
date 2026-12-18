@@ -44,4 +44,4 @@ MCP istemcisinde [Streamable HTTP uç noktasını](http://127.0.0.1:8766/mcp) ku
 
 MCP için mevcut `CORTEX_RUNTIME_EMBEDDING_*` ayarlarıyla sorgu profili tanımlanabilir. Yönetimde özel bir embedding modeli seçildiğinde runtime'da `CORTEX_RUNTIME_EMBEDDING_MODEL` ve `CORTEX_RUNTIME_EMBEDDING_DIMENSIONS` değerlerini aynı model ve boyuta ayarlayın. Varsayılan model Embedding-IT ve boyut 1.024'tür. Model kullanılamadığında otomatik arama metin indeksine döner ve kullanılan arama kipini bildirir. Hibrit arama özellikle istendiğinde bağımlılığın durumunu döndürür.
 
-Güncel kabul durumu [aktif görev kaydında](AI/AKTIF_GOREV.md), mavi arayüz entegrasyonu [UI görev kaydında](AI/AKTIF_GOREV_CORTEX_UI.md), işletim ayrıntıları [yerel işletim rehberinde](AI/18_ISLETIM_VE_KABUL.md) yer alır.
+Güncel kabul durumu [aktif görev kaydında](AI/AKTIF_GOREV.md), mavi arayüz entegrasyonu [V2 UI görev kaydında](AI/AKTIF_GOREV_CORTEX_UI_V2.md), işletim ayrıntıları [yerel işletim rehberinde](AI/18_ISLETIM_VE_KABUL.md) yer alır.

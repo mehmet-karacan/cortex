@@ -1,8 +1,10 @@
 # Ekran Tasarımı Ve Ortak Standartlar
 
-## Cortex mavi tasarım sistemi
+## Cortex çalışma alanı ve mavi tasarım sistemi (V2)
 
-Cortex dört ana ekranı `ui/packages/cortex-ui` içindeki `@cortex/ui` 0.1.0 workspace'i ile yönetir. Etkin profil `cortex` ve token kaynağı `src/tokens.mjs` dosyasıdır. UIProvider AntD temasını ve CSS değişkenlerini aynı görünümden üretir. Semantic, DataGrid ve GraphCanvas mevcut ürün davranışlarını sürdürür. Kurulum ve derleme depo kökünden `npm --prefix ui ci` ve `npm --prefix ui run build` komutlarıyla yapılır. [UI görev kaydı](AKTIF_GOREV_CORTEX_UI.md).
+Cortex yönetim uygulaması `ui/packages/cortex-ui` içindeki `@cortex/ui` 0.2.0 workspace'ini kullanır. Yerel girişten sonra Ana Sayfa başlatıcısı dört modülü ve yetkili projeleri sunar. İç ekranlarda aynı modüller kompakt navigasyonda, tek proje seçicisi ve komut merkezi üst çubukta yer alır. Başlatıcı ve iç ekranların navigasyonu aynı modül kaydından gelir. Giriş ekranı yerel oturumun sunumudur; mevcut sunucu yetkileri uygulanır.
+
+Etkin marka profili `cortex`, token kaynağı `src/tokens.mjs`. Türkçe varsayılan, İngilizce isteğe bağlıdır. Ortak sözlük kütüphanede, ürün sözlüğü `ui/src/i18n/messages.ts` içinde kararlı anahtarlarla yönetilir. Semantic, DataGrid ve GraphCanvas mevcut ürün davranışlarını sürdürür. Kurulum ve derleme depo kökünden `npm --prefix ui ci` ve `npm --prefix ui run build` komutlarıyla yapılır. [V2 görev kaydı](AKTIF_GOREV_CORTEX_UI_V2.md) · [Önceki UI görevi](AKTIF_GOREV_CORTEX_UI.md).
 
 ## 18.12.2026 yerel kullanım kararı
 

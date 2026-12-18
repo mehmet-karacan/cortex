@@ -8,7 +8,18 @@ Cortex mavi tasarım sisteminden çıkarılmış React 19 / Ant Design 6 ortak �
 npm install ./cortex-ui-0.2.0.tgz
 ```
 
-React, React DOM, AntD tüketici peer dependency'leridir. Mevcut Cortex sürümüyle geliştirilmiştir. Registry'ye yayınlanmaz; paket private. Kaynak çalışma alanında `npm ci`, `npm test`, `npm run demo`, `npm run demo:build`, `npm pack` ile kullanılabilir. Workspace'te ayrı lockfile bırakma; ana uygulamanın lockfile'ına entegre et.
+React, React DOM, AntD tüketici peer dependency'leridir. Mevcut Cortex sürümüyle geliştirilmiştir. Registry'ye yayınlanmaz; paket private. Cortex depo kökünde tek lockfile kullanılır:
+
+```powershell
+npm --prefix ui ci
+npm --prefix ui run build
+npm --prefix ui run test --workspace @cortex/ui
+npm --prefix ui run demo --workspace @cortex/ui
+npm --prefix ui run demo:build --workspace @cortex/ui
+npm --prefix ui run pack:check --workspace @cortex/ui
+```
+
+Uygulamanın dev, build ve test akışları kütüphaneyi hazırlar.
 
 ## Dil, tema ve metinler
 
@@ -49,13 +60,13 @@ export function App({enter}:{enter:()=>void}) {
 
 ## Cortex entegrasyon kuralları
 
-- Mevcut Cortex JWT gerektirmeyen loopback yerel yönetimidir; `LoginScreen mode="local"` kullan; kimlik doğrulama illüzyonu oluşturma. Gerçek credential form gelecekte uygun auth sağlayıcıya bağlanan başka tüketici için sunulur.
+- Mevcut Cortex JWT gerektirmeyen loopback yerel yönetimidir; `LoginScreen mode="local"` kullanır; giriş eylemi yerel çalışma alanını açar. Gerçek credential form gelecekte uygun auth sağlayıcıya bağlanan başka tüketici için sunulur.
 - `brand="cortex"` varsayılan Cortex tercihi; diğer tüketiciler corporate profilini kullanabilir.
 - Gerçek proje yetkisi, Semantic ikon/renk/alan anlamı, DataGrid, GraphCanvas, rotalar, API, SSE, SQLite ve MCP aynı ürün katmanında kalır. Ortak pakete API veya ürün verisi taşınmaz.
-- Uygulamanın gerçek sözlüğü, alan/durum/iş ve ekran çevirilerini aynı language context'ten seçmelidir. Kütüphane yalnız ortak metinleri içerir.
+- Uygulamanın `ui/src/i18n/messages.ts` ürün sözlüğü, alan/durum/iş ve ekran çevirilerini aynı seçili dilden alır. Kütüphane ortak metinleri içerir.
 - Site prototipi ayrıca statik görsel örnektir ve ortak sözlük modülünü kullanır; React paketinin tam gerçek Cortex entegrasyonu değildir.
 - Ayrıntılı görev dosyasında güncel repo bulguları, ekran sözleşmeleri ve işlevsel regresyon kontrolleri yer alır.
 
 ## Doğrulama
 
-18/18 Node testi (React/AntD SSR, tema, i18n parity, locale formatlama, dil bağlamı, local/credential form, tekil shell/launcher, eski komponentler), TypeScript, ESM/CSS build, Vite demo build, npm pack kontrolü başarılı. Demo bundle uyarısı: 768,72 kB minified / 248,34 kB gzip (React/AntD dahil tüketici bundle). Kütüphane peer dependency; gerçek Cortex bundle etkisi ve gerçek tarayıcı etkileşim/regresyonları entegrasyonda ölçülecek. Gerçek API, kurumsal yerel skill ve gerçek Cortex UI bu paket içerisinde test edilmedi.
+18/18 Node testi (React/AntD SSR, tema, i18n parity, locale formatlama, dil bağlamı, local/credential form, tekil shell/launcher, eski komponentler), TypeScript, ESM/CSS build, Vite demo build, npm pack kontrolü başarılı. Gerçek Cortex entegrasyonu, tarayıcı koşumları ve kontrollü işlev testleri [V2 görev kaydında](../../../AI/AKTIF_GOREV_CORTEX_UI_V2.md) belgelenir.
