@@ -34,6 +34,8 @@ Yeni worker aynı işin 4.272 sonuçlanmış birincil grubunu koruyarak gerçek 
 
 Güncellenen worker özgün işin analizine devam etti. 11:36 ölçümünde 6.544 birincil grup sonuçlanmış ve 6.526 başarılı uzman çağrısı kaydedilmişti. Sonucu belirsiz çağrıların toplamı 10 olarak kaldı. Son tam yönetim regresyonundaki 273 testten 262'si geçti ve ayrı runtime ortamına ait 11 test atlandı.
 
+12:49'da bağlantı tekrar kesildi. 8.069 birincil grup sonuçlanmıştı ve 7.959 başarılı uzman çağrısı kalıcı kayıttaydı. 26 çağrının sonucu belirsiz kaldı. 13:21 kontrolünde geçide DNS çözümlemesi başarısızdı. Wi-Fi internet bağlantısı çalışırken GlobalProtect bağlantısı kesilmişti. Normal yeniden bağlantı işlemi cihazda kullanıcı kimlik doğrulaması gerektiren ekrana ulaştı. İş `MODEL_GATEWAY_UNAVAILABLE` ile başarısız durumda ve yeni SQLite oluşmadı. Süreç bağlantı geri geldiğinde aynı işin devam API'sinden yeniden başlatılabilir. Eski SKY SQLite SHA-256 değeri değişmedi. Gerçek MCP istemcisinde beş araç ile Oracle tablosu ve ODI eşlemesinin metin araması, nesne, ilişki ve kanıt sorguları tekrar geçti.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
