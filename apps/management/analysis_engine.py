@@ -797,7 +797,7 @@ class AnalysisEngine:
                     accumulate(batch, spec, *recovered)
         return successful
 
-    def synthesis(self, successes, full_scope):
+    def synthesis(self, successes, full_scope, structural=()):
         records = [(batch, claim) for batch, result in successes for claim in result["claims"]]
         if self.single_pass:
             # Bağımsız inceleme bütün uzman iddialarını kapsar. Sentez, mantık ve
@@ -812,7 +812,7 @@ class AnalysisEngine:
             groups[tuple(sorted({module, neighbor}))].append((batch, claim))
         width = self.review_width()
         reserve = (len(records) + width - 1) // width
-        modules = self.synthesis_level(groups, "module", reserve)
+        modules = self.synthesis_level(groups, "module", reserve, structural=structural)
         if self.single_pass:
             return modules
         components = defaultdict(list)
@@ -834,9 +834,17 @@ class AnalysisEngine:
             layer, level = next_layer, level + 1
         return emitted
 
-    def synthesis_level(self, groups, scope, reserve):
+    def synthesis_level(self, groups, scope, reserve, *, structural=()):
         windows = ((group, window) for group, members in sorted(groups.items())
                    for window in _windows(members, SYNTHESIS_WIDTH))
+        if structural:
+            # Önceki sentez checkpoint'lerinin pencere kimliğini ve sonuçlarını koru.
+            # Aynı modüldeki salt yapısal bağları tekrar özetletme.
+            existing = self.models.existing_tasks("synthesis")
+            windows = ((group, window) for group, window in windows
+                       if len(group) > 1 or any(claim["claim_id"] not in structural for _, claim in window)
+                       or "synthesis-" + identity("synthesis", scope, group,
+                                                  [claim["claim_id"] for _, claim in window]) in existing)
         if not (self.semantic_only and self.policy.budget.unlimited):
             return [entry for group, window in windows for entry in self.synthesis_node(window, scope, group, reserve)]
 
@@ -969,11 +977,12 @@ class AnalysisEngine:
                 for split in divisions:
                     yield from self.review_results(split, reviewed, can_split=False)
 
-    def verify(self, database, project, successes, synthesis, outcomes):
+    def verify(self, database, project, successes, synthesis, outcomes, structural=()):
+        structural = frozenset(structural)
         entries = [("analysis", batch, result) for batch, result in successes] + [
             ("synthesis", batch, result) for batch, result in synthesis]
         reviewed, review_scopes = {}, {}
-        expected = {claim["claim_id"] for _, _, result in entries for claim in result["claims"]}
+        expected = {claim["claim_id"] for _, _, result in entries for claim in result["claims"]} - structural
 
         def accumulate(result):
             self.rejections.update(result.get("rejections", {}))
@@ -985,11 +994,12 @@ class AnalysisEngine:
         for saved in self.models.completed_outputs("verification", self.prompt_version):
             accumulate(saved)
         by_claim = ((claim, batch, source_context["evidence"]) for _, batch, result in entries
+                    if any(claim["claim_id"] in expected for claim in result["claims"])
                     for source_context in (self.context.for_batch(batch, exact_sql=self.prompt_version in CLAUSE_VERSIONS,
                                                                   exact_predicates=self.prompt_version in SINGLE_REVIEW_VERSIONS,
                                                                   preferred_evidence={
                         proof["id"] for claim in result["claims"] for proof in claim["evidence"]}),)
-                    for claim in result["claims"])
+                    for claim in result["claims"] if claim["claim_id"] in expected)
         width = self.review_width()
         if self.semantic_only and self.policy.budget.unlimited:
             # İnceleme istekleri bağımsızdır. Sonuçlar kaynak sırasıyla tek iş parçacığında uygulanır.
@@ -1018,6 +1028,7 @@ class AnalysisEngine:
                 self.review_window(records, reviewed, accumulate)
         self.counts.update(row["decision"].lower() for row in reviewed.values())
         self.counts["validated_reviews"] = len(reviewed)
+        self.counts["structural_relation_claims"] = len(structural)
         self.counts["review_required"] = len(expected)
         self.counts["pending_reviews"] = len(expected - reviewed.keys())
         nodes = {node["id"]: node for node in self.nodes}
@@ -1031,7 +1042,7 @@ class AnalysisEngine:
             alias = (expert["alias"] if expert else (self.policy.specialists or {}).get(technology, self.policy.specialist)
                      if role == "analysis" else self.policy.synthesis)
             claim_ids = {claim["claim_id"] for claim in result["claims"]}
-            local = {key: value for key, value in reviewed.items() if key in claim_ids}
+            local = {key: reviewed[key] for key in claim_ids if key in reviewed}
             node = nodes.get(batch["id"])
             if node and node["level"] == "project" and not project_ready:
                 node.update(state="OPEN", reason="SYNTHESIS_CHILDREN_UNRESOLVED")
@@ -1044,19 +1055,20 @@ class AnalysisEngine:
                                           list(local.values()), snapshot=self.snapshot, project=project, role=role, model=alias,
                                           prompt_version=self.prompt_version, verifier_model=self.policy.verification)
                 self.counts.update(accepted)
-            self.counts["unreviewed"] += len(claim_ids) - len(local)
+            self.counts["unreviewed"] += len(claim_ids - local.keys() - structural)
             self.counts["model_unresolved"] += len(result["unresolved"])
             if role == "analysis":
-                outcomes[batch["id"]] = self._unit_outcome(batch, result, local)
+                outcomes[batch["id"]] = self._unit_outcome(batch, result, local, structural)
         for node in self.nodes:
-            if node["state"] == "COMPLETE" and any(reviewed.get(key, {}).get("decision") != "SUPPORTED" for key in node["outputs"]):
+            if node["state"] == "COMPLETE" and any(key not in structural and reviewed.get(key, {}).get("decision") != "SUPPORTED" for key in node["outputs"]):
                 node.update(state="OPEN", reason="VERIFICATION_PENDING")
 
     @staticmethod
-    def _unit_outcome(batch, result, reviewed):
+    def _unit_outcome(batch, result, reviewed, structural=()):
         groups = defaultdict(list)
         for claim in result["claims"]:
-            groups[claim["unit_id"]].append(reviewed.get(claim["claim_id"], {}).get("decision"))
+            key = claim["claim_id"]
+            groups[claim["unit_id"]].append("SUPPORTED" if key in structural else reviewed.get(key, {}).get("decision"))
         states, reasons = {}, {row["unit_id"]: row["reason"] for row in result["unresolved"]}
         for unit in batch["units"]:
             key = unit["id"]
@@ -1146,7 +1158,7 @@ class AnalysisEngine:
                 "additional_nano_usd_on_estimate": max(0, estimate - self.policy.budget.nano_usd)}
 
     def enrich(self, database, *, affected=None, incremental=False):
-        from apps.management.analysis_claims import RelationCandidates
+        from apps.management.analysis_claims import RelationCandidates, structurally_covered_relations
 
         with transaction(self.models.queue.path) as db:
             previous = db.execute("SELECT json_extract(checkpoint_json,'$.analysis_version') FROM task "
@@ -1199,16 +1211,19 @@ class AnalysisEngine:
             successes = []
         full_scope = affected is None and all(row["selected"] for row in plan["sources"]) and len(successes) == len(plan["batches"])
         has_claims = any(result["claims"] for _, result in successes)
+        structural = structurally_covered_relations(database, successes) if self.single_pass else set()
         if has_claims:
             phase("synthesis", "RUNNING")
-            synthesis = self.synthesis(successes, full_scope)
+            synthesis = self.synthesis(successes, full_scope, structural)
             phase("synthesis", "PARTIAL" if self.deferred["synthesis"] or any(node["state"] != "COMPLETE" for node in self.nodes)
                   else "SUCCEEDED")
             phase("verification", "RUNNING")
         else:
             synthesis = []
             phase("synthesis", "SKIPPED")
-        self.verify(database, plan["project"], successes, synthesis, outcomes)
+        if self.single_pass:
+            structural.update(structurally_covered_relations(database, synthesis))
+        self.verify(database, plan["project"], successes, synthesis, outcomes, structural)
         phase("verification", "PARTIAL" if self.counts["pending_reviews"] else "SUCCEEDED" if has_claims else "SKIPPED")
         for key, entry in outcomes.items():
             if entry[0] == "PLANNED":
@@ -1236,7 +1251,7 @@ class AnalysisEngine:
             synthesis_errors = {node["reason"] for node in self.nodes if node["reason"]}
             execution_failed = (any(self.deferred.values()) or self.counts["discovery_open"] > 0
                                 or bool(plan["batches"] and not successes)
-                                or bool(has_claims and not self.counts["validated_reviews"])
+                                or bool(self.counts["review_required"] and not self.counts["validated_reviews"])
                                 or bool((batch_errors | self.recovery_errors | self.review_errors) - open_unit_errors)
                                 or bool(synthesis_errors - open_unit_errors - {
                                     "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED", "VERIFICATION_PENDING",

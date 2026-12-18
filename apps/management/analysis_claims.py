@@ -831,6 +831,22 @@ def _edge(database, claim, evidence_ids):
     raise ValueError
 
 
+def structurally_covered_relations(database, results):
+    """Mevcut ayrıştırıcı bağının ve tüm kaynak kanıtlarının kapsadığı iddialar."""
+    covered = set()
+    for _, result in results:
+        for claim in result["claims"]:
+            if claim["kind"] != "relation":
+                continue
+            try:
+                _, verified, _ = _edge(database, claim, {ref["id"] for ref in claim["evidence"]})
+            except ValueError:
+                continue
+            if verified:
+                covered.add(claim["claim_id"])
+    return covered
+
+
 def _write_claim(database, claim, metadata):
     kind, caption = CLAIM_KINDS[claim["kind"]]
     (anchor_file, anchor_name, anchor_qualified_name), required = _entity(database, claim["anchor_id"])

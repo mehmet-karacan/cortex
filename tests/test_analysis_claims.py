@@ -10,7 +10,7 @@ from unittest.mock import Mock
 from apps.management.analysis_claims import (
     CLAIM_FIELDS, CONTRACT_RELATION, OUTPUT_INCOMPLETE, REASONING_EXHAUSTED, SECURITY_REJECTED,
     ClaimContract, RelationCandidates, ReviewContract,
-    parse_claims, parse_reviews, publish_claims, structured_output,
+    parse_claims, parse_reviews, publish_claims, structurally_covered_relations, structured_output,
 )
 from apps.management.analysis_engine import AnalysisEngine, analysis_targets, calibrated_output, review_format, statement_windows
 from apps.management.models import ModelFault
@@ -531,6 +531,12 @@ class ClaimCatalogTests(unittest.TestCase):
                 parse_claims(body(*wrong, unresolved=[gap]), batch, SNAPSHOT)
             accepted = parse_claims(body(*rows, unresolved=[gap]), batch, SNAPSHOT)
             claims = accepted["claims"]
+            structural = structurally_covered_relations(database, [(batch, accepted)])
+            self.assertEqual(structural, {item["claim_id"] for item in claims if item["unit_id"] == "verified"})
+            _, _, states, _ = AnalysisEngine._unit_outcome(batch, accepted, {}, structural)
+            self.assertEqual(states["verified"], "COMPLETE")
+            self.assertEqual(states["edge"], "OPEN")
+            self.assertEqual(states["rule"], "OPEN")
             reviews = parse_reviews(completion({"reviews": [verdict(item, "CONTRADICTED" if item["summary"].startswith("Onaysız")
                                                                      else "SUPPORTED") for item in claims]}), claims)
             kwargs = dict(snapshot=SNAPSHOT, project="gpu", role="specialist", model="fixture-llm", prompt_version="claims-v1",

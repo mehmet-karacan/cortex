@@ -17,7 +17,7 @@ Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas
 | Adım | Durum | Kanıt |
 | --- | --- | --- |
 | Gerçek SKY kaynak edinimi | PASS | Üç izlenen Git snapshot'ı ve gerçek XML yönetim kaynaklarına kaydedildi. XML yüklemesi HTTP 202. |
-| Gerçek LiteLLM ile normal SKY taraması | RUNNING | 13:50'de VPN yeniden bağlandı. Özgün iş, 7.959 başarılı uzman çağrısını ve 26 belirsiz çağrı kaydını koruyarak devam etti. Kullanıcının son kararıyla günlük taramada model çıktısı ve sentez tek geçişte işlenir. |
+| Gerçek LiteLLM ile normal SKY taraması | RUNNING | Özgün işin 10.157 uzman grubunun tamamı işlendi. Sentez ve bağımsız incelemede kaynağıyla zaten doğrulanmış yapısal bağların tekrarları elenir. Modelin ek ilişki açıklamaları doğrulanmış kayıt olarak yayımlanmaz. |
 | SKY yapısal tanı koşumu | PASS | Dört gerçek kaynak, 148.118 nesne, 289.287 ilişki ve 486.060 kanıt. Yerel SQLite gerçek MCP istemcisinde açıldı. |
 | Yerel akış, SQLite ve MCP regresyonu | PASS | Kontrollü günlük tarama, tek dosya indirme ve SQLite değişim testleri. |
 | Dört ekranlı yerel yönetim | PASS | Edge standart koşumu, üç hedefli senaryo ve dört gerçek SKY kaynağıyla açık/koyu görünüm. |

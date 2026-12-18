@@ -151,3 +151,7 @@ Ayrıntı ve öncelik: `17_SON_KARARLAR.md`.
 - Derleme aşama durumlarını lease denetimli kalıcı olaylardan sun. Model denemesinin sonucu ve bağımsız incelemeden geçen birim sayısı ayrı ölçümlerdir. Tarihsel sonuç ekranı seçilen işe ait paketi kullanır.
 - Bilgi Keşfi bağlantısında görünür nesne ve kenar aynı iş bağlamına bağlı kalır. Kaynak kanıtı nesne veya ilişki kapsamında seçilerek açılır.
 - Normal yönetim sürecinin Bitbucket origin kontrolü canlı 03B kabulü için geçerlidir. Önceki UI04 süreç testi 03B kalıcı bağlantı kontrolünün yerine geçmez.
+
+## TLCSKY-11585 · Günlük tek geçiş
+
+- Uzman iddiasının yönü, ilişki türü ve bütün kaynak kanıtları mevcut doğrulanmış ayrıştırıcı veya referans bağıyla eşleşiyorsa aynı bağ için ek model incelemesi yapılmaz. Yapısal bağ ve kaynak kanıtı korunur. Modelin ilişki açıklaması yeni bilgi kaydı olarak yayımlanmaz. İş kuralları, dönüşümler, süreçler ve diğer ilişki iddiaları bağımsız incelemeden geçer. Aynı modüldeki yalnız yapısal bağları içeren sentez grupları atlanır, önceden oluşturulan sentez checkpoint'leri korunur.
