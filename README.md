@@ -16,6 +16,8 @@ npm --prefix ui run build
 ./.cortex-management/Scripts/python -m apps.management init local/management.sqlite
 ```
 
+Yönetim frontend'i `@cortex/ui` workspace kütüphanesini kullanır. Kök derleme kütüphaneyi otomatik olarak hazırlar. [Kütüphane ve tüketim örneği](ui/packages/cortex-ui/README.md).
+
 Mevcut yönetim veritabanıyla devam ediyorsanız `init` adımını atlayın. Yönetim ve worker'ı iki ayrı terminalde başlatın.
 
 ```powershell
@@ -42,4 +44,4 @@ MCP istemcisinde [Streamable HTTP uç noktasını](http://127.0.0.1:8766/mcp) ku
 
 MCP için mevcut `CORTEX_RUNTIME_EMBEDDING_*` ayarlarıyla sorgu profili tanımlanabilir. Yönetimde özel bir embedding modeli seçildiğinde runtime'da `CORTEX_RUNTIME_EMBEDDING_MODEL` ve `CORTEX_RUNTIME_EMBEDDING_DIMENSIONS` değerlerini aynı model ve boyuta ayarlayın. Varsayılan model Embedding-IT ve boyut 1.024'tür. Model kullanılamadığında otomatik arama metin indeksine döner ve kullanılan arama kipini bildirir. Hibrit arama özellikle istendiğinde bağımlılığın durumunu döndürür.
 
-Güncel kabul durumu [aktif görev kaydında](AI/AKTIF_GOREV.md), işletim ayrıntıları [yerel işletim rehberinde](AI/18_ISLETIM_VE_KABUL.md) yer alır.
+Güncel kabul durumu [aktif görev kaydında](AI/AKTIF_GOREV.md), mavi arayüz entegrasyonu [UI görev kaydında](AI/AKTIF_GOREV_CORTEX_UI.md), işletim ayrıntıları [yerel işletim rehberinde](AI/18_ISLETIM_VE_KABUL.md) yer alır.

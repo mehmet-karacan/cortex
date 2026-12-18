@@ -1,5 +1,9 @@
 # Ekran Tasarımı Ve Ortak Standartlar
 
+## Cortex mavi tasarım sistemi
+
+Cortex dört ana ekranı `ui/packages/cortex-ui` içindeki `@cortex/ui` 0.1.0 workspace'i ile yönetir. Etkin profil `cortex` ve token kaynağı `src/tokens.mjs` dosyasıdır. UIProvider AntD temasını ve CSS değişkenlerini aynı görünümden üretir. Semantic, DataGrid ve GraphCanvas mevcut ürün davranışlarını sürdürür. Kurulum ve derleme depo kökünden `npm --prefix ui ci` ve `npm --prefix ui run build` komutlarıyla yapılır. [UI görev kaydı](AKTIF_GOREV_CORTEX_UI.md).
+
 ## 18.12.2026 yerel kullanım kararı
 
 Menüde Genel Bakış, Kaynaklar, Taramalar ve Ayarlar bulunur. Arama, ilişkiler ve kanıtlar Genel Bakış'ın sağ panelinde açılır. Taramalar'da Tarama Geçmişi ve Model Kullanımı, Ayarlar'da LiteLLM ve Uzman Ajanlar sekmeleri yer alır. Aşağıdaki önceki ekran tasarımları tarihsel kayıttır. Semantic eşlik, audit alanları ve ortak bileşen standartları geçerlidir. [Aktif görev](AKTIF_GOREV.md)
