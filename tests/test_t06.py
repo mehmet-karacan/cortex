@@ -173,6 +173,15 @@ class OdiTests(unittest.TestCase):
                                            "GROUP BY r.id ORDER BY a.kind").fetchall()
                 self.assertEqual(len(matches), 4)
                 self.assertTrue(all(status == "VERIFIED" and proofs >= 2 for _, _, status, proofs in matches))
+                from apps.management.analysis_repair import _deterministic_odi
+                origin, target, proof = database.execute("SELECT r.from_entity_id,r.to_entity_id,l.evidence_id FROM relation r "
+                    "JOIN relation_evidence l ON l.relation_id=r.id JOIN evidence e ON e.id=l.evidence_id "
+                    "WHERE r.kind='transforms_to' AND json_extract(e.locator_json,'$.field')='ITxtMap' AND r.verification_status='VERIFIED' LIMIT 1").fetchone()
+                completed, count = _deterministic_odi(database, {"batches": [{"units": [{"id": "repair-fixture", "state": "OPEN",
+                    "reason": "ANALYSIS_OUTPUT_SHAPE", "kind": "odi_mapping", "entities": [origin, target], "evidence_ids": [proof]}]}]})
+                self.assertEqual(completed, {"repair-fixture"})
+                self.assertEqual(count, 1)
+                self.assertEqual(database.execute("SELECT verification_status FROM entity WHERE kind='transformation'").fetchone(), ("VERIFIED",))
         for qualified, expected in (("APP.T_IN.ID", True), ("OTHER.T_IN.ID", False), ("APP.T_OUT.ID", False)):
             with self.subTest(qualified=qualified):
                 result = analyze_odi(sanitize_odi(original.replace("SRC.ID", qualified).encode()))

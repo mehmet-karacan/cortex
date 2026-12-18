@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from apps.management.analysis_claims import ClaimContract, COMPACT_CLAIMS_INSTRUCTION, structurally_covered_relations
-from apps.management.analysis_engine import AnalysisEngine, MODEL_SCOPES, PROMPT, analysis_targets
+from apps.management.analysis_engine import AnalysisEngine, MODEL_SCOPES, PROMPT, analysis_targets, specialist_window
 from apps.management.analysis_plan import _proof_cost, _safe_context
 from apps.management.build_models import BuildModels, BuildPolicy
 from apps.management.catalog import candidate_catalog
@@ -34,6 +34,7 @@ REPAIR_TASK = "analysis-repair"
 ODI_COLUMN = re.compile(r'^(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?$', re.I)
 ODI_JOIN = re.compile(r'^\s*\(?\s*\w+\.\w+\s*=\s*\w+\.\w+\s*\)?\s*$', re.I)
 ODI_METADATA_FIELDS = {None, "IDataSet", "IDataSet/ITable", "TargetTable", "ITable/OptCtxCode", "LschemaName/IndWorkTarg/OptCtxCode"}
+UNCERTAIN_REASONS = {"UNRESOLVED_TARGET", "AMBIGUOUS_TARGET", "CONFLICTING_EVIDENCE", "INSUFFICIENT_EVIDENCE", "CLAIM_NOT_SUPPORTED"}
 
 
 def queue_repair(queue, previous, actor, project_codes):
@@ -133,6 +134,103 @@ def _metadata_covered(proof, identifier, facts):
     if field == "ITxtSql":
         return "joins_column" in kinds and bool(ODI_JOIN.fullmatch(proof["excerpt"]))
     return False
+
+
+def _deterministic_odi(database, index):
+    """Yalnız native XML bağı ve doğrudan ayrıştırılmış ifade ile kapsanan parçalar."""
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import SqlglotError
+
+    units = [unit for batch in index["batches"] for unit in batch["units"] if unit["state"] == "OPEN"
+             and unit["kind"] == "odi_mapping" and unit.get("reason") not in UNCERTAIN_REASONS]
+    needed = {key for unit in units for key in unit["evidence_ids"]}
+    proofs = _proofs(database, needed)
+    facts, bound = defaultdict(set), defaultdict(set)
+    for key, kind, origin, target in database.execute(
+        "SELECT l.evidence_id,r.kind,r.from_entity_id,r.to_entity_id FROM relation_evidence l JOIN relation r ON r.id=l.relation_id "
+        "WHERE r.verification_status='VERIFIED'"):
+        if key in needed:
+            facts[key].add(kind)
+            bound[key].update((origin, target))
+    for key, identifier in database.execute("SELECT l.evidence_id,e.id FROM entity_evidence l JOIN entity e ON e.id=l.entity_id "
+                                             "WHERE e.verification_status='VERIFIED' AND l.claim_kind='definition'"):
+        if key in needed:
+            facts[key].add("definition")
+            bound[key].add(identifier)
+    anchors = {identifier: (kind, name, file_id, scope) for identifier, kind, name, file_id, scope in database.execute(
+        "SELECT id,kind,qualified_name,source_file_id,visibility_scope FROM entity WHERE verification_status='VERIFIED'")}
+    known, expressions, parsed = set(), {}, {}
+    for key, proof in proofs.items():
+        if _metadata_covered(proof, key, facts):
+            known.add(key)
+            continue
+        field, excerpt = proof["locator"].get("field"), proof["excerpt"].strip()
+        if (field not in {"ITxtMap", "ITxtSql"} or not facts[key] or not excerpt
+                or proof["locator"].get("xml_class") not in {"SnpPopMapping", "SnpPopClause"}):
+            continue
+        token = field, excerpt
+        if token not in parsed:
+            try:
+                tree = parse_one(excerpt, read="oracle")
+                valid = isinstance(tree, exp.Expression) and not isinstance(tree, (exp.Command, exp.DDL, exp.DML, exp.Query,
+                                                                                      exp.Table, exp.Identifier))
+                if field == "ITxtSql":
+                    valid = valid and isinstance(tree, (exp.Predicate, exp.And, exp.Or, exp.Not, exp.Paren))
+                parsed[token] = valid
+            except (SqlglotError, ValueError, RecursionError):
+                parsed[token] = False
+        if parsed[token]:
+            expressions[key] = "business_rule" if field == "ITxtSql" else "transformation"
+
+    complete, planned = set(), defaultdict(set)
+    for unit in units:
+        selected = set(unit["evidence_ids"])
+        if not selected <= known | expressions.keys():
+            continue
+        unit_facts = []
+        for key in sorted(selected & expressions.keys()):
+            choices = [anchor for anchor in unit["entities"] if anchor in bound[key] and anchor in anchors]
+            if not choices:
+                break
+            anchor = min(choices, key=lambda item: (anchors[item][0] != "odi_mapping", anchors[item][0] != "odi_clause", item))
+            proof = proofs[key]
+            token = (anchor, expressions[key], proof["source_hash"], canonical(proof["locator"].get("native_key")), proof["excerpt"])
+            unit_facts.append((token, key))
+        else:
+            complete.add(unit["id"])
+            for token, key in unit_facts:
+                planned[token].add(key)
+
+    inserted = 0
+    for (anchor, kind, checksum, native, excerpt), proof_ids in planned.items():
+        _, name, file_id, anchor_scope = anchors[anchor]
+        required = set(parse_json(database.execute("SELECT required_scopes_json FROM visibility_policy WHERE id=?", (anchor_scope,)).fetchone()[0]))
+        required.update(scope for key in proof_ids for scope in proofs[key]["scopes"])
+        visibility = _scope(database, required)
+        identifier = identity("odi-source-expression-v1", anchor, kind, checksum, native, excerpt, visibility)
+        title = "ODI filtre koşulu" if kind == "business_rule" else "ODI dönüşüm ifadesi"
+        qualified = f"{name[:120]} · {title} · {identifier[:16]}"
+        primary = min(proof_ids)
+        body = proofs[primary]["excerpt"]
+        # Ad ve kaynak ifadesi aynı doğrulanmış native XML kaydından alınır.
+        written = database.execute("INSERT OR IGNORE INTO entity VALUES (?,?,?,?,?,?,?,?,?)",
+                                   (identifier, file_id, visibility, kind, qualified, qualified, title,
+                                    canonical({"source_expression": {"anchor_id": anchor, "field": proofs[primary]["locator"]["field"],
+                                                                     "method": "PARSER"}}), "VERIFIED")).rowcount
+        if written:
+            inserted += 1
+            database.execute("INSERT INTO entity_evidence VALUES (?,?,'definition')", (identifier, primary))
+            chunk = database.execute("INSERT INTO chunk (entity_id,visibility_scope,chunk_key,title,body,content_hash,verification_status) "
+                                     "VALUES (?,?,?,?,?,?,'VERIFIED')", (identifier, visibility, identity(identifier, "definition"),
+                                                                         title, body, digest(body.encode()))).lastrowid
+            database.execute("INSERT INTO chunk_evidence VALUES (?,?)", (chunk, primary))
+        database.executemany("INSERT OR IGNORE INTO entity_evidence VALUES (?,?,'context')",
+                             [(identifier, key) for key in sorted(proof_ids - {primary})])
+        relation = identity(anchor, identifier, "declares", "REFERENCE")
+        database.execute("INSERT OR IGNORE INTO relation VALUES (?,?,?,?,?,'VERIFIED','REFERENCE',?)",
+                         (relation, anchor, identifier, visibility, "declares", "Kaynak XML ifadesiyle açıkça bağlıdır."))
+        database.executemany("INSERT OR IGNORE INTO relation_evidence VALUES (?,?)", [(relation, key) for key in sorted(proof_ids)])
+    return complete, inserted
 
 
 def _repair_items(database, index, claims, reviewed):
@@ -347,11 +445,27 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 cross = resolve_cross_source(database, sources)
                 claims, reviewed = _prior_results(models, previous)
                 items, successes, deterministic = _repair_items(database, index, claims, reviewed)
-                batches = list(_group_items(items))
+                exact_units, expression_count = _deterministic_odi(database, index)
+                deterministic.update(exact_units)
+                original_batches = list(_group_items(items))
+                with transaction(queue.path) as db:
+                    attempted = {key for (key,) in db.execute("SELECT DISTINCT t.task_key FROM task t JOIN model_call c ON c.task_id=t.id "
+                                                                "WHERE t.job_id=? AND t.kind='analysis'", (lease.job,))}
+                batches = []
+                for batch in original_batches:
+                    remainder = [unit for unit in batch["units"] if unit["id"] not in deterministic]
+                    if not remainder:
+                        continue
+                    if len(remainder) == len(batch["units"]) or "analysis-" + batch["id"] in attempted:
+                        batches.append(batch)
+                    else:
+                        batches.append(specialist_window(batch, remainder))
+                successes = [(batch, result) for batch, result in successes
+                             if any(unit["id"] not in deterministic for unit in batch["units"])]
                 outcomes = {}
                 pending_report = report | {"finished": False, "repair": {"previous_job": previous,
                     "requests_planned": len(batches), "cross_source": cross, "deterministic_units": len(deterministic),
-                    "reused_pending_review_units": len(successes)}}
+                    "source_expression_records": expression_count, "reused_pending_review_units": len(successes)}}
                 with transaction(queue.path) as db:
                     queue._owned(db, lease, queue._time())
                     db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
@@ -372,7 +486,12 @@ def repair_worker(queue, root, lease, cancelled, baseline):
 
                 for batch, result, issue in models.run_specialists(batches, analyze, prefetch=True):
                     if result:
-                        successes.append((batch, result))
+                        remaining = [unit for unit in batch["units"] if unit["id"] not in deterministic]
+                        if remaining:
+                            visible = {unit["id"] for unit in remaining}
+                            successes.append((batch | {"units": remaining}, result | {
+                                "claims": [claim for claim in result["claims"] if claim["unit_id"] in visible],
+                                "unresolved": [gap for gap in result["unresolved"] if gap["unit_id"] in visible]}))
                     else:
                         outcomes[batch["id"]] = ("OPEN", issue, {unit["id"]: "OPEN" for unit in batch["units"]},
                                                    {unit["id"]: issue for unit in batch["units"]})
@@ -383,7 +502,7 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 build_progress.transition(queue, lease, "verification", "PARTIAL" if engine.counts["pending_reviews"] else "SUCCEEDED")
                 index, report = _update_report(index, report, outcomes, deterministic,
                                                {"requests_planned": len(batches), "cross_source": cross, "claims": dict(engine.counts),
-                                                "previous_job": previous})
+                                                "source_expression_records": expression_count, "previous_job": previous})
                 _semantic_coverage(database, index)
                 report["index_sha256"] = digest(canonical(index).encode())
                 _save_object(directory, report["index_sha256"], canonical(index).encode())
