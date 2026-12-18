@@ -184,6 +184,9 @@ class DailyScanTests(unittest.TestCase):
         self.assertIn("MODEL_TEMPORARY_FAILURE", analysis["reasons"])
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM model_call WHERE status='OUTCOME_UNKNOWN'").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT MAX(attempt_no) FROM model_call WHERE operation='completion'").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM model_call c JOIN task t ON c.task_id=t.id "
+                                        "WHERE t.kind='synthesis'").fetchone()[0], 1)
         with closing(sqlite3.connect(self.root / "packages" / result["package_id"] / "knowledge.sqlite")) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM chunk WHERE body LIKE '%FORBIDDEN_FIXTURE_OUTPUT%'").fetchone()[0], 0)
 

@@ -1054,7 +1054,7 @@ def worker_build(queue, root, lease, cancelled):
             preprocessing = saved_selection.get("embedding_preprocessing", LEGACY_PREPROCESSING) if config_record else LEGACY_PREPROCESSING
             models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
                                  _save_object, reuse_cache=reuse_cache, instructions=pinned,
-                                 preprocessing=preprocessing) if policy else None
+                                 preprocessing=preprocessing, single_pass=daily) if policy else None
             expected = set(plan["expected"]) | {source.key for source in sources}
             snapshot = state["source_snapshot_id"]
             if models and continuation:

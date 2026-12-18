@@ -383,6 +383,7 @@ class AnalysisEngine:
         self.policy, self.snapshot = models.policy, models.snapshot
         self.group_oracle = group_oracle
         self.semantic_only = semantic_only
+        self.single_pass = semantic_only and getattr(models, "single_pass", False)
         self.skip_resolved_joins = skip_resolved_joins
         self.strict_claim_schema = strict_claim_schema
         self.recover_truncated_statements = recover_truncated_statements
@@ -496,6 +497,13 @@ class AnalysisEngine:
             self.deferred[spec.role] += 1
             issue = "MODEL_BUDGET_DEFERRED"
         return result, issue
+
+    def recover_if_admitted(self, spec, earlier_issue):
+        if self.single_pass:
+            state = self.models.task_state(spec)
+            if not state or state["status"] != "SUCCEEDED":
+                return None, (state or {}).get("reason") or earlier_issue
+        return self.run_if_admitted(spec)
 
     def discovery(self, plan):
         result = {}
@@ -656,7 +664,7 @@ class AnalysisEngine:
                 pending.append((len(missing), window, statement_keys, missing))
         for _, window, statement_keys, missing in sorted(pending, key=lambda item: -item[0])[:MAX_STATEMENT_FOLLOWUPS]:
             spec = self.claim_spec(window, "analysis", self.policy.specialist, source_role=source_role)
-            added, problem = self.run_if_admitted(spec)
+            added, problem = self.recover_if_admitted(spec, issue)
             self.record_recovery(added, problem)
             if added:
                 recovered.extend(claim for claim in added["claims"] if claim_type(claim) in missing
@@ -688,7 +696,7 @@ class AnalysisEngine:
                     raise
                 added, problem = None, str(error)
             else:
-                added, problem = self.run_if_admitted(spec)
+                added, problem = self.recover_if_admitted(spec, issue)
             if added is None:
                 problem = problem or issue
                 unresolved.extend({"unit_id": unit["id"], "reason": problem} for unit in group)
@@ -791,6 +799,10 @@ class AnalysisEngine:
 
     def synthesis(self, successes, full_scope):
         records = [(batch, claim) for batch, result in successes for claim in result["claims"]]
+        if self.single_pass:
+            # Bağımsız inceleme bütün uzman iddialarını kapsar. Sentez, mantık ve
+            # ilişki içeren bulguları bir kez birleştirir; yerel özetleri tekrarlamaz.
+            records = [(batch, claim) for batch, claim in records if claim["kind"] != "summary"] or records
         groups = defaultdict(list)
         by_entity = {entity: (batch["component"], _module(batch))
                      for batch, _ in successes for unit in batch["units"] for entity in unit["entities"]}
@@ -801,6 +813,8 @@ class AnalysisEngine:
         width = self.review_width()
         reserve = (len(records) + width - 1) // width
         modules = self.synthesis_level(groups, "module", reserve)
+        if self.single_pass:
+            return modules
         components = defaultdict(list)
         for batch, result in modules:
             components[batch["component"]].extend((batch, claim) for claim in result["claims"])
@@ -946,7 +960,8 @@ class AnalysisEngine:
         for spec, window in self.verification_groups(records):
             result, issue = self.run_if_admitted(spec) if spec else (None, "ANALYSIS_CONTEXT_LIMIT")
             yield result, issue
-            if can_split and self.prompt_version in RECOVERY_VERSIONS and issue == REASONING_EXHAUSTED and len(window) > 1:
+            if (can_split and not self.single_pass and self.prompt_version in RECOVERY_VERSIONS
+                and issue == REASONING_EXHAUSTED and len(window) > 1):
                 # Yalnız görünür çıktı vermeden biten grup için daha dar kanıtla bir kez ayrıştırılır.
                 half = len(window) // 2
                 divisions = (_windows(window, 1) if self.prompt_version in SINGLE_REVIEW_VERSIONS
@@ -1204,7 +1219,7 @@ class AnalysisEngine:
         incomplete = (not full_scope or any(self.deferred.values()) or self.counts["discovery_open"] > 0
                       or any(state != "COMPLETE" and size for state, size in report["unit_states"].items())
                       or any(node["state"] != "COMPLETE" for node in self.nodes)
-                      or has_claims and not any(node["level"] == "project" for node in self.nodes))
+                      or has_claims and not self.single_pass and not any(node["level"] == "project" for node in self.nodes))
         execution_failed = (len(successes) != len(plan["batches"]) or any(self.deferred.values())
                             or self.counts["discovery_open"] > 0 or self.counts["pending_reviews"] > 0
                             or any(node["reason"] not in {None, "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED",

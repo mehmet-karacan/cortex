@@ -184,10 +184,11 @@ class ModelTask:
 
 class BuildModels:
     def __init__(self, queue, root, lease, stopped, client, policy, snapshot, project, save, *, reuse_cache,
-                 instructions=None, preprocessing=LEGACY_PREPROCESSING):
+                 instructions=None, preprocessing=LEGACY_PREPROCESSING, single_pass=False):
         self.queue, self.lease, self.stopped, self.client = queue, lease, stopped, client
         self.policy, self.snapshot, self.save = policy, snapshot, save
         self.instructions = instructions or {}
+        self.single_pass = single_pass
         self.directory = root / "model-checkpoints"
         embedding = policy.profile(policy.embedding_alias)
         dimensions = embedding["dimensions"] if embedding else 1024
@@ -616,7 +617,8 @@ class BuildModels:
                     if self.stopped.wait(0.2):
                         raise ModelFault("MODEL_CANCELLED") from None
                     continue
-                if spec.limits and spec.operation == "completion" and not error.unknown and repairs < 2:
+                if (spec.limits and spec.operation == "completion" and not self.single_pass
+                    and not error.unknown and repairs < 2):
                     if error.response_status in {400, 422} and "response_format" in data:
                         if data["response_format"].get("type") == "json_schema":
                             data = data | {"response_format": {"type": "json_object"}}
@@ -635,7 +637,8 @@ class BuildModels:
                 delay = max(error.retry_after or 0, 0.2 * 2 ** retries)
                 with self._rate_lock:
                     self._next_request_at = max(self._next_request_at, time.monotonic() + delay)
-                if error.unknown or retries >= 2 or delay > MAX_RETRY_DELAY:
+                if (error.unknown or retries >= 2 or delay > MAX_RETRY_DELAY
+                    or self.single_pass and spec.operation == "completion"):
                     raise
                 retries += 1
             else:
