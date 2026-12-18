@@ -1,6 +1,6 @@
 # Cortex nihai sadeleştirme ve SKY kabulü
 
-**TLCSKY-11585 · 18.12.2026 · AÇIK**
+**TLCSKY-11585 · 18.12.2026 · TAMAMLANDI**
 
 Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas alır. Önceki yayın kapıları ve kabul eşiği kararları tarihsel kayıttır. Önceki çalışma `c284df1` revizyonunda korunur.
 
@@ -17,12 +17,12 @@ Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas
 | Adım | Durum | Kanıt |
 | --- | --- | --- |
 | Gerçek SKY kaynak edinimi | PASS | Üç izlenen Git snapshot'ı ve gerçek XML yönetim kaynaklarına kaydedildi. XML yüklemesi HTTP 202. |
-| Gerçek LiteLLM ile normal SKY taraması | RUNNING | Özgün işin 10.157 uzman grubunun tamamı işlendi. Günlük sentez çapraz kapsama odaklanır; yerel bulgular doğrudan gruplu bağımsız incelemeye gider. Kaynağıyla zaten doğrulanmış yapısal bağlar korunur. Modelin ek ilişki açıklamaları doğrulanmış kayıt olarak yayımlanmaz. |
+| Gerçek LiteLLM ile normal SKY taraması | PASS | Dört gerçek kaynakla uzman analizi, sentez, bağımsız inceleme ve embedding tamamlandı. Açık bulgular tarama kaydında korundu. |
 | SKY yapısal tanı koşumu | PASS | Dört gerçek kaynak, 148.118 nesne, 289.287 ilişki ve 486.060 kanıt. Yerel SQLite gerçek MCP istemcisinde açıldı. |
 | Yerel akış, SQLite ve MCP regresyonu | PASS | Kontrollü günlük tarama, tek dosya indirme ve SQLite değişim testleri. |
 | Dört ekranlı yerel yönetim | PASS | Edge standart koşumu, üç hedefli senaryo ve dört gerçek SKY kaynağıyla açık/koyu görünüm. |
-| Son gerçek SKY model ve MCP kabulü | NOT_RUN | Gerçek modelle üretilmiş nihai SKY dosyası bekleniyor. |
+| Son gerçek SKY model ve MCP kabulü | PASS | Beş araç ve gerçek Oracle ile ODI hibrit sorguları geçti. MCP dosyayı aynı süreçte yeniledi. |
 
-Yapısal SKY SQLite dosyası yerelde `local/daily-sky/mcp/sky.sqlite` yolundadır. Yeni iş doğrulanana kadar mevcut dosya kullanılabilir. Uzak Bitbucket doğrulaması yapılmadı ve SKY Git snapshot'larıyla devam edildi.
+Güncel SKY SQLite dosyası `local/daily-sky/mcp/sky.sqlite` yolundadır ve Taramalar ekranından indirilebilir. Bitbucket uzak bağlantısı kullanılmadı. SKY Git kaynakları yerel snapshot olarak doğrulandı.
 
 [Uygulama son kararları](02_KARAR_KAYDI.md) · [Doğrulama kanıtları](16_DOGRULAMA_SONUCLARI.md) · [Yerel kurulum](../README.md)
