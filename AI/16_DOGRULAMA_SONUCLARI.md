@@ -1012,3 +1012,11 @@ GPU adayı 7e8bb4b7-617e-4c7d-9cff-ab616622665e aynı altı girdiyi ve aynı ODI
 Paket 209.035 nesne, 340.565 ilişki, 510.478 kanıt ve 209.954 vektör içerir. Çapraz bağlantılarda ODI–DDL 7.157 doğrulanmış bağ, backend–DDL bir doğrulanmış ve 155 aday bağ, frontend–backend 592 aday çağrı bağı oluştu. Gerçek MCP istemcisi üç kaynak çiftinin ilişki durumunu ve iki ayrı kaynak kanıtını doğruladı. Hibrit arama başarılı oldu. MCP `partial` kapsamı 22.924 toplam açık kayıt bildirir; bunun 4.377'si açık analiz birimidir.
 
 Paketin yazılmış SQLite dosyası ve sonuç checkpoint'i worker kesintisi sonrası model tekrarı olmadan eşleştirildi. Dosya 2.271.932.416 bayt olduğundan 4 GiB yerel manifest sınırı uygulandı. Arşiv ve MCP dosyası doğrulandı. Açık birimlerin büyük grupları model çıktı biçimi (1.639), referans reddi (787), bekleyen inceleme (455), güvenlik denetimi (445) ve yetersiz kanıttır (441). Bu sonuç semantik kapsamın kısmi kaldığını gösterir.
+
+## SKY · Kalan açık birimlerin kaynak kanıtıyla tamamlanması
+
+Kullanıcının 4.377 açık birime ilişkin ek talimatı aynı snapshot üzerinde yürütüldü. İlk hedefli koşumda 3.086 birim kaynak veya önceki incelemelerle kapsandı, 572 yeni uzman isteği kullanıldı. Oracle niteleyici normalizasyonu ve doğrulanmış ODI native eşleme kanıtı sonraki kanıt odaklı işte 616 birimi kapattı. Son kaynak bildirimi ve eksik inceleme işi 115 birimi kaynakla kapsadı. Son iki işte yeni uzman çağrısı sıfırdır. Model geçidinin iki embedding hız sınırı hatasından sonra yalnız eksik vektör istekleri tamamlandı.
+
+Sonuç 14.690 tamamlanan ve 224 açık analiz birimidir. Açık birim sayısı 4.377'den 224'e düşerek 4.153 azaldı. 118 hedef belirsizliği, 35 yetersiz kanıt, 23 desteklenmeyen iddia, 12 güvenlik reddi ve 36 diğer model/inceleme açığı doğrulanmış bilgi olarak yayımlanmadı.
+
+Gerçek paket 2.579.423.232 bayt, 237.218 nesne, 366.845 ilişki, 530.990 kanıt ve 241.805 vektör içerir. 7.905 çapraz kaynak ilişkisi korunmuştur. Çalışan MCP dosyayı yeniledi; Java ve SQL doğrulanmış kaynak olguları sözcüksel aramada, üç çapraz kaynak ilişkisi iki tarafın kanıtlarıyla ve Oracle sorgusu hibrit modda doğrulandı. MCP kapsamı `partial`, açık kayıt sayısı 18.771'dir. Paket SHA-256 `011701c612a25e26d7643aa3910e64577deaf86a5551783e4380504b03256f1b`.

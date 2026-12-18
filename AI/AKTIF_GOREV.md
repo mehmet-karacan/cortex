@@ -43,4 +43,15 @@ Worker sonlandırma kaydından önce kesildi. Yazılmış SQLite, hash doğrulan
 
 ## Kalan semantik birimlerin kaynak odaklı onarımı
 
-Kullanıcı kalan 4.377 açık birimin yeniden tam tarama yapılmadan giderilmesini istedi. Önceki iki koşumun doğrulanmış paketi ve analiz/inceleme checkpoint'leri temel alınır. SQL sözdizimi, Java koşulları ve güvenli yöntem gövdeleri, ODI ifadeleri ile mevcut kanıtları tamamen kapsayan bağımsız incelemeler doğrudan kullanılır. Gerçek hedef belirsizliği ve çözülemeyen kanıtlar açık kalır. Kalan gerekli model işi tek geçişli yapılır. Son gerçek MCP doğrulaması bekleniyor.
+Kullanıcı kalan 4.377 açık birimin yeniden tam tarama yapılmadan giderilmesini istedi. Aynı dört kaynak snapshot'ında hedefli onarım ve iki kanıt odaklı kapanış işi başarıyla tamamlandı. 4.153 birim daha kapandı. Toplam 14.914 analiz biriminin 14.690'ı tamamlandı (%98,5), 224 birim açık kaldı. Bu nedenle semantik kapsam kısmidir. Kanıt odaklı iki işte yeni uzman çağrısı yapılmadı.
+
+| Güncel sonuç | Değer |
+| --- | --- |
+| SQLite | 2.579.423.232 bayt |
+| Nesne / ilişki / kanıt | 237.218 / 366.845 / 530.990 |
+| Arama parçası ve vektör | 241.805 / 241.805 |
+| Çapraz kaynak ilişkisi | 7.905 (7.158 doğrulanmış, 747 aday) |
+| MCP doğrulaması | SQL ve Java kaynak olgusu, üç çapraz kaynak çifti, kaynak kanıtı ve hibrit arama PASS |
+| MCP kapsamı | partial; 18.547 yapısal açık ve 224 açık analiz birimi |
+
+Kalan birimler 107 çözülemeyen hedef, 11 belirsiz hedef, 35 yetersiz kanıt, 23 desteklenmeyen iddia, 12 güvenlik reddi ve 36 diğer model/inceleme sonucu olarak kaydedildi. Son SQLite dosyası tarama geçmişinden alındı ve `local/daily-sky/mcp/sky.sqlite` yoluna atomik yerleştirildi. SHA-256 `011701c612a25e26d7643aa3910e64577deaf86a5551783e4380504b03256f1b`. Önceki paketler arşivde korunur.
