@@ -38,7 +38,7 @@ ODI_METADATA_FIELDS = {None, "IDataSet", "IDataSet/ITable", "TargetTable", "ITab
 UNCERTAIN_REASONS = {"UNRESOLVED_TARGET", "AMBIGUOUS_TARGET", "CONFLICTING_EVIDENCE", "INSUFFICIENT_EVIDENCE", "CLAIM_NOT_SUPPORTED"}
 
 
-def queue_repair(queue, previous, actor, project_codes):
+def queue_repair(queue, previous, actor, project_codes, *, evidence_only=False):
     with transaction(queue.path) as db:
         state = queue._select(db, previous, project_codes)
         artifact = db.execute("SELECT * FROM build_artifact WHERE job_id=? AND status='VALIDATED'", (previous,)).fetchone()
@@ -47,7 +47,8 @@ def queue_repair(queue, previous, actor, project_codes):
         if (state["status"] != "SUCCEEDED" or not artifact or not parse_json(tasks.get("acquire") or "{}").get("daily")
                 or not parse_json(tasks.get("analysis-plan") or "{}").get("finished")):
             raise ValueError("ANALYSIS_REPAIR_BASELINE_INVALID")
-        key = identity("daily-analysis-repair-v1", previous, artifact["package_id"])
+        key = identity("daily-analysis-repair-evidence-v1" if evidence_only else "daily-analysis-repair-v1",
+                       previous, artifact["package_id"])
         existing = db.execute("SELECT id FROM job WHERE idempotency_key=?", (key,)).fetchone()
         if existing:
             return existing[0]
@@ -59,7 +60,7 @@ def queue_repair(queue, previous, actor, project_codes):
                    "updated_by,updated_at) VALUES (?,?,?,?,'QUEUED','analysis',?,?,?,?)",
                    (job, state["project_id"], state["source_snapshot_id"], key, actor, stamp, actor, stamp))
         baseline = canonical({"job": previous, "package_id": artifact["package_id"],
-                              "manifest_sha256": artifact["manifest_sha256"]})
+                              "manifest_sha256": artifact["manifest_sha256"], "evidence_only": evidence_only})
         for task_key, value, status in (("acquire", tasks["acquire"], "SUCCEEDED"),
                                         ("build-policy", tasks["build-policy"], "SUCCEEDED"),
                                         (REPAIR_TASK, baseline, "PENDING")):
@@ -555,7 +556,9 @@ def repair_worker(queue, root, lease, cancelled, baseline):
             models = BuildModels(queue, root, lease, cancelled, client, policy, state["source_snapshot_id"], state["project_id"],
                                  _save_object, reuse_cache=True, instructions=pinned, preprocessing=parse_json(saved["acquire"])["embedding_preprocessing"],
                                  single_pass=True)
-            engine = AnalysisEngine(models, {source.key for source in sources}, sources, semantic_only=True, strict_claim_schema=True)
+            evidence_only = baseline.get("evidence_only", False)
+            engine = AnalysisEngine(models, {source.key for source in sources}, sources, semantic_only=True, strict_claim_schema=True,
+                                    review_group_size=4 if evidence_only else None)
             engine.prompt_version = PROMPT
             stage = Path(temp) / "knowledge.sqlite"
             shutil.copyfile(original, stage)
@@ -572,6 +575,8 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                 prior_units = _reviewed_units(index, claims, reviewed)
                 deterministic.update(prior_units)
                 items = [item for item in items if item["units"][0].get("reason") not in TARGET_UNCERTAINTY]
+                if evidence_only:
+                    items = []
                 original_batches = list(_group_items(items))
                 with transaction(queue.path) as db:
                     attempted = {key for (key,) in db.execute("SELECT DISTINCT t.task_key FROM task t JOIN model_call c ON c.task_id=t.id "
@@ -592,14 +597,14 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                     "requests_planned": len(batches), "cross_source": cross, "deterministic_units": len(deterministic),
                     "source_expression_records": expression_count, "source_syntax_records": source_fact_count,
                     "previously_reviewed_units": len(prior_units),
-                    "reused_pending_review_units": len(successes)}}
+                    "reused_pending_review_units": len(successes), "evidence_only": evidence_only}}
                 with transaction(queue.path) as db:
                     queue._owned(db, lease, queue._time())
                     db.execute("INSERT INTO task (id,job_id,task_key,kind,status,input_fingerprint,checkpoint_json) "
                                "VALUES (?,?,'analysis-plan','analysis','RUNNING',?,?) ON CONFLICT(job_id,task_key) "
                                "DO UPDATE SET status='RUNNING',checkpoint_json=excluded.checkpoint_json",
                                (str(uuid4()), lease.job, report["index_sha256"], canonical(pending_report)))
-                build_progress.transition(queue, lease, "analysis", "RUNNING")
+                build_progress.transition(queue, lease, "analysis", "RUNNING" if batches else "SKIPPED")
 
                 def analyze(batch):
                     try:
@@ -622,7 +627,8 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                     else:
                         outcomes[batch["id"]] = ("OPEN", issue, {unit["id"]: "OPEN" for unit in batch["units"]},
                                                    {unit["id"]: issue for unit in batch["units"]})
-                build_progress.transition(queue, lease, "analysis", "PARTIAL" if outcomes else "SUCCEEDED")
+                if batches:
+                    build_progress.transition(queue, lease, "analysis", "PARTIAL" if outcomes else "SUCCEEDED")
                 build_progress.transition(queue, lease, "synthesis", "SKIPPED")
                 build_progress.transition(queue, lease, "verification", "RUNNING")
                 engine.verify(database, project, successes, [], outcomes, structurally_covered_relations(database, successes))
@@ -631,6 +637,7 @@ def repair_worker(queue, root, lease, cancelled, baseline):
                                                {"requests_planned": len(batches), "cross_source": cross, "claims": dict(engine.counts),
                                                 "source_expression_records": expression_count, "source_syntax_records": source_fact_count,
                                                 "previously_reviewed_units": len(prior_units),
+                                                "evidence_only": evidence_only,
                                                 "previous_job": previous})
                 _semantic_coverage(database, index)
                 report["index_sha256"] = digest(canonical(index).encode())

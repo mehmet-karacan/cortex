@@ -13,7 +13,7 @@ class SourceFactRepairTests(unittest.TestCase):
     def test_exact_sql_and_java_conditions_preserve_unresolved_targets(self):
         java = "package demo; class Service { boolean check(int value) { if (value >= 5) return false; return true; } }"
         table = "CREATE TABLE APP.ORDERS (ID NUMBER);"
-        ddl = "CREATE VIEW APP.ACTIVE_ROWS (ID) AS\nSELECT t.ID FROM APP.ORDERS t WHERE t.ID > 5;"
+        ddl = "CREATE OR REPLACE FORCE EDITIONABLE VIEW APP.ACTIVE_ROWS (ID) AS\nSELECT t.ID FROM APP.ORDERS t WHERE t.ID > 5;"
         sources = [Source("backend", "document", "backend", "fixture", (SourceFile("Service.java", digest(java.encode()), java, "ACCEPTED"),), ("catalog:read",)),
                    Source("ddl", "ddl_export", "db", "fixture", (SourceFile("table.sql", digest(table.encode()), table, "ACCEPTED"),
                           SourceFile("view.sql", digest(ddl.encode()), ddl, "ACCEPTED")), ("catalog:read",), namespace="fixture")]

@@ -375,7 +375,7 @@ def structural_plan(database, queue, lease, snapshot, expected_sources, sources,
 
 class AnalysisEngine:
     def __init__(self, models, expected_sources, sources, *, group_oracle=False, strict_claim_schema=False,
-                 recover_truncated_statements=False, semantic_only=False, skip_resolved_joins=False):
+                 recover_truncated_statements=False, semantic_only=False, skip_resolved_joins=False, review_group_size=None):
         # ModelTask is defined by the existing worker checkpoint implementation.
         from apps.management.build_models import ModelTask
         self.ModelTask = ModelTask
@@ -384,6 +384,7 @@ class AnalysisEngine:
         self.group_oracle = group_oracle
         self.semantic_only = semantic_only
         self.single_pass = semantic_only and getattr(models, "single_pass", False)
+        self.review_group_size = review_group_size
         self.skip_resolved_joins = skip_resolved_joins
         self.strict_claim_schema = strict_claim_schema
         self.recover_truncated_statements = recover_truncated_statements
@@ -435,6 +436,8 @@ class AnalysisEngine:
         return min(3072, reasoning + visible)
 
     def review_width(self):
+        if getattr(self, "review_group_size", None) is not None:
+            return self.review_group_size
         if self.single_pass:
             return REVIEW_WIDTH
         return 4 if self.prompt_version in CLAUSE_VERSIONS else REVIEW_WIDTH

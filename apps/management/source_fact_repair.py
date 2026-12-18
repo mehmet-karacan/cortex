@@ -16,6 +16,8 @@ from packages.contracts import parse_json
 TARGET_UNCERTAINTY = {"UNRESOLVED_TARGET", "AMBIGUOUS_TARGET", "CONFLICTING_EVIDENCE"}
 ODI_EXPRESSIONS = {"ITxtMap", "ITxtSql", "Txt", "DefITxt", "ColITxt"}
 SQL_CONTEXTS = {"oracle_sql_comparison": "business_rule", "oracle_sql_aggregate": "transformation"}
+ODI_NATIVE_MAPPING = re.compile(r"(?:Snp[A-Za-z]+|physical_[a-z_]+)(?:\.[0-9]+)+\s+→\s+"
+                                r"(?:Snp[A-Za-z]+|physical_[a-z_]+)(?:\.[0-9]+)+")
 
 
 def _safe_text(value, tokens):
@@ -128,7 +130,12 @@ def _parse_sql(text):
 
 
 def _sql_facts(code):
-    tree = _parse_sql(code)
+    from packages.compiler.oracle import _without_oracle_view_modifiers
+
+    if not code:
+        return None
+    normalized = _without_oracle_view_modifiers(code)
+    tree = _parse_sql(normalized)
     if isinstance(tree, exp.Create) and tree.args.get("kind") == "VIEW" and isinstance(tree.expression, exp.Query):
         tree = tree.expression
     if not isinstance(tree, (exp.Query, exp.Insert, exp.Update, exp.Delete, exp.Merge)):
@@ -195,13 +202,15 @@ def resolve_source_facts(database, index, sources):
              and unit.get("reason") not in TARGET_UNCERTAINTY]
     needed = {key for _, unit in units for key in unit["evidence_ids"]}
     proofs = _proofs(database, needed)
-    bindings, verified, existing, definitions = defaultdict(set), set(), set(), defaultdict(set)
-    for evidence, origin, target, status in database.execute(
-        "SELECT l.evidence_id,r.from_entity_id,r.to_entity_id,r.verification_status FROM relation_evidence l JOIN relation r ON r.id=l.relation_id"):
+    bindings, verified, existing, definitions, native_mappings = defaultdict(set), set(), set(), defaultdict(set), set()
+    for evidence, origin, target, status, kind in database.execute(
+        "SELECT l.evidence_id,r.from_entity_id,r.to_entity_id,r.verification_status,r.kind FROM relation_evidence l JOIN relation r ON r.id=l.relation_id"):
         if evidence in needed:
             bindings[evidence].update((origin, target))
             if status == "VERIFIED":
                 verified.add(evidence)
+                if kind == "maps_to":
+                    native_mappings.add(evidence)
     for evidence, identifier, status, kind, link in database.execute(
         "SELECT l.evidence_id,e.id,e.verification_status,e.kind,l.claim_kind FROM entity_evidence l JOIN entity e ON e.id=l.entity_id"):
         if evidence in needed:
@@ -255,6 +264,9 @@ def resolve_source_facts(database, index, sources):
                 text = slices.java_method(proof)
                 if text:
                     facts = (("process", "Java yöntem kaynak gövdesi", text),)
+            elif field == "ITxtMap" and key in native_mappings and ODI_NATIVE_MAPPING.fullmatch(proof["excerpt"].strip()):
+                semantic_covered = True
+                continue
             elif field in ODI_EXPRESSIONS:
                 facts = _odi_fact(proof)
             elif unit["kind"] == "document_section" and key in verified:

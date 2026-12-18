@@ -26,6 +26,7 @@ def main():
     repair.add_argument("database", type=Path)
     repair.add_argument("--job", required=True)
     repair.add_argument("--project", required=True)
+    repair.add_argument("--evidence-only", action="store_true")
     arguments = parser.parse_args()
     try:
         if arguments.operation == "init":
@@ -39,7 +40,8 @@ def main():
         elif arguments.operation == "repair":
             from apps.management.analysis_repair import queue_repair
             from apps.management.queue import Queue
-            print(queue_repair(Queue(arguments.database), arguments.job, "local-repair", {arguments.project}))
+            print(queue_repair(Queue(arguments.database), arguments.job, "local-repair", {arguments.project},
+                               evidence_only=arguments.evidence_only))
         else:
             from apps.management.local import work
             work(arguments.database, arguments.workspace, str(uuid4()), arguments.once)
