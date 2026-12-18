@@ -1,4 +1,6 @@
 import unittest
+import sqlite3
+from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -157,6 +159,20 @@ class OdiTests(unittest.TestCase):
                                     for r in result.relations))
                 self.assertEqual(any(r.origin[0] == r.target[0] == "odi_physical_column" for r in result.relations), expected)
         original = "<Root>" + "".join(rows) + "</Root>"
+        ddl = "CREATE TABLE APP.T_IN (ID NUMBER); CREATE TABLE APP.T_OUT (ID NUMBER);"
+        xml = sanitize_odi(original.encode())
+        with TemporaryDirectory() as directory:
+            sources = [Source("odi", "odi_export", "odi", "fixture", (SourceFile("sample.xml", digest(xml.encode()), xml, "ACCEPTED"),), ("catalog:read",)),
+                       Source("ddl", "ddl_export", "ddl", "fixture", (SourceFile("schema.sql", digest(ddl.encode()), ddl, "ACCEPTED"),), ("catalog:read",))]
+            package = Path(directory) / "package"
+            build_package(package, "gpu", "fixture", sources)
+            with closing(sqlite3.connect(package / "knowledge.sqlite")) as database:
+                matches = database.execute("SELECT a.kind,b.kind,r.verification_status,count(DISTINCT l.evidence_id) "
+                                           "FROM relation r JOIN entity a ON a.id=r.from_entity_id JOIN entity b ON b.id=r.to_entity_id "
+                                           "JOIN relation_evidence l ON l.relation_id=r.id WHERE r.kind='maps_to' AND b.kind IN ('table','column') "
+                                           "GROUP BY r.id ORDER BY a.kind").fetchall()
+                self.assertEqual(len(matches), 4)
+                self.assertTrue(all(status == "VERIFIED" and proofs >= 2 for _, _, status, proofs in matches))
         for qualified, expected in (("APP.T_IN.ID", True), ("OTHER.T_IN.ID", False), ("APP.T_OUT.ID", False)):
             with self.subTest(qualified=qualified):
                 result = analyze_odi(sanitize_odi(original.replace("SRC.ID", qualified).encode()))

@@ -908,12 +908,18 @@ def _record_indexing(db, job, manifest, models):
 def worker_build(queue, root, lease, cancelled):
     with transaction(queue.path) as db:
         state = queue._owned(db, lease, queue._time())
+        repair = db.execute("SELECT checkpoint_json FROM task WHERE job_id=? AND task_key='analysis-repair'",
+                            (lease.job,)).fetchone()
         preview = {row["task_key"]: dict(row) for row in db.execute(
             "SELECT id,task_key,status FROM task WHERE job_id=? AND task_key IN (?,?)",
             (lease.job, PREVIEW_TASK, QUERY_TASK),
         )}
         if preview:
             project = db.execute("SELECT code FROM project WHERE id=?", (state["project_id"],)).fetchone()[0]
+    if repair:
+        from apps.management.analysis_repair import repair_worker
+        repair_worker(queue, root, lease, cancelled, parse_json(repair[0]))
+        return
     if preview:
         run_preview(queue, lease, cancelled, project, preview)
         return

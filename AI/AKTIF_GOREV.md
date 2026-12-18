@@ -1,6 +1,6 @@
 # Cortex nihai sadeleştirme ve SKY kabulü
 
-**TLCSKY-11585 · 18.12.2026 · TAMAMLANDI**
+**TLCSKY-11585 · 18.12.2026 · AÇIK (hedefli onarım)**
 
 Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas alır. Önceki yayın kapıları ve kabul eşiği kararları tarihsel kayıttır. Önceki çalışma `c284df1` revizyonunda korunur.
 
@@ -24,5 +24,9 @@ Kullanıcının 18.12.2026 tarihli nihai görevi günlük yerel kullanımı esas
 | Son gerçek SKY model ve MCP kabulü | PASS | Beş araç ve gerçek Oracle ile ODI hibrit sorguları geçti. MCP dosyayı aynı süreçte yeniledi. |
 
 Güncel SKY SQLite dosyası `local/daily-sky/mcp/sky.sqlite` yolundadır ve Taramalar ekranından indirilebilir. Bitbucket uzak bağlantısı kullanılmadı. SKY Git kaynakları yerel snapshot olarak doğrulandı.
+
+## Hedefli semantik ve çapraz kaynak onarımı
+
+Kullanıcı, tamamlanmış taramadaki 9.225 açık analiz biriminin ve çapraz kaynak bağlantılarının giderilmesini istedi. Sağlıklı SQLite ve 5.689 tamamlanan analiz birimi korunur. Onarım aynı sabit snapshot'ın açık kanıt pencerelerini kullanır, önceki başarılı modeli veya vektörü tekrarlamaz. Kaynağıyla kesinleşen ODI/DDL bağları referans kanıtıyla kaydedilir. Dağıtım öneki veya etkin şema belirsiz HTTP/JPA eşleşmeleri aday olarak gösterilir. Güncel açık birim sayısı MCP kapsamına yansıtılır. Son SQLite ve gerçek MCP çapraz kaynak kontrolleri bekleniyor.
 
 [Uygulama son kararları](02_KARAR_KAYDI.md) · [Doğrulama kanıtları](16_DOGRULAMA_SONUCLARI.md) · [Yerel kurulum](../README.md)

@@ -383,6 +383,8 @@ def _manifest(database, project, package, snapshot, sources, expected_sources, b
         analyses.append(_compile_source(database, project, source, analyze_file, cache))
     on_stage("resolve")
     _resolve_project(database, analyses)
+    from packages.compiler.cross_source import resolve_cross_source
+    resolve_cross_source(database, sources)
     items = [analysis.manifest for analysis in analyses]
     oracle_kinds = {"table", "view", "sequence", "index", "synonym", "oracle_export_unit", "package",
                     "routine", "procedure", "function", "oracle_object", "oracle_package_spec", "oracle_callable"}

@@ -70,19 +70,29 @@ class PreviousVectors:
         return None
 
 
-def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None, previous=None):
+def index_vectors(database, profile, encode_batch, *, batch_size=16, byte_limit=None, on_plan=None, previous=None,
+                  missing_only=False):
     identifier = _model_id(profile)
-    database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
-                     (identifier, profile.alias, profile.fingerprint, profile.dimensions,
-                      profile.tokenizer, profile.max_tokens))
+    if missing_only:
+        stored = database.execute("SELECT id,model_alias,deployment_fingerprint,dimensions,tokenizer_version,max_input_tokens "
+                                  "FROM vector_model").fetchall()
+        if stored != [(identifier, profile.alias, profile.fingerprint, profile.dimensions, profile.tokenizer, profile.max_tokens)]:
+            raise ValueError("EMBEDDING_IDENTITY_MISMATCH")
+    else:
+        database.execute("INSERT INTO vector_model VALUES (?,?,?,?, 'float32-le','cosine',1,?,?)",
+                         (identifier, profile.alias, profile.fingerprint, profile.dimensions,
+                          profile.tokenizer, profile.max_tokens))
     contextual = profile.preprocessing == CONTEXT_PREPROCESSING
     if contextual:
-        select_chunks = """SELECT json_group_array(id), context_prefix || char(10) || title, body,visibility_scope
+        missing = "AND NOT EXISTS(SELECT 1 FROM chunk_vector v WHERE v.chunk_id=chunk.id)" if missing_only else ""
+        select_chunks = f"""SELECT json_group_array(id), context_prefix || char(10) || title, body,visibility_scope
                            FROM chunk
                            WHERE length(CAST(context_prefix || char(10) || title || char(10) || body AS BLOB)) <= 1024
+                           {missing}
                            GROUP BY context_prefix,title,body,visibility_scope ORDER BY min(id)"""
     else:
-        select_chunks = "SELECT id,title,body FROM chunk ORDER BY id"
+        missing = "WHERE NOT EXISTS(SELECT 1 FROM chunk_vector v WHERE v.chunk_id=chunk.id)" if missing_only else ""
+        select_chunks = f"SELECT id,title,body FROM chunk {missing} ORDER BY id"
 
     def remaining(chunks, *, reuse):
         for keys, title, body, *scope in chunks:

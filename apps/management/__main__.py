@@ -22,6 +22,10 @@ def main():
     worker.add_argument("database", type=Path)
     worker.add_argument("--workspace", type=Path, required=True)
     worker.add_argument("--once", action="store_true")
+    repair = commands.add_parser("repair")
+    repair.add_argument("database", type=Path)
+    repair.add_argument("--job", required=True)
+    repair.add_argument("--project", required=True)
     arguments = parser.parse_args()
     try:
         if arguments.operation == "init":
@@ -32,6 +36,10 @@ def main():
         elif arguments.operation == "serve":
             from apps.management.local import serve
             serve(arguments.database, arguments.workspace, arguments.port)
+        elif arguments.operation == "repair":
+            from apps.management.analysis_repair import queue_repair
+            from apps.management.queue import Queue
+            print(queue_repair(Queue(arguments.database), arguments.job, "local-repair", {arguments.project}))
         else:
             from apps.management.local import work
             work(arguments.database, arguments.workspace, str(uuid4()), arguments.once)

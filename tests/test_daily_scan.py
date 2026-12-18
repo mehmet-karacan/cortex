@@ -199,6 +199,31 @@ class DailyScanTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT status,error_code FROM job").fetchone(), ("FAILED", "SCAN_ANALYSIS_INCOMPLETE"))
 
+    def test_repair_reuses_completed_catalog_and_processes_only_open_units(self):
+        from apps.management.analysis_repair import queue_repair
+
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.COST(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 2; END;",
+                      filename="routine.sql", component="valid")
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.PRICE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 3; END;",
+                      filename="open.sql", component="open")
+        self.rejected_source = "open"
+        first = self.scan()
+        previous = self.root / "packages" / first["package_id"] / "knowledge.sqlite"
+        first_bytes = previous.read_bytes()
+        self.rejected_source = None
+        self.calls.clear()
+        queue = Queue(self.db)
+        job = queue_repair(queue, first["id"], "fixture", {"deneme"})
+        self.assertTrue(run_once(queue, "fixture", lambda lease, stop: worker_build(queue, self.root, lease, stop)))
+        repaired = self.client.get(f"/api/v1/jobs/{job}").json()
+        self.assertEqual(repaired["status"], "SUCCEEDED")
+        self.assertTrue(repaired["current_sqlite"])
+        self.assertEqual(previous.read_bytes(), first_bytes)
+        self.assertEqual(sum(role == "analysis" for role, _ in self.calls), 1)
+        self.assertFalse(any(role in {"discovery", "synthesis"} for role, _ in self.calls))
+        plan = self.client.get(f"/api/v1/jobs/{job}/analysis").json()["plan"]
+        self.assertEqual(plan["unit_states"].get("OPEN", 0), 0)
+
     def test_custom_embedding_alias_is_recorded_and_isolates_vector_reuse(self):
         ddl = "CREATE TABLE SAMPLED (ID NUMBER);"
         item = SourceFile("fixture.sql", digest(ddl.encode()), ddl, "ACCEPTED")
