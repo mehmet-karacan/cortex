@@ -435,6 +435,8 @@ class AnalysisEngine:
         return min(3072, reasoning + visible)
 
     def review_width(self):
+        if self.single_pass:
+            return REVIEW_WIDTH
         return 4 if self.prompt_version in CLAUSE_VERSIONS else REVIEW_WIDTH
 
     def spec(self, key, role, alias, instruction, payload, check, context_id, items=1, technology=None, expert=None):
@@ -837,14 +839,28 @@ class AnalysisEngine:
     def synthesis_level(self, groups, scope, reserve, *, structural=()):
         windows = ((group, window) for group, members in sorted(groups.items())
                    for window in _windows(members, SYNTHESIS_WIDTH))
-        if structural:
-            # Önceki sentez checkpoint'lerinin pencere kimliğini ve sonuçlarını koru.
-            # Aynı modüldeki salt yapısal bağları tekrar özetletme.
+        if self.single_pass:
             existing = self.models.existing_tasks("synthesis")
-            windows = ((group, window) for group, window in windows
-                       if len(group) > 1 or any(claim["claim_id"] not in structural for _, claim in window)
-                       or "synthesis-" + identity("synthesis", scope, group,
-                                                  [claim["claim_id"] for _, claim in window]) in existing)
+
+            def cross_layer_windows(planned):
+                selected = False
+                fallback = None
+                for group, window in planned:
+                    key = "synthesis-" + identity("synthesis", scope, group,
+                                                  [claim["claim_id"] for _, claim in window])
+                    cross_source = any(batch["evidence"][ref["id"]]["source"] != batch["source"]
+                                       for batch, claim in window for ref in claim["evidence"])
+                    if key in existing or len(group) > 1 or cross_source:
+                        selected = True
+                        yield group, window
+                    elif fallback is None and any(claim["claim_id"] not in structural for _, claim in window):
+                        fallback = (group, window)
+                if not selected and fallback is not None:
+                    yield fallback
+
+            # Yerel iş kuralları doğrudan bağımsız incelemeye gider. Sentez yalnız
+            # çapraz kapsamları ve mevcut checkpoint'leri işler.
+            windows = cross_layer_windows(windows)
         if not (self.semantic_only and self.policy.budget.unlimited):
             return [entry for group, window in windows for entry in self.synthesis_node(window, scope, group, reserve)]
 

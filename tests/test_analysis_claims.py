@@ -72,6 +72,22 @@ def proofs(database, identifiers):
 
 
 class ClaimProtocolTests(unittest.TestCase):
+    def test_daily_synthesis_reuses_checkpoints_and_only_combines_cross_module_findings(self):
+        engine = object.__new__(AnalysisEngine)
+        engine.single_pass = True
+        engine.semantic_only = False
+        first = (("service", "first"),)
+        local = (("service", "local"),)
+        cross = (("service", "first"), ("service", "other"))
+        batch = {"source": "backend", "evidence": {}}
+        groups = {group: [(batch, {"claim_id": key, "evidence": []})]
+                  for group, key in ((first, "previous"), (local, "local"), (cross, "cross"))}
+        saved = "synthesis-" + identity("synthesis", "module", first, ["previous"])
+        engine.models = SimpleNamespace(existing_tasks=lambda role: {saved})
+        engine.synthesis_node = Mock(side_effect=lambda records, *_: [records[0][1]["claim_id"]])
+        self.assertEqual(engine.synthesis_level(groups, "module", 0), ["previous", "cross"])
+        self.assertEqual(engine.synthesis_node.call_count, 2)
+
     def test_review_response_schema_uses_only_current_aliases(self):
         response_format = review_format({"context_id": "current", "claims": [{"claim_id": "C2"}], "evidence": {"E3": {}}})
         schema = response_format["json_schema"]["schema"]
