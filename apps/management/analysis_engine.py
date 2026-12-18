@@ -12,6 +12,7 @@ from apps.management import build_progress
 from apps.management.analysis_claims import (
     CLAIM_FIELDS, CLAIM_KINDS, UNRESOLVED_REASONS, COMPACT_CLAIMS_INSTRUCTION, COMPACT_REVIEWS_INSTRUCTION,
     CORRECTABLE_OUTPUT_ERRORS, OUTPUT_INCOMPLETE, OUTPUT_SHAPE, REASONING_EXHAUSTED, REFERENCE_REJECTED, RELATION_UNPROVEN,
+    OUTPUT_FILTERED, SECURITY_REJECTED,
     ClaimContract, ReviewContract,
     publish_claims, structured_output,
 )
@@ -811,10 +812,25 @@ class AnalysisEngine:
         return emitted
 
     def synthesis_level(self, groups, scope, reserve):
-        return [entry for group, members in sorted(groups.items()) for window in _windows(members, SYNTHESIS_WIDTH)
-                for entry in self.synthesis_node(window, scope, group, reserve)]
+        windows = ((group, window) for group, members in sorted(groups.items())
+                   for window in _windows(members, SYNTHESIS_WIDTH))
+        if not (self.semantic_only and self.policy.budget.unlimited):
+            return [entry for group, window in windows for entry in self.synthesis_node(window, scope, group, reserve)]
 
-    def synthesis_node(self, records, scope, group, reserve):
+        def summarize(item):
+            group, window = item
+            nodes = []
+            entries = self.synthesis_node(window, scope, group, reserve, nodes=nodes)
+            return entries, nodes
+
+        # Aynı seviyenin kapsamları bağımsızdır. Bir sonraki seviyeye kaynak sırasıyla aktarılır.
+        results = []
+        for entries, nodes in self.models.run_specialists(windows, summarize):
+            results.extend(entries)
+            self.nodes.extend(nodes)
+        return results
+
+    def synthesis_node(self, records, scope, group, reserve, *, nodes=None):
         claims = [claim for _, claim in records]
         evidence = {ref["id"]: batch["evidence"][ref["id"]] for batch, claim in records for ref in claim["evidence"]}
         entities = {value for claim in claims for value in (claim["anchor_id"], claim.get("target_id")) if value}
@@ -837,9 +853,9 @@ class AnalysisEngine:
                  "context_scopes": sorted({scope for claim in claims for scope in claim["context_scopes"]}),
                  "covered_sources": sorted({key for source, _ in records
                                             for key in source.get("covered_sources", [source["source"]])})}
-        return self.synthesis_request(batch, records, scope, group, reserve)
+        return self.synthesis_request(batch, records, scope, group, reserve, nodes=nodes)
 
-    def synthesis_request(self, batch, records, scope, group, reserve):
+    def synthesis_request(self, batch, records, scope, group, reserve, *, nodes=None):
         claims = [claim for _, claim in records]
         try:
             spec = self.claim_spec(batch, "synthesis", self.policy.synthesis, scope=scope, findings=claims)
@@ -848,8 +864,8 @@ class AnalysisEngine:
                 raise
             if len(records) > 1:
                 half = len(records) // 2
-                return (self.synthesis_node(records[:half], scope, group, reserve) +
-                        self.synthesis_node(records[half:], scope, group, reserve))
+                return (self.synthesis_node(records[:half], scope, group, reserve, nodes=nodes) +
+                        self.synthesis_node(records[half:], scope, group, reserve, nodes=nodes))
             result, issue = None, str(error)
         else:
             verification = 0 if self.policy.budget.unlimited else RequestLimits(
@@ -857,13 +873,16 @@ class AnalysisEngine:
             result, issue = self.run_if_admitted(spec, reserve_attempts=reserve, reserve_cost=verification)
         output = result["claims"] if result else []
         clean = bool(output) and not result["unresolved"]
-        self.nodes.append({"id": batch["id"], "level": scope, "inputs": [claim["claim_id"] for claim in claims],
-                           "outputs": [claim["claim_id"] for claim in output], "state": "COMPLETE" if clean else "OPEN",
-                           "reason": issue or (None if clean else "SYNTHESIS_UNRESOLVED")})
-        if issue:
-            self.rejections[issue] += 1
-        if result:
-            self.rejections.update(result.get("rejections", {}))
+        (self.nodes if nodes is None else nodes).append({
+            "id": batch["id"], "level": scope, "inputs": [claim["claim_id"] for claim in claims],
+            "outputs": [claim["claim_id"] for claim in output], "state": "COMPLETE" if clean else "OPEN",
+            "reason": issue or (None if clean else "SYNTHESIS_UNRESOLVED"),
+        })
+        with self.recovery_lock:
+            if issue:
+                self.rejections[issue] += 1
+            if result:
+                self.rejections.update(result.get("rejections", {}))
         return [(batch, result)] if output else []
 
     def verification_groups(self, records):
@@ -1182,16 +1201,20 @@ class AnalysisEngine:
                             or any(node["reason"] not in {None, "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED",
                                                          "VERIFICATION_PENDING"} for node in self.nodes))
         if self.semantic_only:
-            # Geçersiz iddia ve biçim yanıtları kanıt sayılmaz. Sağlıklı komşu birimlerin
-            # sonuçları ve açık birim nedenleri, kesinti veya yetki hatasından ayrı tutulur.
-            output_gaps = CORRECTABLE_OUTPUT_ERRORS | {"ANALYSIS_CONTEXT_LIMIT", REFERENCE_REJECTED, RELATION_UNPROVEN}
+            # Reddedilen yanıt veya sonucu gelmeyen tekil çağrı kanıt oluşturmaz. İş kaydı
+            # nedeni korur; geçit kesintisi, yetki ve checkpoint bütünlüğü hataları ölümcüldür.
+            open_unit_errors = CORRECTABLE_OUTPUT_ERRORS | {
+                "ANALYSIS_CONTEXT_LIMIT", REFERENCE_REJECTED, RELATION_UNPROVEN, SECURITY_REJECTED, OUTPUT_FILTERED,
+                "MODEL_CHECKPOINT_OUTCOME_UNKNOWN", "MODEL_TRANSPORT_UNKNOWN", "MODEL_TEMPORARY_FAILURE",
+                "MODEL_RATE_LIMITED",
+            }
             batch_errors = {reason for _, reason, _, _ in outcomes.values() if reason}
             synthesis_errors = {node["reason"] for node in self.nodes if node["reason"]}
             execution_failed = (any(self.deferred.values()) or self.counts["discovery_open"] > 0
                                 or bool(plan["batches"] and not successes)
                                 or bool(has_claims and not self.counts["validated_reviews"])
-                                or bool((batch_errors | self.recovery_errors | self.review_errors) - output_gaps)
-                                or bool(synthesis_errors - output_gaps - {
+                                or bool((batch_errors | self.recovery_errors | self.review_errors) - open_unit_errors)
+                                or bool(synthesis_errors - open_unit_errors - {
                                     "SYNTHESIS_UNRESOLVED", "SYNTHESIS_CHILDREN_UNRESOLVED", "VERIFICATION_PENDING",
                                 }))
         return {"prompt_version": self.prompt_version, "model_id": self.policy.synthesis,

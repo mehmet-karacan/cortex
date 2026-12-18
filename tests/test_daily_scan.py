@@ -43,6 +43,8 @@ class DailyScanTests(unittest.TestCase):
         self.available = True
         self.rejected_source = None
         self.rejected_reference_source = None
+        self.rejected_security_source = None
+        self.unknown_source = None
         self.enterContext(patch.dict("os.environ", {"CORTEX_BUILD_MODEL_REVISION": "daily-fixture"}))
         self.enterContext(patch("apps.management.pipeline.from_environment", self.gateway))
 
@@ -58,10 +60,18 @@ class DailyScanTests(unittest.TestCase):
         def reply(request):
             payload = json.loads(request.content)
             messages = payload.get("messages")
-            if self.rejected_source and messages:
+            if messages:
                 context = json.loads(messages[1]["content"])
-                if isinstance(context, dict) and context.get("batch", {}).get("source") == self.rejected_source:
-                    return httpx.Response(200, json={"choices": [{"message": {"content": '{"malformed":true}'}}]})
+                if isinstance(context, dict) and "source_role" in context:
+                    source = context["batch"]["source"]
+                    if source == self.rejected_source:
+                        return httpx.Response(200, json={"choices": [{"message": {"content": '{"malformed":true}'}}]})
+                    if source == self.rejected_security_source:
+                        return httpx.Response(200, json={"choices": [{"finish_reason": "tool_calls", "message": {
+                            "role": "assistant", "content": "FORBIDDEN_FIXTURE_OUTPUT", "tool_calls": [{"type": "function"}],
+                        }}]})
+                    if source == self.unknown_source:
+                        return httpx.Response(503, json={"error": "unavailable"})
             return analysis_fixture_reply(request, on_call=lambda role, alias, _payload: self.calls.append((role, alias)),
                                           mutate=mutate)
         return LiteLLM(base="https://fixture.invalid", origin="https://fixture.invalid", key="synthetic",
@@ -155,8 +165,14 @@ class DailyScanTests(unittest.TestCase):
                       filename="open.sql", component="other")
         upload_source(self.client, self.project, b"CREATE FUNCTION APP.FEE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 4; END;",
                       filename="reference.sql", component="reference")
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.RATE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 5; END;",
+                      filename="security.sql", component="security")
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.TOTAL(X NUMBER) RETURN NUMBER AS BEGIN RETURN X * 6; END;",
+                      filename="unknown.sql", component="unknown")
         self.rejected_source = "open"
         self.rejected_reference_source = "reference"
+        self.rejected_security_source = "security"
+        self.unknown_source = "unknown"
         result = self.scan()
         self.assertEqual(result["status"], "SUCCEEDED")
         analysis = self.client.get(f"/api/v1/jobs/{result['id']}/analysis").json()["plan"]
@@ -164,6 +180,21 @@ class DailyScanTests(unittest.TestCase):
         self.assertGreater(analysis["unit_states"]["OPEN"], 0)
         self.assertIn("ANALYSIS_OUTPUT_SHAPE", analysis["reasons"])
         self.assertIn("ANALYSIS_REFERENCE_REJECTED", analysis["reasons"])
+        self.assertIn("ANALYSIS_SECURITY_REJECTED", analysis["reasons"])
+        self.assertIn("MODEL_TEMPORARY_FAILURE", analysis["reasons"])
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM model_call WHERE status='OUTCOME_UNKNOWN'").fetchone()[0], 1)
+        with closing(sqlite3.connect(self.root / "packages" / result["package_id"] / "knowledge.sqlite")) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM chunk WHERE body LIKE '%FORBIDDEN_FIXTURE_OUTPUT%'").fetchone()[0], 0)
+
+    def test_no_valid_specialist_result_does_not_publish(self):
+        upload_source(self.client, self.project, b"CREATE FUNCTION APP.FEE(X NUMBER) RETURN NUMBER AS BEGIN RETURN X*4; END;",
+                      filename="security.sql", component="security")
+        self.rejected_security_source = "security"
+        with self.assertRaisesRegex(ValueError, "BUILD_MODEL_STEP_FAILED"):
+            self.scan()
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT status,error_code FROM job").fetchone(), ("FAILED", "SCAN_ANALYSIS_INCOMPLETE"))
 
     def test_custom_embedding_alias_is_recorded_and_isolates_vector_reuse(self):
         ddl = "CREATE TABLE SAMPLED (ID NUMBER);"

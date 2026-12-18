@@ -20,6 +20,10 @@ Yönetim regresyonunda 259 test geçti, ayrı ortam gerektiren 11 test atlandı.
 
 SKY devam koşusu özgün planı kabul etti ve gerçek uzman çağrılarına döndü. Geçersiz kanıt referansına sahip bir uzman sonucu reddedildi. Günlük akış bu birimi açık bırakır. Geçerli komşu birimler kanıt kontrolleri ve bağımsız inceleme ile işlenir. Dar kurtarma çağrıları birincil grup bittikten sonra mevcut eşzamanlı çağrı sınırı içinde yürütülür. 70 odaklı yönetim ve analiz testi geçti.
 
+18 Aralık 09:01 kontrolünde 4.194 başarılı uzman çağrısı ve bir başarılı keşif çağrısı kaydedildi. Yedi model yanıtı güvenli çıktı sözleşmesinde reddedildi. Üç model çağrısının sonucu belirsiz kaldı. Reddedilen yanıtlar ve belirsiz sonuçlar bilgi paketine alınmaz. İlgili açık iş biriminin nedeni ve çağrı kaydı korunur. Geçit kesintisi, erişim ve checkpoint bütünlüğü hataları taramayı başarısız bırakır. Tekil hataların yanında bağımsız incelemeden geçmiş geçerli iddialar içeren günlük tarama ve hiçbir geçerli uzman yanıtı üretmeyen tarama ayrı regresyonlarla sınandı. Sentezin aynı seviyesindeki bağımsız gruplar mevcut paralellik sınırı içinde işlenir. 71 odaklı test geçti.
+
+Yönetim ortamında son tam regresyonun 271 testinden 260'ı geçti ve ayrı ortam gerektiren 11 test atlandı. İzole MCP runtime'da 20 test geçti. Önceki gerçek SKY yapısal dosyası aynı SHA-256 değeriyle çalışmaya devam etti. Gerçek MCP istemcisinde beş araç, Oracle tablosu ve ODI eşlemesi için nesne, ilişki ve kanıt sorguları geçti. Yeni dosyanın embedding kabulü sürmekte olan taramanın sonucuna bağlıdır.
+
 ### Yapısal tanı koşumu
 
 SKY kaynakları backend `1ab7f2304a90869bea4c28cdaec6756f98a9b8c8`, frontend `3b47d079f686168b194302aa3595440b5fa8ac72`, DDL `b045b6486ec6e0379bfbf411f9086364654b951d` ve kullanıcının verdiği ODI 11g XML'dir. Git kaynakları izlenen dosyalarla yerel snapshot olarak alındı. Bitbucket uzak bağlantısı bu koşumda kullanılmadı. Yönetim yüklemesi 731.371.487 baytlık XML'i HTTP 202 ile aldı. SHA-256 `ddc2e22b6442f908f4e50f65920d21720617a0ebd301cc066a6c1a4a9e436550`.
