@@ -1,94 +1,61 @@
-# Cortex UI — Ortak Komponent Kütüphanesi
+# Cortex UI 0.2.0 — Ortak Komponent Kütüphanesi
 
-**Sürüm:** 0.1.0 · **Paket:** `@cortex/ui` (özel npm workspace)
+Cortex mavi tasarım sisteminden çıkarılmış React 19 / Ant Design 6 ortak çekirdeği. Önceki 0.1.0 kart, yüzey, grid, tema ve async bileşenleri korunmuştur. Bu sürüm ortak giriş, çalışma alanı, kompakt navigasyon ve komut merkezi ile iki dilli temel sözlüğü ekler.
 
-Cortex tasarım prototipinden çıkarılmış React 19 + Ant Design 6 çekirdeği. Mevcut Apple esintili sakin yüzeyleri, yuvarlak kartları, ölçülü saydam navigasyonu ve tipografiyi standartlaştırır; Apple'a ait özel yazı tipi, logo veya kaynak varlık kullanmaz. Uygulamaya özgü API, veri, model ve yönlendirme kodu pakete girmez.
-
-## Kurulum ve deneme
-
-Paket arşiviyle bir Vite/React uygulamasında yerel kullanım:
+## Kurulum
 
 ```bash
-npm install ./cortex-ui-0.1.0.tgz
+npm install ./cortex-ui-0.2.0.tgz
 ```
 
-React 19, React DOM 19 ve Ant Design 6 peer dependency olarak tüketici tarafından sağlanır. Bunların kütüphane içine kopyalanması gerekmez. Cortex, React 19.3.1 ve Ant Design 6.7.3 ile aynı çalışma alanında kütüphaneyi tüketir.
+React, React DOM, AntD tüketici peer dependency'leridir. Mevcut Cortex sürümüyle geliştirilmiştir. Registry'ye yayınlanmaz; paket private. Kaynak çalışma alanında `npm ci`, `npm test`, `npm run demo`, `npm run demo:build`, `npm pack` ile kullanılabilir. Workspace'te ayrı lockfile bırakma; ana uygulamanın lockfile'ına entegre et.
+
+## Dil, tema ve metinler
 
 ```tsx
 import { App as AntApp } from 'antd';
-import trTR from 'antd/locale/tr_TR';
-import {
-  UIProvider, PageHeader, MetricGrid, MetricCard, PanelGrid, Surface,
-} from '@cortex/ui';
+import { UIProvider, LoginScreen, useUIStrings } from '@cortex/ui';
 import '@cortex/ui/styles.css';
 
-export function Example() {
-  return (
-    <UIProvider appearance="light" brand="cortex" locale={trTR}>
-      <AntApp>
-        <PageHeader title="Genel Bakış" description="Temsili örnek" />
-        <MetricGrid>
-          <MetricCard label="PL/SQL Paketleri" value={1284} tone="info" />
-          <MetricCard label="Metotlar" value={0} tone="teal" />
-          <MetricCard label="İndekslenen Nesneler" value={null} />
-        </MetricGrid>
-        <PanelGrid wideFirst>
-          <Surface title="Bilgi İlişkileri">Mevcut grafik</Surface>
-          <Surface title="Model Kullanımı">Mevcut veriler</Surface>
-        </PanelGrid>
-      </AntApp>
-    </UIProvider>
-  );
+function Entry({enter}:{enter:()=>void}) {
+  const {t}=useUIStrings();
+  return <LoginScreen mode="local" brand="Cortex"
+    description={t('auth.local')} onEnter={enter}/>;
+}
+
+export function App({enter}:{enter:()=>void}) {
+  return <UIProvider appearance="light" brand="cortex" language="tr">
+    <AntApp><Entry enter={enter}/></AntApp>
+  </UIProvider>;
 }
 ```
 
-Cortex depo kökünden tek lockfile kullanarak kurulum ve doğrulama:
+`messages.ts` ortak TR/EN kaynaklarının tek otoritesidir. `MessageKey` kararlı anahtarları tanımlar. `translate(language,key,params)`, `formatNumber(language,value)`, `normalizeSearch()` pure fonksiyonları, `useUIStrings()` React hook'u kullanılabilir. AntD locale ortak seçili dil ile eşleşir; mevcut locale override gerektiğinde tüketici tarafından verilmelidir. Uygulama kendi ürün metin resource'larını aynı dil ile seçer; teknik domain ID, enum, kullanıcı/veri adı, sorgu ya da ham hata kodu çevrilmez. Uygulama document lang ve root theme dataset'leri ile portal uyumunu yönetir. `LanguageSwitcher` yalnız kontrollü değer/callback alır; persistence uygulama sorumluluğudur.
 
-```bash
-npm --prefix ui ci
-npm --prefix ui run build
-npm --prefix ui run test --workspace @cortex/ui
-npm --prefix ui run demo --workspace @cortex/ui
-npm --prefix ui run demo:build --workspace @cortex/ui
-npm --prefix ui run pack:check --workspace @cortex/ui
-```
+## Yeni bileşenler
 
-Kök `dev`, `build` ve `test` akışları kütüphaneyi önce derler. `dist` çalışma çıktısıdır.
-
-Demo tarayıcıda yerel çalışır; veri ve grafikler temsili, API bağlantısı yoktur. `npm test` kütüphane derlemesini, gerçek React/AntD sunucu tarafı renderını ve token kontrollerini çalıştırır. `npm pack` öncesinde `npm run build` çalıştırılır.
-
-## Tema Yapısı
-
-| Profil | Açık tema vurgu | Koyu tema vurgu |
-|---|---|---|
-| corporate (varsayılan; mevcut İnnova profilini korur) | #B91727 | #FA737E |
-| cortex (onaylanan görsel prototipin mavi profili) | #346CF1 | #719CFF |
-
-`appearance` ve `brand` uygulama tarafından kontrol edilir. `UIProvider` AntD `ConfigProvider` ile aynı değerleri kullanır ve kendi CSS kapsamını oluşturur. Uygulamanın mevcut AntD App ve Türkçe locale bağlamı korunur. Belge kökünde tema kullanan portal içerikleri için mevcut tema effect'ine `document.documentElement.dataset.cuiAppearance` ve `dataset.cuiBrand` değerleri de eklenmelidir. Global uygulama teması veya tarayıcı saklama işlemi kütüphane tarafından kendiliğinden değiştirilmez. Font dosyaları pakete eklenmez; tüketici mevcut onaylı Open Sans dosyalarını yükler.
-
-`src/tokens.mjs` tek kaynak; CSS değişkenleri `scripts/build.mjs` ile üretilir. Ürün seviyesinde eski `--color-*` ve `--ink` gibi CSS değişkenleri `--cui-*` tokenlarına köprülenir. Aynı anlam için ayrı renk sözlüğü oluşturulmaz. Durumun anlamı renk değil metin/ikon ile de belirtilir. Prototipten uyarlanan renk tonları, 6. sürüm AntD kontrol tokenları ve mevcut kurumsal semantic eşlik entegrasyon sırasında birlikte gözden geçirilmelidir.
-
-## Komponentler
-
-| Export | Rol |
+| Export | Açıklama |
 |---|---|
-| UIProvider / createAntTheme | Kontrollü görünüm, marka profili, AntD teması |
-| AppShell | Ana iskelet, navigasyon slotu, üst araç çubuğu, klavye atlama bağlantısı |
-| Navigation | Verilen rotalara göre erişilebilir navigasyon |
-| PageHeader | Sayfa başlığı, kısa açıklama, eylem alanı |
-| Surface | Başlıklı kart/panel, eylem alanı |
-| MetricGrid / MetricCard | Sayısal özet, gerçek sıfır ve bilinmeyen değer ayrımı |
-| PanelGrid | İki kolon veya oranlı yerleşim, mobilde tek kolon |
-| StatusLabel | Uygulama tarafından sağlanan semantik ikon, tema rengi metni |
-| FilterSection | Kontrollü aç/kapa, form davranışı tüketicide kalır |
-| AsyncState | Yükleniyor, hata/yeniden dene, boş liste, boş arama, hazır |
+| LoginScreen | mode=local giriş/karşılama veya mode=credentials form; kontrollü onEnter/onSubmit, busy/error; art ve toolbar slotları. Kimlik sağlayıcısı değildir, token/şifre saklamaz. |
+| WorkspaceShell | Launcherde rail ve project picker gizlenir; tek üst çubuk, arama, profil, dil/tema, bildirim slotları; mainRef, skip link. |
+| WorkspaceLauncher | Uygulamanın modül registry'si ve yetkili proje listesi; son ziyaret edilen modülü tekrar kart açmadan işaretler. |
+| NavigationRail | Aynı registry'den kompakt navigasyon; aria-current; mobilde alt dock. |
+| CommandCenter | Controlled open state, locale-aware arama, keyboard nav/Enter/Escape; izinli eylemleri uygulama sağlar. Kendi API/network'i yoktur. |
+| ProfileMenu | Gerçek uygulama kullanıcı adı ve action callback; sadece doğrulanmış kimlik varsa kullan. |
+| LanguageSwitcher | TR/EN kontrollü seçim. |
+| LanguageProvider / useUIStrings | Ortak metin ve locale bağlamı. |
 
-Cortex'te mevcut DataGrid, Semantic, GraphCanvas, kaynak diyalogları, SSE/job-progress ve katalog paneli ortak yüzey, tema ve yerleşimle bütünleştirilir. Ürün katmanı SemanticMetric ile mevcut alan ve durum haritasından kartların ikonunu, etiketini ve renk rolünü alır. Kütüphane AntD Form, Table, Modal, Drawer, Select gibi kontrollerin ikinci bir uygulamasını içermez. İlk sürümde her ekran için yeni navigasyon ya da yeni backend talepleri oluşturmaz.
+0.1.0 export'ları AppShell, Navigation, PageHeader, Surface, MetricGrid/MetricCard, PanelGrid, StatusLabel, FilterSection, AsyncState, createAntTheme, resolveTokens korunur. Yeni Cortex akışında iki shell birden kullanılmaz. Ortak komponentlerde varsayılan etiketler dil sözlüğünden gelir. Ürün özel metinleri label/description prop'ları ile uygulamanın kendi i18n kaynağından beslenir.
 
-## Yayınlama
+## Cortex entegrasyon kuralları
 
-İlk aşamada npm registry'ye yayınlanmaz (`private: true`). Kaynak arşivini `ui/packages/cortex-ui` altında npm workspaces ile kullanmak veya test tüketimi için tgz kullanmak mümkündür. İkinci ürün doğrulamasından sonra lisans, paket scope'u, sahibi ve kurumsal registry yetkileri kararlaştırılarak bağımsız depo/paket yayın akışı belirlenir.
+- Mevcut Cortex JWT gerektirmeyen loopback yerel yönetimidir; `LoginScreen mode="local"` kullan; kimlik doğrulama illüzyonu oluşturma. Gerçek credential form gelecekte uygun auth sağlayıcıya bağlanan başka tüketici için sunulur.
+- `brand="cortex"` varsayılan Cortex tercihi; diğer tüketiciler corporate profilini kullanabilir.
+- Gerçek proje yetkisi, Semantic ikon/renk/alan anlamı, DataGrid, GraphCanvas, rotalar, API, SSE, SQLite ve MCP aynı ürün katmanında kalır. Ortak pakete API veya ürün verisi taşınmaz.
+- Uygulamanın gerçek sözlüğü, alan/durum/iş ve ekran çevirilerini aynı language context'ten seçmelidir. Kütüphane yalnız ortak metinleri içerir.
+- Site prototipi ayrıca statik görsel örnektir ve ortak sözlük modülünü kullanır; React paketinin tam gerçek Cortex entegrasyonu değildir.
+- Ayrıntılı görev dosyasında güncel repo bulguları, ekran sözleşmeleri ve işlevsel regresyon kontrolleri yer alır.
 
-## Sınırlar
+## Doğrulama
 
-Kütüphane Cortex yönetim uygulamasının dört ana ekranında tüketilir. Dört ekran, veri kapsamı ve işlevlerin kontrolü [UI görev kaydında](../../../AI/AKTIF_GOREV_CORTEX_UI.md) belirtilir. Tam WCAG uygunluğu ve canlı SKY/GPU kabulü ayrıca ölçüm gerektirir.
+18/18 Node testi (React/AntD SSR, tema, i18n parity, locale formatlama, dil bağlamı, local/credential form, tekil shell/launcher, eski komponentler), TypeScript, ESM/CSS build, Vite demo build, npm pack kontrolü başarılı. Demo bundle uyarısı: 768,72 kB minified / 248,34 kB gzip (React/AntD dahil tüketici bundle). Kütüphane peer dependency; gerçek Cortex bundle etkisi ve gerçek tarayıcı etkileşim/regresyonları entegrasyonda ölçülecek. Gerçek API, kurumsal yerel skill ve gerçek Cortex UI bu paket içerisinde test edilmedi.

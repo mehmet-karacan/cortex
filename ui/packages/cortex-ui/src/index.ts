@@ -4,3 +4,8 @@ export { AppShell, Navigation, PageHeader, Surface, MetricGrid, MetricCard, Pane
 export type { ShellProps, NavigationItem, Tone, AsyncStateProps } from './components.js';
 export { resolveTokens } from './tokens.mjs';
 export type { Appearance, Brand, DesignTokens } from './tokens.mjs';
+export { messages, languages, isLanguage, translate, formatNumber, normalizeSearch } from './messages.js';
+export type { Language, MessageKey, MessageParams } from './messages.js';
+export { LanguageProvider, useUIStrings } from './i18n.js';
+export { LoginScreen, NavigationRail, WorkspaceLauncher, LanguageSwitcher, ProfileMenu, CommandCenter, WorkspaceShell } from './workspace.js';
+export type { AuthValues, EntryProps, WorkspaceItem, WorkspaceProject, CommandItem } from './workspace.js';

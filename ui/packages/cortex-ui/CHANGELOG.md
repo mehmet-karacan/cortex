@@ -1,9 +1,12 @@
-# 0.1.0 — Tasarım Çekirdeği (İlk Yerel Sürüm)
+# Changelog
 
-- Açık/koyu tema, kurumsal kırmızı ve prototip mavi marka profili.
-- Tek token kaynağından CSS değişkenleri ve Ant Design tema eşlemesi.
-- AppShell, Navigation, PageHeader, Surface, MetricGrid, MetricCard, PanelGrid, StatusLabel, FilterSection, AsyncState.
-- React/Ant Design peer dependency; uygulamaya özel API, veri ve yönlendirme yok.
-- Cortex npm workspace entegrasyonu ve varsayılan mavi ürün profili.
-- Surface erişilebilir bölge adı, FilterSection sınıf ve erişilebilir ad desteği, tema uyumlu form ipucu ve birincil düğme metni.
-- Tek panelin genişliği, görünür klavye odağı ve mevcut filtre formu ile uyumlu aç/kapa kontrolü.
+## 0.2.0
+- LoginScreen: local/credentials sunum modları, varsayılan Giriş Yap / Sign In.
+- WorkspaceShell, WorkspaceLauncher, NavigationRail, CommandCenter, ProfileMenu, LanguageSwitcher.
+- TR/EN merkezi ortak metin kataloğu, dil bağlamı, locale sayı biçimlendirmesi, Türkçe karakter duyarlı arama.
+- Tek toolbar; başlatıcıda rail ve proje seçici yok. Profil ve arama rail içinde tekrarlanmaz.
+- Mevcut bileşenlerin varsayılan metinleri ortak sözlükten okunuyor; geriye uyumlu export'lar devam ediyor.
+- Gerçek React AntD testleri, örnek tüketici ve güncel repo odaklı entegrasyon görevi.
+
+## 0.1.0
+- Tasarım tokenları, açık/koyu, kurumsal/mavi profil, ortak layout, kart, metrik, filtre, durum ve async.
